@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.948",
+    "date": "2026-11-28",
+    "items": [
+      "Fixed: Rename moved the file when a server or an archive was open in the other panel - it only renames now",
+      "A change of the letter case only (photo.JPG to Photo.jpg) works",
+      "Fixed: the progress bar of the current file stood at 5-15 % with small files"
+    ]
+  },
+  {
     "version": "0.1.947",
     "date": "2026-11-28",
     "items": [

@@ -1653,16 +1653,42 @@ async function copyFromList(kind, items, dst) {
   await showErrors(res.errors || []);
 }
 
+/**
+ * Rename (F2, Shift+F6, the menus): only the name of the file under the cursor changes. What the other panel shows does not matter.
+ * (Rename used to go through Move: with a server or an archive in the other panel the file was moved there.)
+ */
+async function renameItem(p) {
+  if (p.consoleOn) return;
+  const it = p.cur();
+  if (!it || it.up) return;
+  if (p.list && it.srv) return serverListMsg();
+  if (p.list && it.arc) return msg('Rename', 'Files inside zip archives cannot be renamed from the list of search results.\nOpen the archive (Enter on it) and rename them there.');
+  if (p.rem) return renameRemote();
+  if (p.arc) return arcReadOnly(p.arc) ? remoteArcMsg() : renameInArc();
+  const full = p.list ? it.name : P.join(p.dir, it.name); // a list of search results shows full paths
+  const dir = P.dirname(full), old = P.basename(full);
+  const r = await dialog({ title: 'Rename', text: `Rename "${old}" to:`, input: old, buttons: OKCANCEL });
+  const nn = r.input && r.input.trim();
+  if (r.value !== 'ok' || !nn || nn === old) return;
+  if (/[\\/]/.test(nn)) return msg('Rename', 'The name must not contain slashes.');
+  const res = await api.renameBatch({ dir, pairs: [{ from: old, to: nn }] }); // (a change of the letter case only works too)
+  if (res.errors.length) return msg('Rename', res.errors.join('\n'));
+  const shown = p.list ? P.join(dir, nn) : nn;
+  if (p.list) it.name = shown; // the list is reread by these names
+  await Promise.all(panels.map((x) => x.refresh()));
+  const i = p.view.findIndex((x) => x.name === shown);
+  if (i >= 0) p.setCursor(i);
+}
+
 async function copyMove(kind, opts = {}) {
   const src = A(), dst = O();
+  if (opts.renameOnly) return renameItem(src);
   const items = src.targets();
   if (!items.length) return;
-  if (src.list && items.some((i) => i.srv)) return kind === 'copy' && !opts.renameOnly ? copyFromServerList(items, dst) : serverListMsg();
+  if (src.list && items.some((i) => i.srv)) return kind === 'copy' ? copyFromServerList(items, dst) : serverListMsg();
   if (src.list && items.some((i) => i.arc)) return copyFromList(kind, items, dst);
   if (src.consoleOn) return;
   if (kind === 'move' && src.arc && arcReadOnly(src.arc)) return remoteArcMsg(); // "move" would delete from the archive
-  if (opts.renameOnly && src.rem) return renameRemote();
-  if (opts.renameOnly && src.arc) return renameInArc();
   if (src.rem && dst.rem) return remoteToRemote(kind);
   if ((src.rem && dst.arc) || (src.arc && dst.rem)) return msg('NAS', 'Copying between a NAS and an archive is not supported.\nUse a local folder in between.');
   if (dst.list) return msg(kind === 'copy' ? 'Copy' : 'Move', 'The other panel shows a list of search results: open a folder in it first (Backspace leaves the list).');
@@ -1674,37 +1700,24 @@ async function copyMove(kind, opts = {}) {
   let destDir, rename = null;
   let inBackground = false; // F2 Queue: no progress window, the job waits in the queue window
 
-  if (opts.renameOnly) {
-    const r = await dialog({
-      title: 'Rename/Move',
-      text: `Rename "${names[0]}" to:`,
-      input: names[0],
-      buttons: [{ label: 'OK', value: 'ok', primary: true }, { label: 'Cancel', value: 'cancel', cancel: true }],
-    });
-    const nn = r.input && r.input.trim();
-    if (r.value !== 'ok' || !nn || nn === names[0]) return;
-    destDir = src.dir;
-    rename = nn;
+  const text = names.length === 1 ? `${label} "${names[0]}" to:` : `${label} ${names.length} file(s)/dir(s) to:`;
+  const r = await dialog({
+    title: label,
+    text,
+    input: P.join(dst.dir, '*.*'),
+    buttons: [{ label: 'OK', value: 'ok', primary: true }, { label: 'F2 Queue', value: 'queue', key: 'F2' }, { label: 'Cancel', value: 'cancel', cancel: true }],
+  });
+  const val = r.input && r.input.trim();
+  if ((r.value !== 'ok' && r.value !== 'queue') || !val) return;
+  inBackground = r.value === 'queue';
+  if (/[\\/]?\*\.\*$/.test(val)) {
+    destDir = P.resolve(src.realDir(), val.replace(/\*\.\*$/, '') || '.');
   } else {
-    const text = names.length === 1 ? `${label} "${names[0]}" to:` : `${label} ${names.length} file(s)/dir(s) to:`;
-    const r = await dialog({
-      title: label,
-      text,
-      input: P.join(dst.dir, '*.*'),
-      buttons: [{ label: 'OK', value: 'ok', primary: true }, { label: 'F2 Queue', value: 'queue', key: 'F2' }, { label: 'Cancel', value: 'cancel', cancel: true }],
-    });
-    const val = r.input && r.input.trim();
-    if ((r.value !== 'ok' && r.value !== 'queue') || !val) return;
-    inBackground = r.value === 'queue';
-    if (/[\\/]?\*\.\*$/.test(val)) {
-      destDir = P.resolve(src.realDir(), val.replace(/\*\.\*$/, '') || '.');
-    } else {
-      const p = P.resolve(src.realDir(), val);
-      const st = await api.stat(p);
-      if (st.exists && st.isDir) destDir = p;
-      else if (names.length === 1) { destDir = P.dirname(p); rename = P.basename(p); }
-      else destDir = p;
-    }
+    const p = P.resolve(src.realDir(), val);
+    const st = await api.stat(p);
+    if (st.exists && st.isDir) destDir = p;
+    else if (names.length === 1) { destDir = P.dirname(p); rename = P.basename(p); }
+    else destDir = p;
   }
 
   const sources = src.arc || src.rem ? names : items.map((i) => P.join(src.dir, i.name));

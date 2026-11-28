@@ -18,6 +18,7 @@ function cloudErr(v) {
 const emulator = require('./emulator');
 emulator.registerScheme(protocol); // emu:// for the ZX Spectrum emulator (before the app is ready)
 const path = require('path');
+const { throttle } = require('./progress');
 const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
@@ -682,16 +683,14 @@ ipcMain.handle('op:conflicts', async (_e, { sources, destDir, rename }) => {
 
 ipcMain.handle('op:run', async (e, { id, kind, sources, destDir, rename, overwrite }) => {
   const ctx = { cancel: false, done: 0, total: 0, current: '', errors: [], skipped: 0, last: 0 };
-  ctx.tick = (force) => {
-    const now = Date.now();
-    if (!force && now - ctx.last < 80) return;
-    ctx.last = now;
+  ctx.tick = throttle(() => {
+    if (e.sender.isDestroyed()) return;
     e.sender.send('op:progress', {
       id, done: ctx.done, total: ctx.total, current: path.basename(ctx.current || ''),
       from: ctx.curSrc || '', to: ctx.curDst || '', fdone: ctx.fileDone || 0, ftotal: ctx.fileTotal || 0,
       n: ctx.filesDone || 0, nt: ctx.filesTotal || 0, pausable: true, paused: !!ctx.paused,
     });
-  };
+  });
   jobs.set(id, ctx);
   try {
     await fsp.mkdir(destDir, { recursive: true });
@@ -767,15 +766,13 @@ const { pipeline } = require('stream/promises');
 
 function mkCtx(e, id) {
   const ctx = { cancel: false, done: 0, total: 0, current: '', errors: [], skipped: 0, last: 0, abort: null };
-  ctx.tick = (force) => {
-    const now = Date.now();
-    if (!force && now - ctx.last < 80) return;
-    ctx.last = now;
+  ctx.tick = throttle(() => {
+    if (e.sender.isDestroyed()) return;
     e.sender.send('op:progress', {
       id, done: ctx.done, total: ctx.total, current: path.basename(ctx.current || ''),
       from: ctx.curSrc || '', to: ctx.curDst || '', fdone: ctx.fileDone || 0, ftotal: ctx.fileTotal || 0, n: ctx.filesDone || 0, nt: ctx.filesTotal || 0,
     });
-  };
+  });
   return ctx;
 }
 

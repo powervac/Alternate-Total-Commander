@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.947",
+    "date": "2026-11-28",
+    "items": [
+      "Synology NAS: faster downloads over HTTPS (a bigger buffer before the disk)",
+      "The developer log (About > Developer mode) shows the speed and the way of every Synology download"
+    ]
+  },
+  {
     "version": "0.1.946",
     "date": "2026-11-28",
     "items": [

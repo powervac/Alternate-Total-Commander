@@ -36,6 +36,7 @@ function openSearch() {
   box.innerHTML =
     '<div class="dlg-title">Find Files</div>' +
     '<div class="dlg-body">' +
+    '<div class="s-top"><div class="s-main">' +
     '<div class="s-tabs"><button data-t="g" class="on">General</button><button data-t="a">Advanced</button><button data-t="l">Load/Save</button></div>' +
     // ---------------- General
     '<div class="s-pane" data-p="g">' +
@@ -43,17 +44,20 @@ function openSearch() {
       ? '<div class="s-srv"><div class="s-srv-state">&nbsp;</div><div class="s-line"><span>Folder to scan:</span><input class="s-srv-root" spellcheck="false"><button class="s-srv-build" type="button">Scan now</button><button class="s-srv-stop" type="button" disabled>Stop</button><button class="s-srv-del" type="button" disabled>Delete the database</button></div></div>'
       : '') +
     '<div class="s-grid">' +
-    '<label>Search for:</label><span class="s-line"><input class="s-mask" list="s-hist" spellcheck="false" placeholder="*.txt;*.md   exclude: *.txt|*.bak|node_modules/   (word = name contains, name.ext = exact name)"><label class="s-chk"><input type="checkbox" class="s-rxn"> RegEx</label></span>' +
-    '<label>Search in:</label><span class="s-line"><input class="s-dir" spellcheck="false" placeholder="folders separated by ;"><button class="s-cur" type="button" title="Folders of both panels">Panels</button></span>' +
-    '<span></span><span class="s-line"><label class="s-chk"><input type="checkbox" class="s-selonly"> Only in selected items</label><label class="s-chk"><input type="checkbox" class="s-arc"> Search in zip archives (names and text)</label><label class="s-chk">Depth <select class="s-depth"></select></label></span>' +
+    '<label>Search for:</label><span class="s-line"><input class="s-mask" list="s-hist" spellcheck="false" placeholder="*.txt;*.md   exclude: *.txt|*.bak|node_modules/   (word = name contains, name.ext = exact name)"></span>' +
+    '<label>Search in:</label><span class="s-line"><input class="s-dir" spellcheck="false" placeholder="folders separated by ;"><button class="s-cur" type="button" title="Folders of both panels">Panels</button><button class="s-drives" type="button" title="Choose the disks to search">Drives</button></span>' +
+    '<label class="s-chk"><input type="checkbox" class="s-rxn"> RegEx</label><label class="s-chk"><input type="checkbox" class="s-selonly"> Only in selected items</label>' +
+    '<span></span><label class="s-chk"><input type="checkbox" class="s-arc"> Search in zip archives (names and text)</label>' +
+    '<span></span><span class="s-line s-sub"><span>Search in subdirectories:</span><select class="s-depth"></select></span>' +
     '</div>' +
     '<datalist id="s-hist">' + history.map((h) => `<option value="${esc(h)}">`).join('') + '</datalist>' +
-    '<fieldset class="s-fs"><legend><label class="s-chk"><input type="checkbox" class="s-usetext"> Find text</label></legend>' +
+    '<div class="s-fs">' +
+    '<label class="s-chk"><input type="checkbox" class="s-usetext"> Find text</label>' +
     '<input class="s-text" spellcheck="false" placeholder="text, regular expression or hex bytes (de ad be ef)">' +
-    '<div class="s-cols">' +
+    '<span></span><div class="s-cols">' +
     '<div><label class="s-chk"><input type="checkbox" class="s-whole"> Whole words only</label><label class="s-chk"><input type="checkbox" class="s-case"> Case sensitive</label><label class="s-chk"><input type="checkbox" class="s-rx"> RegEx</label><label class="s-chk"><input type="checkbox" class="s-hex"> Hex</label><label class="s-chk"><input type="checkbox" class="s-not"> Find files NOT containing the text</label></div>' +
     '<div><label class="s-chk"><input type="checkbox" class="s-e-ansi"> ANSI (Windows-1251)</label><label class="s-chk"><input type="checkbox" class="s-e-dos"> ASCII (DOS, CP866)</label><label class="s-chk"><input type="checkbox" class="s-e-u16"> Unicode UTF-16</label><label class="s-chk"><input type="checkbox" class="s-e-u8"> UTF-8</label><label class="s-chk"><input type="checkbox" class="s-office"> Office XML (docx, xlsx, pptx, odt...)</label><label class="s-chk"><input type="checkbox" class="s-skipbin"> Skip binary files (video, images, programs)</label></div>' +
-    '</div></fieldset></div>' +
+    '</div></div></div>' +
     // ---------------- Advanced
     '<div class="s-pane" data-p="a" hidden>' +
     '<div class="s-adv">' +
@@ -67,18 +71,31 @@ function openSearch() {
     // ---------------- Load/Save
     '<div class="s-pane" data-p="l" hidden>' +
     '<div class="s-tpl"><div class="s-tpl-list" tabindex="0"></div><div class="s-tpl-btns"><input class="s-tpl-name" placeholder="name of the search" spellcheck="false"><button class="s-tpl-save" type="button">Save current</button><button class="s-tpl-load" type="button">Load</button><button class="s-tpl-del" type="button">Delete</button></div></div></div>' +
+    '</div><div class="s-side"><button class="s-start primary">Start search</button><button class="s-close">Cancel</button><button class="s-help">Help</button></div></div>' +
     // ---------------- results
     '<div class="s-head"><div data-k="name">Name</div><div data-k="dir">Folder</div><div class="r" data-k="size">Size</div><div data-k="mtime">Date</div></div>' +
     '<div class="s-list" tabindex="0"></div>' +
     '<div class="s-status">Ready.</div>' +
     '<div class="s-match"></div>' +
     '</div>' +
-    '<div class="dlg-btns"><button class="s-start primary">Start search</button><button class="s-view" title="View the file (F3)">F3 View</button><button class="s-edit" title="Edit the file (F4)">F4 Edit</button><button class="s-new" title="Clear the results and start again">New search</button><button class="s-goto">Go to file</button><button class="s-feed" title="Put the found files into the panel as one list">Feed to listbox</button><button class="s-close">Close</button></div>';
+    '<div class="dlg-btns"><button class="s-view" title="View the file (F3)">F3 View</button><button class="s-edit" title="Edit the file (F4)">F4 Edit</button><button class="s-new" title="Clear the results and start again">New search</button><button class="s-goto">Go to file</button><button class="s-feed" title="Put the found files into the panel as one list">Feed to listbox</button></div>';
 
   const q = (s) => box.querySelector(s);
   const qa = (s) => [...box.querySelectorAll(s)];
   const $mask = q('.s-mask'), $dir = q('.s-dir'), $text = q('.s-text'), $list = q('.s-list'), $status = q('.s-status'), $start = q('.s-start'), $match = q('.s-match');
   const $depth = q('.s-depth');
+  box.classList.add('compact'); // like Total Commander: the list of results appears with the first search
+  /** the window grows when a search starts and is small again for a new one */
+  const setCompact = (on) => {
+    if (box.classList.contains('compact') === on) return;
+    box.classList.toggle('compact', on);
+    fitWindow();
+  };
+  const fitWindow = () => {
+    if (!window.FIND_WINDOW) return;
+    const compact = box.classList.contains('compact');
+    api.findSize({ compact, height: compact ? Math.ceil(q('.s-status').getBoundingClientRect().bottom) + 8 : 0 });
+  };
   $depth.innerHTML = '<option value="-1">all (unlimited)</option><option value="0">current dir only</option>' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">${n} level${n > 1 ? 's' : ''}</option>`).join('');
   q('.s-selonly').disabled = !hasSel;
   // the file index (Configuration > File index...): names, sizes and dates answered without reading the disks
@@ -159,6 +176,7 @@ function openSearch() {
       }
       for (const c of ['.s-text', '.s-whole', '.s-case', '.s-rx', '.s-hex', '.s-not', '.s-e-ansi', '.s-e-dos', '.s-e-u16', '.s-e-u8', '.s-office', '.s-skipbin']) q(c).disabled = true;
       q('.s-dir').disabled = q('.s-cur').disabled = false;
+      q('.s-drives').hidden = true;
     }
   }
   writeForm({ ...saved, ...SEARCH_NO_FILTERS, dirs: '' }); // "Search in" always starts at the current folder of the active panel
@@ -315,6 +333,7 @@ function openSearch() {
     $list.innerHTML = '';
     $match.textContent = '';
     $status.textContent = 'Searching ...';
+    setCompact(false);
     const began = Date.now();
     const r = await api.catalogSearch({ key: srv.id, params });
     if (r.error) { $status.textContent = 'Error: ' + r.error; return; }
@@ -346,6 +365,7 @@ function openSearch() {
     cursor = -1;
     $list.innerHTML = '';
     $match.textContent = '';
+    setCompact(false);
     const id = (runningId = Date.now());
     $start.textContent = 'Stop';
     off = api.onSearch((b) => {
@@ -355,6 +375,9 @@ function openSearch() {
       if (results.length >= 100000) stop();
     });
     const res = await api.search({ id, params });
+    // The found files come as separate messages and the last ones can arrive after this answer (the duplicates are all sent at the very
+    // end: the list stayed empty): wait until everything that was counted is here, at most 3 s.
+    for (let i = 0; i < 150 && off && results.length < (res.count || 0) && results.length < 100000; i++) await new Promise((r) => setTimeout(r, 20));
     if (off) off();
     off = null;
     runningId = 0;
@@ -429,6 +452,28 @@ function openSearch() {
     if (dirs.length) $dir.value = dirs.join(';');
   };
 
+  /** "Drives": tick the disks, they go into "Search in" */
+  q('.s-drives').onclick = async () => {
+    const old = box.querySelector('.s-drvbox');
+    if (old) { old.remove(); return; }
+    const list = (await api.drives()).filter((d) => !d.off);
+    const have = $dir.value.split(';').map((x) => x.trim().toLowerCase());
+    const pop = document.createElement('div');
+    pop.className = 'hotmenu s-drvbox';
+    pop.innerHTML = list.map((d) => `<label class="s-chk it"><input type="checkbox" value="${esc(d.path)}"${have.includes(d.path.toLowerCase()) ? ' checked' : ''}> ${esc(d.label)}  ${esc(d.vol || d.net || '')}</label>`).join('');
+    const r = q('.s-drives').getBoundingClientRect();
+    pop.style.top = r.bottom + 'px';
+    pop.style.right = Math.max(4, window.innerWidth - r.right) + 'px';
+    pop.addEventListener('change', (e) => {
+      e.stopPropagation();
+      const on = [...pop.querySelectorAll('input:checked')].map((c) => c.value);
+      if (on.length) { $dir.value = on.join(';'); q('.s-selonly').checked = false; }
+    });
+    box.appendChild(pop);
+    const outside = (e) => { if (pop.contains(e.target) || e.target.closest('.s-drives')) return; pop.remove(); document.removeEventListener('mousedown', outside, true); };
+    document.addEventListener('mousedown', outside, true);
+  };
+  q('.s-help').onclick = () => (window.FIND_WINDOW ? api.findAction({ type: 'help' }) : openHelp('search'));
   $start.onclick = start;
   q('.s-goto').onclick = gotoFile;
   /** F3 / F4 on a result: the viewer / editor of the program opens above this window (the results are its file list: arrows / n p go through them) */
@@ -457,6 +502,7 @@ function openSearch() {
     $match.textContent = '';
     $status.textContent = 'Ready.';
     showTab('g');
+    setCompact(true);
     $mask.focus();
     $mask.select();
   };
@@ -496,6 +542,13 @@ function openSearch() {
   closeModal = openModal(box);
   if (srv) setUpServer();
   showTab('g');
+  // every tab is as high as the first one: the window does not jump when the tabs change
+  setTimeout(() => { // (not a frame callback: a window that is not painted yet gets none)
+    const h = q('.s-pane[data-p="g"]').offsetHeight;
+    qa('.s-pane').forEach((p) => (p.style.minHeight = h + 'px'));
+    fitWindow();
+  }, 30);
+  if (srv) setTimeout(fitWindow, 500); // the line about the database arrives a little later
   $mask.focus();
   $mask.select();
 }

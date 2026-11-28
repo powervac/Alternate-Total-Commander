@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.1.946",
+    "date": "2026-11-28",
+    "items": [
+      "Find Files finds duplicate files by name and size (Advanced tab) and Feed to listbox shows them in groups (name - folder) with the buttons Mark all newest duplicates and Mark all older duplicates",
+      "Fixed: the result list of a duplicate search stayed empty",
+      "On Windows the panels look like Total Commander: its font and row height, folder and .. icons, brackets around folders, the drive line with the volume name and the \\ and .. buttons, the path line with * and a folder history",
+      "The drive list is short like in Total Commander: the disks, Computer, My Documents and Network Neighborhood",
+      "The Find Files window has the layout of Total Commander: small until the first search, the buttons on the right, Drives and Help"
+    ]
+  },
+  {
     "version": "0.1.945",
     "date": "2026-11-28",
     "items": [

@@ -3,7 +3,7 @@
 // (Configuration > Configuration...). The values live in the store under their own keys; pages return what they changed from read().
 // Uses helpers from app.js (store, esc, panels, modalCount, openModal, msg), hotkeys.js (hkMount), options.js (editorCfg), i18n.js (LANGS, LANG).
 
-const CFG_DEFAULTS = { showHidden: true, dirBrackets: false, dirSort: 'like', confirmDelete: true, useTrash: true, updateAuto: true, thumbsDefault: false };
+const CFG_DEFAULTS = { showHidden: true, dirBrackets: true, dirSort: 'like', confirmDelete: true, useTrash: true, updateAuto: true, thumbsDefault: false };
 const cfgGet = (k) => { const v = store.get(k, undefined); return v === undefined ? CFG_DEFAULTS[k] : v; };
 
 /** [id, indent level, title] for the list on the left */

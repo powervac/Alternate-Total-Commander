@@ -222,10 +222,10 @@ function openFindWindow(ctx) {
   findWin = new BrowserWindow({
     ...b,
     width: Math.max(b.width || 0, 780),
-    height: Math.max(b.height || 0, 560),
+    height: 420, // the form alone; it asks for its exact height
     resizable: true,
     minWidth: 780, // narrower than this the rows of the form do not fit
-    minHeight: 520,
+    minHeight: 240,
     backgroundColor: '#f0f0f0',
     title: 'Find Files',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
@@ -248,11 +248,30 @@ function openFindWindow(ctx) {
     });
   }
   const w = findWin;
-  w.on('close', () => { try { if (!w.isMinimized() && !w.isMaximized()) fs.writeFileSync(findBoundsFile(), JSON.stringify(w.getBounds())); } catch { /* not important */ } });
+  if (b.tall > 400) findTall = b.tall;
+  w.on('close', () => { try { if (!w.isMinimized() && !w.isMaximized()) { const ch = w.getContentSize()[1]; if (ch > 520) findTall = ch; fs.writeFileSync(findBoundsFile(), JSON.stringify({ ...w.getBounds(), tall: findTall })); } } catch { /* not important */ } });
   w.on('closed', () => { if (findWin === w) findWin = null; });
 }
 ipcMain.handle('find:open', (_e, ctx) => { openFindWindow(ctx || {}); return true; });
 ipcMain.handle('find:context', () => findCtx);
+// like Total Commander: the window is only as high as the form until a search starts, then the list of results appears under it
+let findTall = 700; // the height with the results (remembered with the place of the window)
+ipcMain.handle('find:size', (_e, { compact, height } = {}) => {
+  const w = findWin;
+  if (!w || w.isDestroyed() || w.isMaximized() || w.isMinimized()) return false;
+  const [cw, ch] = w.getContentSize();
+  const { screen } = require('electron');
+  const wa = screen.getDisplayMatching(w.getBounds()).workArea;
+  if (compact) {
+    if (ch > height + 120) findTall = ch;
+    w.setContentSize(cw, Math.min(Math.round(height), wa.height - 40));
+  } else if (ch < findTall - 20) {
+    w.setContentSize(cw, Math.min(findTall, wa.height - 40));
+    const b = w.getBounds();
+    if (b.y + b.height > wa.y + wa.height) w.setPosition(b.x, Math.max(wa.y, wa.y + wa.height - b.height));
+  }
+  return true;
+});
 // what the Find Files window wants from the main window (go to a file, put the results into a panel, view / edit a file)
 ipcMain.handle('find:action', (_e, action) => {
   if (!win || win.isDestroyed()) return false;

@@ -129,6 +129,10 @@ html, body { background: var(--face); color: #e6e6e6; }
 .colhead > div:hover { background: #1e3750; }
 .list { background: #1c1c1c; }
 .row { border: 1px solid transparent; }
+.dupbar { background: var(--face); }
+.dupbar button { border: 1px solid #595959; background: #2d2d2d; }
+.dupbar button:hover { border-color: #0078d7; background: #203b52; }
+.list:not(.thumbs) .row.grouped.gend { border-bottom: 1px dashed #8c8c8c; }
 .row.sel { color: var(--sel); }
 .panel .row.cur { border-color: #676767; background: #202428; }
 .panel.active .row.cur { border-color: #8c8c8c; background: var(--cursor-bg); }
@@ -324,7 +328,21 @@ body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 #splitter:hover, #splitter.drag { background: #404f60; }
 #panels.one .panel .otherpanel { border: 1px solid #595959; background: #1c1c1c; }
 .panel .foot { background: var(--face); }
+.s-srv { border: 1px solid #565656; }
+.s-tabs button.filters::after { color: #f29773; }
+.panel .pathrow { background: var(--face); }
+.panel .navb { border-left: 1px solid #5b5b5b; }
+.panel .navb button, .panel .pathrow button { border: 1px solid transparent; background: transparent; color: #e6e6e6; }
+.panel .navb button:hover, .panel .pathrow button:hover { border-color: #0078d7; background: #203b52; }
+.drivemenu.tc { background: #1c1c1c; }
+.drivemenu.tc .it .dn { color: inherit; }
+.drivemenu.tc .it.on { background: #0a64c2; color: #ffffff; }
+.dlg.search .s-side button, .dlg.search .s-line button, .dlg.search .dlg-btns button { border: 1px solid #595959; background: #1d1d1d; }
+.dlg.search .s-side button:hover, .dlg.search .s-line button:hover, .dlg.search .dlg-btns button:hover { border-color: #0078d7; background: #203b52; }
+.dlg.search .s-side .primary { border-color: #0067c0; }
+.dlg.search .s-tabs button { border-color: #4b4b4b; background: transparent; }
+.dlg.search .s-tabs button.on { background: #1c1c1c; border-bottom-color: #383838; }
+.dlg.search .s-fs { border-top: 1px solid #4e4e4e; }
 #toolbar svg, .toolbar svg { filter: brightness(1.55) saturate(.9); }
 .list img.ic, .th-img img { filter: none; }
-.s-srv { border-color: #555; }
 }

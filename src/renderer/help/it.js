@@ -28,6 +28,7 @@ HELP_TEXT.it = {
       id: 'panels', t: 'Pannelli, schede e navigazione',
       h: `<h3>Cartelle ed elenco delle unità</h3>
 <p>Il percorso di un pannello è mostrato sopra l'elenco; la riga sotto l'elenco indica numero e dimensione dei file selezionati e di tutti i file. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> aprono l'elenco delle unità del pannello sinistro / destro. Contiene: i dischi locali, le unità di rete collegate (con il percorso di rete), le cartelle standard (Home, Desktop, Documenti, Download ...), su Windows le distribuzioni <b>WSL</b> installate e, più in basso, le connessioni aperte e salvate (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). Su macOS sono elencati i volumi in <code>/Volumes</code> (anche le condivisioni di rete).</p>
+<p>In Windows l\'elenco è breve, come in Total Commander: i dischi, poi <b>+ Computer</b> (cartelle standard, WSL e preferiti), <b>* My Documents</b> e <b>\\ Network Neighborhood</b> (le connessioni a server e cloud). I tasti <kbd>+</kbd>, <kbd>*</kbd> e <kbd>\\</kbd> li scelgono, <kbd>Backspace</kbd> torna indietro.</p>
 <h3>Cronologia e ritorno</h3>
 <p><kbd>Alt+Sinistra</kbd> e <kbd>Alt+Destra</kbd> vanno indietro e avanti nella cronologia del pannello. <kbd>Ctrl+U</kbd> scambia i due pannelli; nel menu Comandi c'è anche "Destinazione=Origine", che mostra la stessa cartella nell'altro pannello.</p>
 <h3>Schede</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.it = {
 <li><b>Testo nei file:</b> parole intere, maiuscole/minuscole, espressione regolare, byte esadecimali, "che non contiene"; vengono provate le codifiche ANSI, DOS, UTF-8 e UTF-16; viene trovato anche il testo nei file docx, xlsx, pptx e OpenDocument.</li>
 <li><b>Filtri:</b> data (compresa tra, più recente o più vecchia di), dimensione, attributi. <b>Duplicati:</b> file con lo stesso nome, la stessa dimensione o lo stesso contenuto.</li>
 <li>Doppio clic su un risultato per andare al file; <b>Elenco nel pannello</b> mostra tutti i risultati come elenco in un pannello, dove F3, F5, F8 e gli altri comandi agiscono su di essi.</li>
+<li><b>Duplicati nel pannello:</b> dopo «Elenco nel pannello» i file sono in gruppi (nome - cartella). <b>Seleziona tutti i duplicati più recenti</b> seleziona in ogni gruppo tutti i file tranne il più vecchio, <b>Seleziona tutti i duplicati più vecchi</b> tutti tranne il più recente, così una copia di ogni gruppo resta sempre non selezionata. Poi <kbd>F8</kbd> elimina i file selezionati.</li>
 </ul>
 <h3>Indice dei file (ricerca veloce)</h3>
 <p>Configurazione > <b>Indice dei file...</b> crea un indice dei nomi dei file nelle cartelle che scegli (lavora in background e viene salvato compresso nella cartella dati del programma). Con "Usa l'indice" attivo, le ricerche per nome, dimensione e data sono immediate se ogni cartella cercata si trova dentro una cartella indicizzata; altrimenti viene eseguita la normale ricerca sul disco. La ricerca di testo legge sempre i file.</p>

@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
   findOpen: inv('find:open'),
   findContext: inv('find:context'),
   findAction: inv('find:action'),
+  findSize: inv('find:size'),
   onFindContext: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('find:context', h); return () => ipcRenderer.removeListener('find:context', h); },
   onFindAction: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('find:action', h); return () => ipcRenderer.removeListener('find:action', h); },
   autorunsList: inv('autoruns:list'),

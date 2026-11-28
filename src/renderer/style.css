@@ -134,12 +134,12 @@ body.no-toolbar #toolbar { display: none; }
 .c { text-align: center; }
 .termbox { display: none; }
 .panel.console .termbox { display: block; flex: 1; min-height: 0; background: #0c0c0c; padding: 4px 0 0 6px; overflow: hidden; }
-.panel.console .colhead, .panel.console .list, .panel.console .tabs { display: none; }
+.panel.console .colhead, .panel.console .list, .panel.console .tabs, .panel.console .dupbar { display: none; }
 .termbox.drop { outline: 3px dashed #4aa3ff; outline-offset: -3px; }
 .term-host, .term-host .xterm { height: 100%; }
 .qvbox { display: none; }
 .panel.qv .qvbox { display: block; flex: 1; min-height: 0; overflow: auto; background: #fff; }
-.panel.qv .colhead, .panel.qv .list, .panel.qv .tabs { display: none; }
+.panel.qv .colhead, .panel.qv .list, .panel.qv .tabs, .panel.qv .dupbar { display: none; }
 .qv-text { margin: 0; padding: 4px 6px; font-family: Consolas, "SF Mono", Menlo, "Courier New", monospace; font-size: 12px; line-height: 15px; white-space: pre; tab-size: 8; user-select: text; -webkit-user-select: text; }
 .qv-note { padding: 4px 6px; color: #777; font-style: italic; }
 .qv-msg { padding: 16px; white-space: pre-wrap; color: #444; line-height: 1.5; }
@@ -236,6 +236,13 @@ body.no-toolbar #toolbar { display: none; }
 .list { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; background: #fff; }
 .row { height: var(--row-h); line-height: var(--row-h); border: 1px solid transparent; border-left: 0; border-right: 0; white-space: nowrap; }
 .row > div { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+/* the list of duplicates: buttons that mark them, one cell over all columns, a dashed line after each group */
+.dupbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 4px; background: var(--face); flex: none; }
+.dupbar[hidden] { display: none; }
+.dupbar button { font: inherit; height: 22px; padding: 0 10px; border: 1px solid #adadad; background: #e1e1e1; cursor: default; }
+.dupbar button:hover { border-color: #0078d7; background: #e5f1fb; }
+.list:not(.thumbs) .row.grouped > .c-name { grid-column: 1 / -1; }
+.list:not(.thumbs) .row.grouped.gend { border-bottom: 1px dashed #000; }
 .c-name { display: flex; align-items: center; gap: 4px; }
 .c-name img { width: 16px; height: 16px; flex: none; }
 .c-name span { overflow: hidden; text-overflow: ellipsis; }
@@ -677,3 +684,72 @@ body.dlg-window .dlg.help-win { width: 960px; height: 640px; }
 .s-srv .s-line input { flex: 1; min-width: 0; }
 .search .s-fs.off { opacity: .5; }
 .s-tabs button.filters::after { content: ' \2022'; color: #d9480f; }
+
+/* ---------- the drive line and the path line ---------- */
+.panel .pathrow { display: flex; flex: none; align-items: stretch; background: var(--face); }
+.panel .pathrow .pathbar { flex: 1; min-width: 0; }
+.panel .pathbar::before { content: "\25BE"; margin-right: 2px; font-size: 15px; line-height: 12px; }
+.panel .navb { display: flex; flex: none; margin-left: auto; border-left: 1px solid #a8a8a8; padding-left: 2px; }
+.panel .navb button, .panel .pathrow button { flex: none; font: inherit; border: 1px solid transparent; background: transparent; color: #000; cursor: default; padding: 0; min-width: 18px; line-height: 14px; }
+.panel .navb button:hover, .panel .pathrow button:hover { border-color: #0078d7; background: #e5f1fb; }
+.panel .pathrow .nav-hist { font-size: 9px; }
+#panels.one .panel .navb { margin-left: 4px; }
+.histmenu .it { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Windows: the font, the rows and the columns of Total Commander ---------- */
+:root.win { --row-h: 17px; font-family: "Segoe UI", "Inter", sans-serif; font-size: 12px; }
+:root.win .row:not(.thumb) { line-height: 15px; }
+:root.win .row:not(.thumb) > div { padding: 0 3px; }
+:root.win .row:not(.thumb) > .c-name { padding-left: 1px; gap: 2px; }
+:root.win .colhead, :root.win .row:not(.thumb) { grid-template-columns: minmax(60px, 1fr) var(--cw-ext, 40px) var(--cw-size, 72px) var(--cw-time, 104px) var(--cw-attr, 32px); }
+:root.win .colhead { height: 18px; }
+:root.win .colhead > div { line-height: 17px; padding: 0 5px; }
+:root.win .colhead > div.r { text-align: left; }
+:root.win .panel .top { height: 22px; }
+:root.win .panel .drive { display: flex; align-items: center; gap: 4px; height: 20px; min-width: 54px; padding: 0 4px; border-radius: 2px; }
+:root.win .panel .drive .chev { margin-left: auto; padding-left: 6px; line-height: 8px; position: relative; top: -2px; }
+:root.win .panel .drive svg { flex: none; }
+:root.win .panel .pathbar { height: 17px; line-height: 16px; padding: 0 3px; }
+:root.win .status { height: 17px; line-height: 15px; padding: 0 3px; }
+:root.win #fkeys button { height: 21px; }
+
+/* the drive list on Windows: the short, tight list of Total Commander */
+.drivemenu.tc { background: #fff; padding: 1px 0; min-width: 210px; max-width: 520px; }
+.drivemenu.tc .it { display: flex; align-items: center; padding: 0 10px 0 4px; height: 17px; line-height: 17px; flex: none; }
+.drivemenu.tc .it .di { flex: none; width: 16px; height: 16px; margin-right: 6px; }
+.drivemenu.tc .it .dl { flex: none; min-width: 34px; margin-right: 0; font-weight: 400; }
+.drivemenu.tc .it .dn { overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.drivemenu.tc .it.on { background: #0a64c2; color: #fff; }
+
+/* ---------- Find Files in the layout of Total Commander: tight rows, the buttons on the right ---------- */
+.dlg.search .s-top { display: flex; gap: 8px; align-items: flex-start; }
+.dlg.search .s-main { flex: 1; min-width: 0; }
+.dlg.search .s-side { display: flex; flex-direction: column; gap: 5px; flex: none; min-width: 96px; padding-top: 2px; }
+.dlg.search .s-side button, .dlg.search .s-line button, .dlg.search .dlg-btns button { font: inherit; height: 22px; min-width: 62px; padding: 0 10px; border: 1px solid #adadad; border-radius: 3px; background: #fdfdfd; }
+.dlg.search .s-side button:hover, .dlg.search .s-line button:hover, .dlg.search .dlg-btns button:hover { border-color: #0078d7; background: #e5f1fb; }
+.dlg.search .s-side .primary { border-color: #0067c0; }
+.dlg.search .s-side button:disabled { opacity: .5; }
+.dlg.search .s-tabs { margin-bottom: 5px; gap: 1px; }
+.dlg.search .s-tabs button { padding: 1px 8px 2px; border-color: #d0d0d0; background: transparent; }
+.dlg.search .s-tabs button.on { background: #fff; border-bottom-color: #fff; font-weight: 400; }
+.dlg.search .s-pane { min-height: 0; margin-bottom: 2px; }
+.dlg.search .s-grid, .dlg.search .s-fs { display: grid; grid-template-columns: 78px 1fr; gap: 2px 4px; align-items: center; margin: 0; padding: 0; border: 0; justify-items: start; }
+.dlg.search .s-grid > .s-line, .dlg.search .s-fs > input.s-text, .dlg.search .s-fs > .s-cols { justify-self: stretch; }
+.dlg.search .s-grid input:not([type=checkbox]), .dlg.search .s-fs > input.s-text { height: 21px; margin: 0; }
+.dlg.search .s-grid > .s-line { gap: 4px; margin-bottom: 2px; }
+.dlg.search .s-grid input[type=checkbox], .dlg.search .s-fs input[type=checkbox] { width: 13px; height: 13px; margin: 0; }
+.dlg.search .s-grid > .s-chk, .dlg.search .s-fs > .s-chk, .dlg.search .s-cols .s-chk { height: 16px; }
+.dlg.search .s-sub select { font: inherit; height: 21px; min-width: 170px; margin-left: 60px; }
+.dlg.search .s-fs { border-top: 1px solid #c8c8c8; margin-top: 5px; padding-top: 5px; }
+.dlg.search .s-cols { gap: 0 20px; }
+.dlg.search .s-cols > div { gap: 0; }
+.dlg.search .s-adv { gap: 4px 8px; }
+.dlg.search .s-adv input, .dlg.search .s-adv select { height: 21px; }
+.dlg.search .s-adv input[type=checkbox] { width: 13px; height: 13px; margin: 0; }
+.dlg.search .dlg-btns { justify-content: flex-start; }
+.dlg.search.compact { min-height: 0; }
+.dlg.search.compact .s-head, .dlg.search.compact .s-list, .dlg.search.compact .s-match, .dlg.search.compact > .dlg-btns { display: none; }
+body.find-window .dlg.search > .dlg-body { padding: 4px 6px 2px; }
+body.find-window .dlg.search > .dlg-btns { padding: 4px 6px 6px; }
+.s-drvbox { min-width: 170px; }
+.s-drvbox .it { display: flex; align-items: center; gap: 6px; }

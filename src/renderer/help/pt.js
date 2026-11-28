@@ -28,6 +28,7 @@ HELP_TEXT.pt = {
       id: 'panels', t: 'Painéis, abas e navegação',
       h: `<h3>Pastas e a lista de unidades</h3>
 <p>O caminho de um painel aparece acima da lista; a linha abaixo da lista mostra o número e o tamanho dos arquivos selecionados e de todos. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> abrem a lista de unidades do painel esquerdo / direito. Ela contém: os discos locais, as unidades de rede mapeadas (com o caminho de rede), as pastas padrão (Início, Área de Trabalho, Documentos, Downloads ...), no Windows as distribuições <b>WSL</b> instaladas e, abaixo, suas conexões abertas e salvas (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). No macOS, os volumes de <code>/Volumes</code> (inclusive compartilhamentos de rede) são listados.</p>
+<p>No Windows a lista é curta, como no Total Commander: os discos, depois <b>+ Computer</b> (pastas padrão, WSL e favoritos), <b>* My Documents</b> e <b>\\ Network Neighborhood</b> (suas conexões com servidores e nuvens). As teclas <kbd>+</kbd>, <kbd>*</kbd> e <kbd>\\</kbd> os escolhem, <kbd>Backspace</kbd> volta.</p>
 <h3>Histórico e voltar</h3>
 <p><kbd>Alt+Left</kbd> e <kbd>Alt+Right</kbd> voltam e avançam no histórico do painel. <kbd>Ctrl+U</kbd> troca os dois painéis de lugar; o menu Comandos também tem “Destino=Origem”, que mostra a mesma pasta no outro painel.</p>
 <h3>Abas</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.pt = {
 <li><b>Texto dentro de arquivos:</b> palavras inteiras, maiúsculas e minúsculas, expressão regular, bytes hexadecimais, “não contém”; as codificações ANSI, DOS, UTF-8 e UTF-16 são testadas; o texto dentro de arquivos docx, xlsx, pptx e OpenDocument também é encontrado.</li>
 <li><b>Filtros:</b> data (entre, mais novos ou mais antigos que), tamanho, atributos. <b>Duplicados:</b> arquivos com o mesmo nome, o mesmo tamanho ou o mesmo conteúdo.</li>
 <li>Clique duas vezes em um resultado para ir ao arquivo; <b>Para o painel (lista)</b> mostra todos os resultados como uma lista em um painel, onde F3, F5, F8 e os outros comandos funcionam sobre eles.</li>
+<li><b>Duplicados no painel:</b> depois de "Para o painel (lista)" os arquivos ficam em grupos (nome - pasta). <b>Marcar todos os duplicados mais novos</b> marca em cada grupo todos os arquivos, menos o mais antigo, <b>Marcar todos os duplicados mais antigos</b> todos menos o mais novo, de modo que uma cópia de cada grupo sempre fica sem marca. Depois <kbd>F8</kbd> exclui os marcados.</li>
 </ul>
 <h3>Índice de arquivos (busca rápida)</h3>
 <p>Configuração > <b>Índice de arquivos (busca rápida)...</b> cria um índice dos nomes de arquivos das pastas escolhidas (em segundo plano; é guardado compactado na pasta de dados do programa). Com “Usar o índice” marcado, as buscas por nome, tamanho e data são instantâneas quando todas as pastas pesquisadas estão dentro de pastas indexadas; caso contrário, roda a pesquisa normal no disco. A busca de texto dentro de arquivos sempre lê os arquivos.</p>

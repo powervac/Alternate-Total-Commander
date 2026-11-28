@@ -28,6 +28,7 @@ HELP_TEXT.pl = {
       id: 'panels', t: 'Panele, karty i nawigacja',
       h: `<h3>Foldery i lista dysków</h3>
 <p>Ścieżka panelu jest widoczna nad jego listą; wiersz pod listą pokazuje liczbę i rozmiar zaznaczonych i wszystkich plików. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> otwierają listę dysków lewego / prawego panelu. Zawiera ona: dyski lokalne, podłączone dyski sieciowe (ze ścieżką sieciową), foldery standardowe (Użytkownik, Pulpit, Dokumenty, Pobrane ...), w Windows zainstalowane dystrybucje <b>WSL</b>, a niżej Twoje otwarte i zapisane połączenia (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). W macOS wymienione są woluminy z <code>/Volumes</code> (także udziały sieciowe).</p>
+<p>W Windows lista jest krótka, jak w Total Commanderze: dyski, potem <b>+ Computer</b> (foldery standardowe, WSL i ulubione), <b>* My Documents</b> oraz <b>\\ Network Neighborhood</b> (połączenia z serwerami i chmurami). Wybierają je klawisze <kbd>+</kbd>, <kbd>*</kbd> i <kbd>\\</kbd>, <kbd>Backspace</kbd> wraca.</p>
 <h3>Historia i powrót</h3>
 <p><kbd>Alt+Left</kbd> i <kbd>Alt+Right</kbd> przechodzą wstecz i do przodu w historii panelu. <kbd>Ctrl+U</kbd> zamienia panele miejscami; w menu „Polecenia” jest też „Cel=Źródło”, które pokazuje ten sam folder w drugim panelu.</p>
 <h3>Karty</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.pl = {
 <li><b>Tekst wewnątrz plików:</b> całe słowa, wielkość liter, wyrażenie regularne, bajty szesnastkowe, „nie zawiera”; sprawdzane są kodowania ANSI, DOS, UTF-8 i UTF-16; tekst wewnątrz plików docx, xlsx, pptx i OpenDocument także jest znajdowany.</li>
 <li><b>Filtry:</b> data (między, nowsze lub starsze niż), rozmiar, atrybuty. <b>Duplikaty:</b> pliki o tej samej nazwie, tym samym rozmiarze lub tej samej zawartości.</li>
 <li>Dwukrotne kliknięcie wyniku przechodzi do pliku; <b>Do panelu (lista)</b> pokazuje wszystkie wyniki jako listę w panelu, gdzie F3, F5, F8 i inne polecenia działają na nich.</li>
+<li><b>Duplikaty w panelu:</b> po „Do panelu (lista)” pliki stoją w grupach (nazwa - folder). <b>Zaznacz wszystkie nowsze duplikaty</b> zaznacza w każdej grupie wszystkie pliki oprócz najstarszego, <b>Zaznacz wszystkie starsze duplikaty</b> wszystkie oprócz najnowszego, więc jedna kopia z każdej grupy zawsze pozostaje niezaznaczona. Potem <kbd>F8</kbd> usuwa zaznaczone.</li>
 </ul>
 <h3>Indeks plików (szybkie szukanie)</h3>
 <p>Konfiguracja > <b>Indeks plików (szybkie szukanie)...</b> buduje indeks nazw plików w wybranych folderach (w tle; zapisywany w postaci skompresowanej w folderze danych programu). Gdy zaznaczone jest „Użyj indeksu”, szukanie według nazwy, rozmiaru i daty jest natychmiastowe, jeśli wszystkie przeszukiwane foldery leżą wewnątrz zaindeksowanych; w przeciwnym razie działa zwykłe przeszukiwanie dysku. Szukanie tekstu wewnątrz plików zawsze czyta pliki.</p>

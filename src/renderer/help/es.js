@@ -28,6 +28,7 @@ HELP_TEXT.es = {
       id: 'panels', t: 'Paneles, pestañas y navegación',
       h: `<h3>Carpetas y la lista de unidades</h3>
 <p>La ruta de un panel se muestra encima de su lista; la línea inferior indica el número y el tamaño de los archivos seleccionados y de todos. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> abren la lista de unidades del panel izquierdo / derecho. Contiene: los discos locales, las unidades de red asignadas (con la ruta de red), las carpetas estándar (Inicio, Escritorio, Documentos, Descargas ...), en Windows las distribuciones <b>WSL</b> instaladas y, debajo, sus conexiones abiertas y guardadas (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). En macOS se listan los volúmenes de <code>/Volumes</code> (también los recursos de red).</p>
+<p>En Windows la lista es corta, como en Total Commander: los discos, después <b>+ Computer</b> (carpetas estándar, WSL y favoritos), <b>* My Documents</b> y <b>\\ Network Neighborhood</b> (sus conexiones con servidores y nubes). Las teclas <kbd>+</kbd>, <kbd>*</kbd> y <kbd>\\</kbd> los eligen, <kbd>Backspace</kbd> vuelve atrás.</p>
 <h3>Historial y volver</h3>
 <p><kbd>Alt+Left</kbd> y <kbd>Alt+Right</kbd> retroceden y avanzan en el historial del panel. <kbd>Ctrl+U</kbd> intercambia los dos paneles; el menú Comandos también tiene “Destino=Origen”, que muestra la misma carpeta en el otro panel.</p>
 <h3>Pestañas</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.es = {
 <li><b>Texto dentro de los archivos:</b> palabras completas, mayúsculas y minúsculas, expresión regular, bytes hexadecimales, “no contiene”; se prueban las codificaciones ANSI, DOS, UTF-8 y UTF-16; también se encuentra el texto dentro de archivos docx, xlsx, pptx y OpenDocument.</li>
 <li><b>Filtros:</b> fecha (entre, más nuevos o más antiguos que), tamaño, atributos. <b>Duplicados:</b> archivos con el mismo nombre, el mismo tamaño o el mismo contenido.</li>
 <li>Haga doble clic en un resultado para ir al archivo; <b>Al panel (lista)</b> muestra todos los resultados como una lista en un panel, donde F3, F5, F8 y los demás comandos actúan sobre ellos.</li>
+<li><b>Duplicados en el panel:</b> después de «Al panel (lista)» los archivos aparecen en grupos (nombre - carpeta). <b>Marcar todos los duplicados más nuevos</b> marca en cada grupo todos los archivos menos el más antiguo, <b>Marcar todos los duplicados más antiguos</b> todos menos el más nuevo, así que una copia de cada grupo siempre queda sin marcar. Después <kbd>F8</kbd> borra los marcados.</li>
 </ul>
 <h3>Índice de archivos (búsqueda rápida)</h3>
 <p>Configuración > <b>Índice de archivos (búsqueda rápida)...</b> crea un índice de los nombres de archivo de las carpetas que elija (en segundo plano; se guarda comprimido en la carpeta de datos del programa). Con “Usar el índice” marcado, las búsquedas por nombre, tamaño y fecha son instantáneas cuando todas las carpetas buscadas están dentro de carpetas indexadas; si no, se hace la búsqueda normal en el disco. La búsqueda de texto dentro de los archivos siempre lee los archivos.</p>

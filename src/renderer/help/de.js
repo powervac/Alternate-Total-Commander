@@ -28,6 +28,7 @@ HELP_TEXT.de = {
       id: 'panels', t: 'Panels, Tabs und Navigation',
       h: `<h3>Ordner und die Laufwerksliste</h3>
 <p>Der Pfad eines Panels steht über seiner Liste; die Zeile darunter zeigt Anzahl und Größe der markierten und aller Dateien. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> öffnen die Laufwerksliste des linken / rechten Panels. Sie enthält: die lokalen Laufwerke, verbundene Netzlaufwerke (mit dem Netzwerkpfad), die Standardordner (Benutzerordner, Desktop, Dokumente, Downloads ...), unter Windows die installierten <b>WSL</b>-Distributionen und darunter Ihre geöffneten und gespeicherten Verbindungen (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). Unter macOS werden die Volumes aus <code>/Volumes</code> aufgeführt (auch Netzfreigaben).</p>
+<p>Unter Windows ist die Liste kurz wie im Total Commander: die Laufwerke, dann <b>+ Computer</b> (Standardordner, WSL und Favoriten), <b>* My Documents</b> und <b>\\ Network Neighborhood</b> (Ihre Verbindungen zu Servern und Clouds). Die Tasten <kbd>+</kbd>, <kbd>*</kbd> und <kbd>\\</kbd> wählen sie, <kbd>Backspace</kbd> geht zurück.</p>
 <h3>Verlauf und Zurück</h3>
 <p><kbd>Alt+Left</kbd> und <kbd>Alt+Right</kbd> gehen im Verlauf des Panels zurück und vor. <kbd>Ctrl+U</kbd> vertauscht die beiden Panels; das Menü Befehle hat außerdem „Ziel=Quelle“, das denselben Ordner im anderen Panel zeigt.</p>
 <h3>Tabs</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.de = {
 <li><b>Text in Dateien:</b> ganze Wörter, Groß-/Kleinschreibung, regulärer Ausdruck, Hexadezimal-Bytes, „enthält nicht“; es werden die Kodierungen ANSI, DOS, UTF-8 und UTF-16 versucht; auch Text in docx-, xlsx-, pptx- und OpenDocument-Dateien wird gefunden.</li>
 <li><b>Filter:</b> Datum (zwischen, neuer oder älter als), Größe, Attribute. <b>Duplikate:</b> Dateien mit gleichem Namen, gleicher Größe oder gleichem Inhalt.</li>
 <li>Ein Doppelklick auf ein Ergebnis springt zur Datei; <b>In Liste anzeigen</b> zeigt alle Ergebnisse als Liste in einem Panel, in dem F3, F5, F8 und die übrigen Befehle darauf wirken.</li>
+<li><b>Duplikate im Panel:</b> nach „In Liste anzeigen“ stehen die Dateien in Gruppen (Name - Ordner). <b>Alle neueren Duplikate markieren</b> markiert in jeder Gruppe alle Dateien außer der ältesten, <b>Alle älteren Duplikate markieren</b> alle außer der neuesten, sodass eine Kopie jeder Gruppe immer unmarkiert bleibt. <kbd>F8</kbd> löscht dann die markierten.</li>
 </ul>
 <h3>Dateiindex (Schnellsuche)</h3>
 <p>Konfiguration > <b>Dateiindex (Schnellsuche)...</b> legt einen Index der Dateinamen der gewählten Ordner an (im Hintergrund; komprimiert im Datenordner des Programms gespeichert). Ist „Index verwenden“ angehakt, sind Suchen nach Name, Größe und Datum sofort fertig, wenn alle durchsuchten Ordner innerhalb indizierter Ordner liegen; sonst läuft die normale Suche auf dem Laufwerk. Die Textsuche in Dateien liest immer die Dateien.</p>

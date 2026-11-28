@@ -3,6 +3,7 @@
 // The panels of the main window are represented by what was true when this window was opened (the context from the main window).
 
 window.FIND_WINDOW = true;
+if (api.platform === 'win32') document.documentElement.classList.add('win'); // the font of the main window
 const isMac = api.platform === 'darwin';
 const P = api.path;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

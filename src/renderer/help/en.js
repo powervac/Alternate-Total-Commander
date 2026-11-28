@@ -28,6 +28,7 @@ HELP_TEXT.en = {
       id: 'panels', t: 'Panels, tabs and navigation',
       h: `<h3>Folders and the drive list</h3>
 <p>The path of a panel is shown above its list; the line below the list shows the number and size of the selected and of all files. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> open the drive list of the left / right panel. It contains: the local disks, mapped network drives (with the network path), the standard folders (Home, Desktop, Documents, Downloads ...), on Windows the installed <b>WSL</b> distributions, and below them your open and saved connections (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). On macOS the volumes under <code>/Volumes</code> (also network shares) are listed.</p>
+<p>On Windows the list is short, as in Total Commander: the disks, then <b>+ Computer</b> (the standard folders, WSL and your favorites), <b>* My Documents</b> and <b>\\ Network Neighborhood</b> (your connections to servers and clouds). The keys <kbd>+</kbd>, <kbd>*</kbd> and <kbd>\\</kbd> choose them, <kbd>Backspace</kbd> goes back.</p>
 <h3>History and going back</h3>
 <p><kbd>Alt+Left</kbd> and <kbd>Alt+Right</kbd> go back and forward in the history of the panel. <kbd>Ctrl+U</kbd> swaps the two panels; the Commands menu also has "Target=Source" which shows the same folder in the other panel.</p>
 <h3>Tabs</h3>
@@ -89,6 +90,7 @@ HELP_TEXT.en = {
 <li><b>Text inside files:</b> whole words, case, regular expression, hex bytes, "not containing"; the encodings ANSI, DOS, UTF-8 and UTF-16 are tried; text inside docx, xlsx, pptx and OpenDocument files is found as well.</li>
 <li><b>Filters:</b> date (between, newer or older than), size, attributes. <b>Duplicates:</b> files with the same name, the same size or the same content.</li>
 <li>Double-click a result to go to the file; <b>Feed to listbox</b> shows all results as a list in a panel, where F3, F5, F8 and the other commands work on them.</li>
+<li><b>Duplicates in a panel:</b> after "Feed to listbox" the files stand in groups (name - folder). <b>Mark all newest duplicates</b> marks in every group all files except the oldest one, <b>Mark all older duplicates</b> all files except the newest one, so one copy of every group always stays unmarked. <kbd>F8</kbd> then deletes the marked files.</li>
 </ul>
 <h3>File index (fast search)</h3>
 <p>Configuration > <b>File index...</b> builds an index of the file names of the folders you choose (it runs in the background and is stored compressed in the program's data folder). With "Use the index" ticked, searches by name, size and date are instant when every searched folder lies inside an indexed folder; otherwise the normal search of the disk runs. Searching for text inside files always reads the files.</p>

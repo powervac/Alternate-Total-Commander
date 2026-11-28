@@ -22,9 +22,12 @@ const store = {
 
 // ------------------------------------------------------------------ icons
 const FOLDER_ICON = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M1 3h5l1.5 1.5H15V13H1z" fill="#e8b73c"/><path d="M1 6h14v7H1z" fill="#f7d774"/></svg>');
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe59a"/><stop offset="1" stop-color="#ffc83a"/></linearGradient></defs>' +
+  '<path d="M.5 3q0-1 1-1h4.2L7.3 3.600H14.500q1 0 1 1V12.500q0 1-1 1H1.500q-1 0-1-1z" fill="#f2ae0c"/><path d="M.5 5.500h15V13q0 1-1 1H1.500q-1 0-1-1z" fill="url(#f)"/><path d="M1 13.600h14" stroke="#dd9f10" stroke-width=".8"/></svg>');
+// ".." as in Total Commander: a grey arrow that comes from the right and points up
 const UP_ICON = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M1 3h5l1.5 1.5H15V13H1z" fill="#e8b73c"/><path d="M8 5l4 4H9.5v3h-3V9H4z" fill="#fff" stroke="#8a6d00" stroke-width=".6"/></svg>');
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><linearGradient id="u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#6f6f6f"/></linearGradient></defs>' +
+  '<path d="M7 1.500L12.500 7.500H9.800V10.500H14.500V14.500H8.200Q4.200 14.500 4.200 10.500V7.500H1.500Z" fill="url(#u)" stroke="#3c3c3c" stroke-width="1" stroke-linejoin="round"/></svg>');
 const FILE_ICON = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M3 1h7l3 3v11H3z" fill="#fff" stroke="#7a7a7a"/><path d="M10 1v3h3" fill="none" stroke="#7a7a7a"/></svg>');
 const UNIQUE_ICON_EXT = new Set(['exe', 'lnk', 'ico', 'url', 'app', 'dmg', 'icns']);
@@ -221,7 +224,13 @@ let drives = [];
 let places = []; // Home, Desktop, Documents, Downloads... (shown in the Alt+F1 / Alt+F2 list)
 const A = () => panels[active];
 const O = () => panels[1 - active];
-const ROW_H = 20;
+// the look of the lists on Windows is the one of Total Commander: its font and the height of its rows (style.css, :root.win)
+if (api.platform === 'win32') document.documentElement.classList.add('win');
+// (once: the brackets around folders are on from now on, also where the old default was saved)
+if (!store.get('tcLook', false)) { store.set('tcLook', true); if (store.get('dirBrackets', true) === false) store.set('dirBrackets', true); }
+/** the letter of the disk is shown small, as in Total Commander (only shown: the paths themselves are not changed) */
+const shownDrive = (dir) => (api.platform === 'win32' && /^[A-Z]:/.test(dir) ? dir[0].toLowerCase() + dir.slice(1) : dir);
+const ROW_H = api.platform === 'win32' ? 17 : 20; // (as --row-h in style.css)
 
 /** while a remote folder (NAS, SFTP, FTP, WebDAV, Dropbox, Google Drive) is loading: a window "connecting" and no clicks or keys for other folders; returns the function that removes it */
 function remBusyOn(conn) {
@@ -260,9 +269,10 @@ class Panel {
     this.lastDirOnDrive = new Map();
     el.innerHTML =
       '<div class="favbar" hidden></div>' +
-      '<div class="top"><button class="drive" tabindex="-1"></button><select class="sshmode" tabindex="-1" hidden><option value="console">Console</option><option value="files">File manager</option></select><span class="space"></span><button class="otherpanel" tabindex="-1" title="Other panel (Tab)">\u21c4</button></div>' +
+      '<div class="top"><button class="drive" tabindex="-1"></button><select class="sshmode" tabindex="-1" hidden><option value="console">Console</option><option value="files">File manager</option></select><span class="space"></span><button class="otherpanel" tabindex="-1" title="Other panel (Tab)">\u21c4</button><span class="navb"><button class="nav-root" tabindex="-1" title="Root folder">\\</button><button class="nav-up" tabindex="-1" title="Parent folder (Backspace)">..</button></span></div>' +
       '<div class="tabs"></div>' +
-      '<div class="pathbar"></div>' +
+      '<div class="pathrow"><div class="pathbar"></div><button class="nav-fav" tabindex="-1" title="Directory hotlist">*</button><button class="nav-hist" tabindex="-1" title="Folder history">\u25bc</button></div>' +
+      '<div class="dupbar" hidden><button type="button" tabindex="-1" data-mark="newer" title="In every group all files except the oldest one are marked">Mark all newest duplicates</button><button type="button" tabindex="-1" data-mark="older" title="In every group all files except the newest one are marked">Mark all older duplicates</button></div>' +
       '<div class="colhead"><div data-k="name">Name</div><div data-k="ext">Ext</div><div data-k="size" class="r">Size</div><div data-k="time">Date</div><div data-k="attr">Attr</div></div>' +
       '<div class="list"></div><div class="qvbox"></div><div class="termbox"></div><div class="foot"><div class="status"></div><input type="range" class="thumbzoom" min="64" max="384" step="8" tabindex="-1" title="Thumbnail size"></div>';
     this.consoleOn = false; // SSH panel showing the console instead of the file list
@@ -274,6 +284,9 @@ class Panel {
     this.$mode.onchange = () => { const v = this.$mode.value; this.focus(); if (typeof sshSetMode === 'function') sshSetMode(this, v); };
     this.$path = $('.pathbar', el);
     this.$list = $('.list', el);
+    this.$dupbar = $('.dupbar', el); // the buttons of a list of duplicates
+    this.$dupbar.onmousedown = (e) => { e.preventDefault(); this.focus(); }; // the keys stay with the list
+    this.$dupbar.onclick = (e) => { const b = e.target.closest('[data-mark]'); if (b) this.markDuplicates(b.dataset.mark); };
     this.$status = $('.status', el);
     this.$zoom = $('.thumbzoom', el);
     this.$zoom.oninput = () => this.setThumbSize(+this.$zoom.value);
@@ -367,7 +380,66 @@ class Panel {
     });
     this.$list.addEventListener('contextmenu', (e) => e.preventDefault());
     this.$path.onmousedown = () => this.focus();
+    for (const [cls, run] of [['.nav-root', () => this.goRoot()], ['.nav-up', () => this.goUp()], ['.nav-fav', () => openHotlist()], ['.nav-hist', () => this.openHistory()]]) {
+      const b = $(cls, el);
+      b.onmousedown = (e) => { e.preventDefault(); this.focus(); };
+      b.onclick = () => { if (!this.consoleOn && !modalCount) run(); };
+    }
     this.$status.onmousedown = () => this.focus();
+  }
+
+  /** the "\\" button of the drive line: the top folder of the disk, the server or the archive */
+  goRoot() {
+    if (this.list) return this.goUp();
+    if (this.arc) return this.loadArc(this.arc.file, '');
+    if (this.rem) return this.loadRem(this.rem, '/');
+    const sep = P.sep;
+    const m = /^([a-z]:)|^(\\\\[^\\]+\\[^\\]+)/i.exec(this.dir);
+    return this.load(m ? m[0] + sep : sep);
+  }
+
+  /** the arrow at the end of the path line: the folders this tab has been in, the latest first */
+  openHistory() {
+    const seen = new Set();
+    const rows = [];
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const n = this.hist[i];
+      const label = n.arc ? n.arc.file + (n.arc.inner ? P.sep + n.arc.inner : '') : n.rem ? `${n.rem.name}: ${n.rem.path}` : n.dir;
+      if (label && !seen.has(label)) { seen.add(label); rows.push({ label, nav: n }); }
+    }
+    if (!rows.length) return;
+    const box = document.createElement('div');
+    box.className = 'drivemenu histmenu';
+    const r = this.$path.getBoundingClientRect();
+    box.style.left = r.left + 'px';
+    box.style.top = r.bottom + 'px';
+    box.style.maxWidth = r.width + 'px';
+    let at = 0;
+    box.innerHTML = rows.map((x, i) => `<div class="it" data-i="${i}">${esc(x.label)}</div>`).join('');
+    const mark = (i) => {
+      at = Math.max(0, Math.min(rows.length - 1, i));
+      [...box.children].forEach((c, j) => c.classList.toggle('on', j === at));
+      box.children[at].scrollIntoView({ block: 'nearest' });
+    };
+    let closeModal = null;
+    const outside = (e) => { if (!box.contains(e.target)) close(); };
+    const close = () => { document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', keys, true); box.remove(); modalCount--; };
+    const go = (i) => { close(); this.focus(); this.go(rows[i].nav); };
+    const keys = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') close();
+      else if (e.key === 'Enter') go(at);
+      else if (e.key === 'ArrowDown') mark(at + 1);
+      else if (e.key === 'ArrowUp') mark(at - 1);
+    };
+    box.onmousemove = (e) => { const it = e.target.closest('.it'); if (it) mark(+it.dataset.i); };
+    box.onclick = (e) => { const it = e.target.closest('.it'); if (it) go(+it.dataset.i); };
+    modalCount++;
+    document.body.appendChild(box);
+    document.addEventListener('mousedown', outside, true);
+    document.addEventListener('keydown', keys, true);
+    mark(0);
   }
 
   focus() {
@@ -375,7 +447,7 @@ class Panel {
     active = this.idx;
     const shown = this.el.classList.contains('active');
     panels.forEach((p) => p.el.classList.toggle('active', p === this));
-    $('#cmdprompt').textContent = this.dir + '>';
+    $('#cmdprompt').textContent = shownDrive(this.dir) + '>';
     if (!shown && $('#panels').classList.contains('one')) this.scrollToCursor(); // it was hidden: bring the cursor into sight
   }
 
@@ -434,7 +506,7 @@ class Panel {
     }
     this.updateHeader();
     store.set(`dir${this.idx}`, this.realDir());
-    if (active === this.idx) $('#cmdprompt').textContent = this.dir + '>';
+    if (active === this.idx) $('#cmdprompt').textContent = shownDrive(this.dir) + '>';
     this.renderTabs();
     return true;
   }
@@ -599,13 +671,23 @@ class Panel {
    */
   loadList(entries, label = 'Search result') {
     if (!this.list) this.listFrom = this.snap();
-    this.list = { label };
+    // duplicates (every entry has the number of its group): the files of a group stay together, the groups go by name and size,
+    // like the list of duplicates of Total Commander
+    const groups = entries.length > 0 && entries.every((e) => e.group);
+    if (groups) {
+      const first = new Map();
+      for (const e of entries) if (!first.has(e.group)) first.set(e.group, e);
+      const order = [...first.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || (a.size || 0) - (b.size || 0) || a.group - b.group);
+      const rank = new Map(order.map((e, i) => [e.group, i]));
+      entries = entries.slice().sort((a, b) => rank.get(a.group) - rank.get(b.group)); // (a stable sort: inside a group the order of the search stays)
+    }
+    this.list = { label, groups };
     this.arc = null;
     this.rem = null;
     this.dir = '';
     this.dirSizes.clear();
     // a file inside a zip archive keeps where it is: arc = { file, inner }, entry = its name there (the name shown is the path through the archive)
-    this.items = entries.map((e) => ({ srv: e.srv || null, name: e.srv ? e.label : P.join(e.dir, e.name), isDir: !!e.isDir, size: e.isDir ? -1 : e.size || 0, mtime: e.mtime || 0, ro: false, hidden: String(e.name).startsWith('.'), link: false, arc: e.arc || null, entry: e.arc ? e.name : null }));
+    this.items = entries.map((e) => ({ srv: e.srv || null, name: e.srv ? e.label : P.join(e.dir, e.name), isDir: !!e.isDir, size: e.isDir ? -1 : e.size || 0, mtime: e.mtime || 0, ro: false, hidden: String(e.name).startsWith('.'), link: false, arc: e.arc || null, entry: e.arc ? e.name : null, group: groups ? e.group : 0 }));
     this.sel = new Set();
     this.hist = this.hist.slice(0, this.hi + 1);
     this.rebuild(undefined);
@@ -619,10 +701,11 @@ class Panel {
   async refreshList() {
     const keep = [];
     for (const it of this.items) {
-      if (it.srv) { keep.push({ label: it.name, dir: '', name: it.srv.path.slice(it.srv.path.lastIndexOf('/') + 1), isDir: it.isDir, size: it.size, mtime: it.mtime, srv: it.srv }); continue; }
-      if (it.arc) { if ((await api.stat(it.arc.file)).exists) keep.push({ dir: P.dirname(it.name), name: it.entry, isDir: false, size: it.size, mtime: it.mtime, arc: it.arc }); continue; }
+      const group = it.group;
+      if (it.srv) { keep.push({ label: it.name, dir: '', name: it.srv.path.slice(it.srv.path.lastIndexOf('/') + 1), isDir: it.isDir, size: it.size, mtime: it.mtime, srv: it.srv, group }); continue; }
+      if (it.arc) { if ((await api.stat(it.arc.file)).exists) keep.push({ dir: P.dirname(it.name), name: it.entry, isDir: false, size: it.size, mtime: it.mtime, arc: it.arc, group }); continue; }
       const st = await api.stat(it.name);
-      if (st.exists) keep.push({ dir: P.dirname(it.name), name: P.basename(it.name), isDir: st.isDir, size: st.size, mtime: st.mtime });
+      if (st.exists) keep.push({ dir: P.dirname(it.name), name: P.basename(it.name), isDir: st.isDir, size: st.size, mtime: st.mtime, group });
     }
     const c = this.cur();
     this.items = [];
@@ -657,7 +740,8 @@ class Panel {
     const files = shown.filter((i) => !i.isDir).sort((a, b) => rev * cmp(a, b));
     // (the root of a server has no "..": it is left through the drive list; before, ".." there dropped into some local folder)
     const hasParent = this.arc || this.list ? true : this.rem ? this.rem.path !== '/' : P.dirname(this.dir) !== this.dir;
-    this.view = [...(hasParent ? [{ name: '..', isDir: true, up: true, size: -1, mtime: 0 }] : []), ...dirs, ...files];
+    const rest = this.list && this.list.groups ? shown : dirs.concat(files); // groups of duplicates keep their own order
+    this.view = (hasParent ? [{ name: '..', isDir: true, up: true, size: -1, mtime: 0 }] : []).concat(rest);
     let idx = focusName ? this.view.findIndex((i) => i.name === focusName) : -1;
     if (idx < 0) idx = Math.min(this.cursor, this.view.length - 1);
     if (focusName === undefined) idx = 0;
@@ -728,6 +812,7 @@ class Panel {
   }
 
   render() {
+    this.$dupbar.hidden = !(this.list && this.list.groups);
     this.$list.classList.toggle('thumbs', !!this.thumbs);
     this.$head.classList.toggle('thumbs', !!this.thumbs);
     this.el.classList.toggle('thumbview', !!this.thumbs); // shows the size slider
@@ -738,7 +823,7 @@ class Panel {
         const on = h.dataset.k === this.sortKey;
         h.classList.toggle('sorted', on);
         const label = { name: 'Name', ext: 'Ext', size: 'Size', time: 'Date', attr: 'Attr' }[h.dataset.k];
-        h.firstChild.nodeValue = (on ? (this.sortRev ? '▲ ' : '▼ ') : '') + label; // (the resize handle after the text stays)
+        h.firstChild.nodeValue = (on ? (this.sortRev ? '↓' : '↑') : '') + label; // (the resize handle after the text stays)
       });
       this.updateStatus();
       this.scrollToCursor();
@@ -756,9 +841,18 @@ class Panel {
         src = iconCache.get(ik) || FILE_ICON;
         if (!iconCache.has(ik) && !this.arc && !this.rem) requestIcon(ik, P.join(this.dir, it.name));
       }
+      if (this.list && this.list.groups && !it.up) {
+        const cut = Math.max(it.name.lastIndexOf('/'), it.name.lastIndexOf(P.sep)) + 1;
+        const next = this.view[i + 1];
+        rows.push(
+          `<div class="row grouped${!next || next.group !== it.group ? ' gend' : ''}${this.sel.has(it.name) ? ' sel' : ''}${i === this.cursor ? ' cur' : ''}" data-i="${i}" title="${esc(it.name)}">` +
+          `<div class="c-name"><img class="ic" data-ik="${esc(ik)}" src="${src}"><span>${esc(it.name.slice(cut))}&nbsp; - &nbsp;${esc(it.name.slice(0, cut))}</span></div></div>`
+        );
+        return;
+      }
       rows.push(
         `<div class="row${this.sel.has(it.name) ? ' sel' : ''}${i === this.cursor ? ' cur' : ''}" data-i="${i}"${it.up || this.arc || this.rem || this.list ? '' : ' draggable="true"'}>` +
-        `<div class="c-name"><img class="ic" data-ik="${esc(ik)}" src="${src}"><span>${esc(it.isDir && !it.up && store.get('dirBrackets', false) ? '[' + base + ']' : base)}</span></div>` +
+        `<div class="c-name"><img class="ic" data-ik="${esc(ik)}" src="${src}"><span>${esc(it.isDir && store.get('dirBrackets', true) ? '[' + (it.up ? '..' : base) + ']' : base)}</span></div>` +
         `<div>${esc(ext)}</div>` +
         `<div class="r">${it.isDir ? (this.dirSizes.has(P.join(this.dir, it.name)) ? fmtNum(this.dirSizes.get(P.join(this.dir, it.name))) : '&lt;DIR&gt;') : fmtNum(it.size)}</div>` +
         `<div>${it.up ? '' : fmtDate(it.mtime)}</div>` +
@@ -770,7 +864,7 @@ class Panel {
       const on = h.dataset.k === this.sortKey;
       h.classList.toggle('sorted', on);
       const label = { name: 'Name', ext: 'Ext', size: 'Size', time: 'Date', attr: 'Attr' }[h.dataset.k];
-      h.firstChild.nodeValue = (on ? (this.sortRev ? '▲ ' : '▼ ') : '') + label; // (the resize handle after the text stays)
+      h.firstChild.nodeValue = (on ? (this.sortRev ? '↓' : '↑') : '') + label; // (the resize handle after the text stays)
     });
     this.updateStatus();
     this.scrollToCursor();
@@ -792,6 +886,7 @@ class Panel {
     const r = this.rowEl(i);
     if (r) r.classList.add('cur');
     this.scrollToCursor();
+    if (this.list && this.list.groups) this.updateStatus();
     if (qvIdx !== null && this.idx !== qvIdx) qvSchedule();
   }
 
@@ -822,6 +917,25 @@ class Panel {
     this.updateStatus();
   }
 
+  /**
+   * Marks the duplicates of every group, all files but one: 'newer' leaves the oldest file of the group unmarked, 'older' leaves the
+   * newest one. One file of every group always stays unmarked, so F8 after it never removes all copies. (Files with the same date:
+   * the first of them is the one that stays.) The marks made before are replaced.
+   */
+  markDuplicates(which) {
+    if (!this.list || !this.list.groups) return;
+    const files = this.view.filter((it) => !it.up);
+    const keep = new Map();
+    for (const it of files) {
+      const k = keep.get(it.group);
+      if (!k || (which === 'older' ? it.mtime > k.mtime : it.mtime < k.mtime)) keep.set(it.group, it);
+    }
+    this.sel = new Set(files.filter((it) => keep.get(it.group) !== it).map((it) => it.name));
+    for (const it of keep.values()) this.sel.delete(it.name);
+    this.view.forEach((it, i) => this.rowEl(i) && this.rowEl(i).classList.toggle('sel', this.sel.has(it.name)));
+    this.updateStatus();
+  }
+
   updateStatus() {
     if (this.qv) return; // the status bar belongs to the preview
     if (this.consoleOn) return; // ... or to the SSH console
@@ -833,6 +947,8 @@ class Panel {
     const dsum = (a) => a.reduce((s, i) => s + (this.dirSizes.get(P.join(this.dir, i.name)) || 0), 0); // folders whose size was calculated with Space
     let t = `${fmtK(sum(sf) + dsum(sd))} k / ${fmtK(sum(files) + dsum(dirs))} k in ${sf.length} / ${files.length} file(s)`;
     if (dirs.length) t += `, ${sd.length} / ${dirs.length} dir(s)`;
+    const c = this.list && this.list.groups && !this.sel.size ? this.cur() : null;
+    if (c && !c.up) t = `${fmtNum(c.size)}   ${fmtDate(c.mtime)}   ${c.name}`;
     this.$status.textContent = t;
   }
 
@@ -860,13 +976,17 @@ class Panel {
     this.$mode.hidden = true;
     // drive combo
     const d = driveFor(this.dir);
-    this.$drive.textContent = (d ? d.label : '?') + ' ▾';
+    const win = api.platform === 'win32';
+    if (d && win) this.$drive.innerHTML = `${driveIcon(d)}<span class="dl">${esc(d.label)}</span><span class="chev">\u2304</span>`;
+    else this.$drive.textContent = (d ? d.label : '?') + ' ▾';
     if (d) this.lastDirOnDrive.set(d.path, this.realDir());
     const sep = P.sep;
-    this.$path.textContent = (this.dir.endsWith(sep) ? this.dir : this.dir + sep) + '*.*';
+    const shownDir = shownDrive(this.dir);
+    this.$path.textContent = (shownDir.endsWith(sep) ? shownDir : shownDir + sep) + '*.*';
     this.$path.title = this.dir;
     const sp = await api.space(this.realDir());
-    this.$space.textContent = sp ? tr(`${fmtK(sp.free)} k of ${fmtK(sp.total)} k free`) : ''; // (.space is not translated by itself)
+    const vol = win && d ? `[${d.net || d.vol || '_none_'}]\u2002` : '';
+    this.$space.textContent = sp ? vol + tr(`${fmtK(sp.free)} k of ${fmtK(sp.total)} k free`) : ''; // (.space is not translated by itself)
   }
 
   async enter() {
@@ -990,23 +1110,39 @@ function switchDrive(p, d) {
   return p.load(target);
 }
 
+/** the icons of Computer, My Documents and Network Neighborhood in the drive list */
+function menuIcon(kind) {
+  const screen = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".8" fill="#35a7e8" stroke="#3b4650"/>`;
+  const body =
+    kind === 'computer' ? screen(1.5, 2.5, 13, 9) + '<path d="M6 13.5h4M8 11.5v2" stroke="#3b4650" fill="none"/>'
+    : kind === 'network' ? screen(1.5, 1.5, 9, 6.5) + screen(5.5, 6.5, 9, 6.5) + '<path d="M8 14.5h4M10 13v1.500" stroke="#3b4650" fill="none"/>'
+    : '<rect x="3.500" y="2.500" width="10" height="12" rx="1" fill="#e9eef5" stroke="#5c6b7c"/><rect x="6" y="1" width="5" height="3" rx=".8" fill="#9aa8b8" stroke="#5c6b7c"/><path d="M5.500 7h6M5.500 9.500h6M5.500 12h4" stroke="#3d8bd9"/>';
+  return `<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${body}</svg>`;
+}
+
 /** small disk icon for the drive list (a hard disk, or a disk with a network cable for mapped shares) */
 function driveIcon(d) {
   const net = d && d.net;
   const body = '<rect x="1.5" y="5" width="13" height="6.5" rx="1.2" fill="#d9dde3" stroke="#6b7480"/><rect x="3" y="8.6" width="6" height="1.4" rx=".6" fill="#7a8591"/><circle cx="12" cy="9.3" r=".9" fill="' + (net ? '#2e9e44' : '#3d8bd9') + '"/>';
   const cable = net ? '<path d="M8 11.5v2.3M4.5 13.8h7" stroke="#2e9e44" stroke-width="1.3" fill="none"/>' : '';
-  return '<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' + body + cable + '</svg>';
+  // the system disk carries the Windows squares, as in Total Commander
+  const flag = d && !net && d.label === 'c' ? '<path d="M2 .8h3.2V4H2zM5.9.8h3.2V4H5.9zM2 4.7h3.2v.9H2zM5.9 4.7h3.2v.9H5.9z" fill="#1b8fe6"/>' : '';
+  return '<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' + body + flag + cable + '</svg>';
 }
 
 function openDrivePicker(p) {
   if (modalCount > 0) return;
   p.focus();
+  const win = api.platform === 'win32';
   const box = document.createElement('div');
-  box.className = 'drivemenu';
+  box.className = win ? 'drivemenu tc' : 'drivemenu';
   const r = p.$drive.getBoundingClientRect();
   box.style.left = r.left + 'px';
   box.style.top = r.bottom + 'px';
-  let rows = []; // { el, drive } for disks, { el, conn } for saved NAS connections
+  // Windows: the short list of Total Commander (the disks, Computer, My Documents, Network Neighborhood); the folders of the system
+  // are behind "Computer", the servers behind "Network Neighborhood". macOS and Linux: everything in one list.
+  let view = win ? 'main' : 'all';
+  let rows = []; // { el, drive } for disks, { el, conn } for saved NAS connections, { el, sub } opens another list
   let sel = 0;
   let isOpen = true;
 
@@ -1030,8 +1166,13 @@ function openDrivePicker(p) {
       box.appendChild(el);
       rows.push({ el, ...data });
     };
-    for (const d of drives) {
-      const win = api.platform === 'win32';
+    const sign = (cls, mark, name, data, icon = '') => {
+      add(cls, '', data);
+      rows[rows.length - 1].el.innerHTML = `${icon}<span class="dl">${esc(mark)}</span><span class="dn">${esc(name)}</span>`;
+    };
+    const shows = (...views) => views.includes(view);
+    if (shows('computer', 'network')) sign('', '..', view === 'computer' ? 'Computer' : 'Network Neighborhood', { sub: 'main', from: view }, '<span class="di"></span>');
+    for (const d of shows('main', 'all') ? drives : []) {
       // like Total Commander: the letter, then the name of the volume (or the network share)
       let name = win ? d.vol || d.net || '' : d.path;
       if (win && d.vol && d.net) name = d.vol + '   ' + d.net;
@@ -1042,15 +1183,14 @@ function openDrivePicker(p) {
     }
     const sep = () => { const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s); };
     const docs = places.find((x) => /^documents$/i.test(x.label));
-    if (docs) {
-      add('', '', { place: docs });
-      rows[rows.length - 1].el.innerHTML = '<span class="dl">*</span><span class="dn">My Documents (directory)</span>';
-    }
-    if (places.length) {
+    if (view === 'main') sign('', '+', 'Computer (drive overview)', { sub: 'computer' }, menuIcon('computer'));
+    if (docs && shows('main', 'all')) sign('', '*', 'My Documents (directory)', { place: docs }, win ? menuIcon('documents') : '');
+    if (view === 'main') sign('', '\\', 'Network Neighborhood', { sub: 'network' }, menuIcon('network'));
+    if (places.length && shows('computer', 'all')) {
       sep();
       for (const pl of places) add('place', '\u2605  ' + pl.label + '   ' + pl.path, { place: pl });
     }
-    const favs = typeof favLoad === 'function' ? favLoad() : [];
+    const favs = shows('computer', 'all') && typeof favLoad === 'function' ? favLoad() : [];
     if (favs.length) {
       sep();
       for (const f of favs) {
@@ -1059,15 +1199,19 @@ function openDrivePicker(p) {
       }
     }
     // connections that are open right now: back to them without logging in again
-    const live = typeof liveConns !== 'undefined' ? [...liveConns.values()] : [];
+    const live = shows('network', 'all') && typeof liveConns !== 'undefined' ? [...liveConns.values()] : [];
     if (live.length) {
       sep();
       for (const l of live) add('', `${REM_ICON[l.type] || '\u2601'}  ${l.name}${l.who ? '   ' + l.who : ''}   (connected)`, { live: l }); // with the account / user it signed in as
     }
-    const conns = (typeof nasLoad === 'function' ? nasLoad() : []).filter((c) => !(typeof liveConns !== 'undefined' && liveConns.has(c.id)));
+    const conns = (shows('network', 'all') && typeof nasLoad === 'function' ? nasLoad() : []).filter((c) => !(typeof liveConns !== 'undefined' && liveConns.has(c.id)));
     if (conns.length) {
       sep();
       for (const c of conns) add('', `${c.auto && typeof autoNote === 'function' && autoNote(c.id) ? '\u26a0 ' + autoNote(c.id) + '  |  ' : ''}${REC_ICON[c.type] || REC_ICON.nas}  ${c.name || c.url}   ${c.account || c.user || (c.url ? nasDefaultName(c.url) : remTitle(RECORD_REM[c.type] || 'nas'))}`, { conn: c });
+    }
+    if (view === 'network' && !live.length && !conns.length) {
+      sep();
+      sign('', '+', 'Synology NAS...', { connect: true }, '<span class="di"></span>'); // nothing saved yet (the other kinds: menu Net)
     }
     const cur = driveFor(p.realDir());
     let i = keepPath ? rows.findIndex((x) => x.drive && x.drive.path === keepPath) : rows.findIndex((x) => x.drive === cur);
@@ -1081,15 +1225,23 @@ function openDrivePicker(p) {
     box.remove();
     modalCount--;
   };
+  const open = (sub, from) => {
+    view = sub;
+    build();
+    // back in the short list the cursor stands where it left; in another list it stands on its first entry (not on "..")
+    mark(from ? Math.max(0, rows.findIndex((x) => x.sub === from)) : sub === 'main' ? 0 : Math.min(1, rows.length - 1));
+  };
   const choose = (i) => {
     const x = rows[i];
     if (!x) return;
+    if (x.sub) return open(x.sub, x.from);
     close();
     p.focus();
     if (x.drive) switchDrive(p, x.drive);
     else if (x.place) p.load(x.place.path);
     else if (x.live) openLive(p, x.live);
     else if (x.fav) favOpen(p, x.fav);
+    else if (x.connect) openConnections();
     else openConnections(x.conn.id);
   };
   const onOutside = (e) => { if (!box.contains(e.target)) close(); };
@@ -1097,7 +1249,13 @@ function openDrivePicker(p) {
     e.preventDefault();
     e.stopPropagation();
     const k = e.key;
+    const sub = (name) => rows.findIndex((x) => x.sub === name);
     if (k === 'Escape') close();
+    else if ((k === 'Backspace' || k === 'ArrowLeft') && (view === 'computer' || view === 'network')) choose(0);
+    else if (k === '+' && sub('computer') >= 0) choose(sub('computer'));
+    else if (k === '\\' && sub('network') >= 0) choose(sub('network'));
+    else if (k === '*' && view === 'main' && rows.some((x) => x.place)) choose(rows.findIndex((x) => x.place));
+    else if (k === 'ArrowRight' && rows[sel] && rows[sel].sub && rows[sel].sub !== 'main') choose(sel);
     else if (k === 'Enter') choose(sel);
     else if (k === 'ArrowDown') mark(sel + 1);
     else if (k === 'ArrowUp') mark(sel - 1);

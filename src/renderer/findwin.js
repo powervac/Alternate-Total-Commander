@@ -26,7 +26,8 @@ function findFakePanel(list, at) {
 api.onFindAction(async (a) => {
   if (!a) return;
   const p = panels[a.panelIdx || 0] || A();
-  if (a.type === 'goto' && a.r) {
+  if (a.type === 'help') openHelp('search');
+  else if (a.type === 'goto' && a.r) {
     p.focus();
     if (a.r.srv) {
       if (!(await p.loadRem(a.r.srv.conn, a.r.dir))) return;

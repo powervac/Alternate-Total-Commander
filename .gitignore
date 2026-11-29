@@ -14,3 +14,6 @@ PROJECT_NOTES.md
 # private server settings and notes
 tools/release.local.json
 CLAUDE.local.md
+
+# the personal VirusTotal API key: never in the repository
+tools/virustotal.key

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.950",
+    "date": "2026-11-29",
+    "items": [
+      "Fixed: Ctrl+O in the SSH console shows the file list again (the console kept the key to itself)"
+    ]
+  },
+  {
     "version": "0.1.949",
     "date": "2026-11-29",
     "items": [

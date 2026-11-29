@@ -256,6 +256,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     fs.writeFileSync(tmp, JSON.stringify(lj, null, 2) + '\n');
     scp(tmp, `${SITE}/latest.json.part`);
     ssh(`cd ${SITE} && mv -f latest.json.part latest.json`);
+    // checks.json: the checksums of the block "Verify your download" of the front page; they must belong to the files just uploaded
+    {
+      const { makeChecks } = require('./checks');
+      let was = null;
+      for (let i = 0; i < 4 && !was; i++) was = await fetch(`${URL_BASE}/checks.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const ck = path.join(os.tmpdir(), 'commander-checks.json');
+      fs.writeFileSync(ck, JSON.stringify(makeChecks(was, info, version), null, 2) + '\n');
+      scp(ck, `${SITE}/checks.json.part`);
+      ssh(`cd ${SITE} && chmod 644 checks.json.part && mv -f checks.json.part checks.json`);
+      fs.rmSync(ck, { force: true });
+    }
     // the download buttons of the front page show the size of the file: taken from what was just uploaded (it was typed in by hand and went out of date)
     const sizes = [[withWin, 'Alternate-Total-Commander-Portable.exe', 'Portable \\.exe, '], [withLinux, 'Alternate-Total-Commander-Linux.AppImage', 'Download AppImage<small>']];
     for (const [built, name, before] of sizes) {
@@ -330,6 +341,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (!DRY) log(r.code === 0 ? `GitHub release ${tag} created.` : `Warning: the GitHub release ${tag} could not be created (the files are on the site anyway).`);
       if (!DRY) fs.rmSync(nf, { force: true });
     }
+  }
+  // the virus scan of the new files and the links to the reports on the site (some minutes); only with a personal key, see tools/virustotal.js.
+  // The release is already published: a failure here is only a warning.
+  if (!DRY && !flags.has('--no-virustotal') && (process.env.VT_API_KEY || fs.existsSync(path.join(__dirname, 'virustotal.key')))) {
+    log('Checking the new files with VirusTotal ...');
+    if (run('node', [path.join('tools', 'virustotal.js'), OUT], { soft: true }).code !== 0) log('Warning: the VirusTotal check did not finish; run: node tools/virustotal.js');
   }
   // manifests of winget / Scoop / Chocolatey / Homebrew for this version (written to packaging/, they are submitted by hand: see packaging/README.md)
   if (!flags.has('--no-github-release') && !DRY) { run('node', [path.join('tools', 'packaging.js'), version], { soft: true }); }

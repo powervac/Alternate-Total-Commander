@@ -31,6 +31,8 @@ function sshTerminal(rem) {
   t = { id: rem.id, term, fit, host, cwd: '', started: false, opened: false };
   termMap.set(rem.id, t);
   term.onData((d) => api.sshWrite({ id: rem.id, data: d }));
+  // Ctrl+O (Cmd+O) belongs to the program: it shows the file list again. The terminal would send it to the server and keep the key to itself.
+  term.attachCustomKeyEventHandler((e) => !((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && keyLetter(e) === 'o'));
   term.onResize(({ cols, rows }) => api.sshResize({ id: rem.id, cols, rows }));
   // the shell reports its directory with OSC 7: file://host/path
   term.parser.registerOscHandler(7, (data) => {

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.949",
+    "date": "2026-11-29",
+    "items": [
+      "Fixed: Rename in the context menu of Windows (hold the right mouse button on a file) did nothing"
+    ]
+  },
+  {
     "version": "0.1.948",
     "date": "2026-11-28",
     "items": [

@@ -84,6 +84,7 @@ async function fmShow(p, e) {
     const r = await api.shellMenu({ files, x: e.screenX, y: e.screenY });
     if (r && r.error && typeof devLog === 'function') devLog('shellmenu', r.error);
     if (r && r.error) { showFileMenu(p, e.clientX, e.clientY); return; } // the Explorer menu could not be shown: the built-in one
+    if (r && r.rename) { p.focus(); copyMove('move', { renameOnly: true }); return; } // "Rename" of the Explorer menu: ours (the file under the cursor)
     if (p.rem || p.arc) return;
     setTimeout(() => { try { panels.forEach((q) => { if (!q.arc && !q.rem && !q.list) q.refresh(); }); } catch { /* ignore */ } }, 200); // a command of the menu (Delete, Cut ...) may have changed the folder
     return;

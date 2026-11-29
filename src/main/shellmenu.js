@@ -81,6 +81,15 @@ public class ShellMenu : NativeWindow {
 
   public static void Init() { SetProcessDPIAware(); }
 
+  // the name of a command of the menu ("rename", "delete", "copy" ...); empty when the program that added it gives none
+  static string Verb(IContextMenuX cm, uint id) {
+    IntPtr buf = Marshal.AllocHGlobal(1024);
+    try {
+      Marshal.WriteInt16(buf, 0);
+      return cm.GetCommandString((UIntPtr)id, 4 /*GCS_VERBW*/, IntPtr.Zero, buf, 512) == 0 ? Marshal.PtrToStringUni(buf) : "";
+    } catch { return ""; } finally { Marshal.FreeHGlobal(buf); }
+  }
+
   protected override void WndProc(ref Message m) {
     if (cm2 != null && (m.Msg == WM_INITMENUPOPUP || m.Msg == WM_DRAWITEM || m.Msg == WM_MEASUREITEM || m.Msg == WM_MENUCHAR)) {
       try {
@@ -126,7 +135,10 @@ public class ShellMenu : NativeWindow {
       uint cmd = TrackPopupMenuEx(hmenu, 0x100 | 0x2, x, y, host.Handle, IntPtr.Zero);
       PostMessage(host.Handle, 0, IntPtr.Zero, IntPtr.Zero);
       result = "cmd=" + cmd + " items=" + count;
-      if (cmd > 0) {
+      string verb = cmd > 0 ? Verb(cm, cmd - 1) : "";
+      if (verb.Length > 0) result += " verb=" + verb;
+      // "Rename" does nothing by itself: Windows leaves it to the window that showed the menu (CMF_CANRENAME). The program renames.
+      if (cmd > 0 && !String.Equals(verb, "rename", StringComparison.OrdinalIgnoreCase)) {
         var info = new CMINVOKE();
         info.cbSize = Marshal.SizeOf(typeof(CMINVOKE));
         info.fMask = 0x4000 | 0x20000000; // unicode + the point of the click
@@ -174,6 +186,9 @@ let waiting = null; // resolver of the menu that is open
 let buf = '';
 let queue = Promise.resolve();
 
+/** the line of the helper after a menu: rename = the user chose "Rename", which this program has to carry out */
+const answer = (info) => (info.startsWith('error') ? { error: info } : { ok: true, info, rename: / verb=rename\b/i.test(info) });
+
 function start() {
   if (process.platform !== 'win32') return Promise.resolve(false);
   if (proc && ready) return ready;
@@ -193,7 +208,7 @@ function start() {
       const line = buf.slice(0, i).replace(/\r$/, '');
       buf = buf.slice(i + 1);
       if (line === 'ready') onReady(true);
-      else if (line.startsWith('done ') || line.startsWith('error ')) { if (waiting) { const w = waiting; waiting = null; w(line.startsWith('done ') ? { ok: true, info: line.slice(5) } : { error: line.slice(6) }); } }
+      else if (line.startsWith('done ') || line.startsWith('error ')) { if (waiting) { const w = waiting; waiting = null; w(line.startsWith('done ') ? answer(line.slice(5)) : { error: line.slice(6) }); } }
     }
   });
   let errText = '';
@@ -219,4 +234,4 @@ function show(files, x, y) {
 
 function stop() { try { if (proc) proc.kill(); } catch { /* ignore */ } proc = null; ready = null; }
 
-module.exports = { start, show, stop };
+module.exports = { start, show, stop, answer };

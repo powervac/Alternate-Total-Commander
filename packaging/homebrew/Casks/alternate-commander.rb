@@ -1,9 +1,9 @@
 cask "alternate-commander" do
   arch arm: "arm64", intel: "Intel"
 
-  version "0.1.948"
-  sha256 arm:   "f4fc45dec33ea9f38c0efa714ed6841d57370ae284c06a29f9ffebfdbeb06628",
-         intel: "4d6524481e3d1a285c9ec344e6b1f6b39b3fe5f8e68b89250e8d61edf689e7ba"
+  version "0.1.949"
+  sha256 arm:   "63b73cfee59288b23b876a657569f3988b6415ae0750a7fa49cd6fd6a9bfb80e",
+         intel: "90a1f67dfedafca24b66760dc862524054e00b34e834c19e4902119cd6a4d240"
 
   url "https://github.com/powervac/Alternate-Total-Commander/releases/download/v#{version}/Alternate-Commander-#{version}-macOS-#{arch}.dmg",
       verified: "github.com/powervac/Alternate-Total-Commander/"

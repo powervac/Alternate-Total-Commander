@@ -9,6 +9,10 @@ on:
         description: 'UnrealSpeccyP commit or branch'
         default: 'c68f1d3e23aa'
 
+# the build only reads the repository
+permissions:
+  contents: read
+
 jobs:
   emscripten:
     runs-on: ubuntu-latest

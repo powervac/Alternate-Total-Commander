@@ -5,6 +5,10 @@ name: Build Linux
 on:
   workflow_dispatch:
 
+# the build only reads the repository
+permissions:
+  contents: read
+
 jobs:
   linux:
     runs-on: ubuntu-22.04

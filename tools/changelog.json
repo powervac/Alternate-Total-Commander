@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.951",
+    "date": "2026-11-29",
+    "items": [
+      "Fixed: the Explorer context menu (right mouse button) now opens for files and folders with non-English names. The menu helper is built into the program and no longer starts PowerShell. Code cleanups after a CodeQL security scan."
+    ]
+  },
+  {
     "version": "0.1.950",
     "date": "2026-11-29",
     "items": [

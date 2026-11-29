@@ -33,7 +33,7 @@ function localDmg(arch) {
   const dir = path.join(ROOT, 'dist-release', 'mac');
   if (!fs.existsSync(dir)) return null;
   let found = null;
-  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (arch === 'arm' ? new RegExp(`-${V.replace(/\./g, '\\.')}-arm64\\.dmg$`).test(e.name) : new RegExp(`-${V.replace(/\./g, '\\.')}\\.dmg$`).test(e.name) && !/arm64/.test(e.name)) found = p; } })(dir);
+  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (arch === 'arm' ? e.name.endsWith(`-${V}-arm64.dmg`) : e.name.endsWith(`-${V}.dmg`) && !/arm64/.test(e.name)) found = p; } })(dir);
   return found ? sha(found) : null;
 }
 

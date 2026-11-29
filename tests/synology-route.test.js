@@ -44,14 +44,14 @@ test('at home the local address is used even though the relay answers too', asyn
   const r = await s.findBase(await Syno.candidates('mynas'));
   assert.strictEqual(r.route, 'lan');
   assert.match(r.base, /192-168-1-20/);
-  assert.ok(!asked.some((u) => u.startsWith('https://mynas.quickconnect.to')));
+  assert.ok(!asked.some((u) => new URL(u).hostname === 'mynas.quickconnect.to'));
 });
 
 test('away from home: direct, and the relay only when nothing else answers', async () => {
   fake((u) => !u.includes('192'));
   let r = await new Syno().findBase(await Syno.candidates('mynas'));
   assert.strictEqual(r.route, 'direct');
-  fake((u) => u.startsWith('https://mynas.quickconnect.to'));
+  fake((u) => new URL(u).hostname === 'mynas.quickconnect.to');
   r = await new Syno().findBase(await Syno.candidates('mynas'));
   assert.strictEqual(r.route, 'relay');
 });
@@ -62,7 +62,7 @@ test('nothing answers: a clear error', async () => {
 });
 
 test('unchecked certificate: another device at the local address of the NAS is not used', async () => {
-  const onlyBare = (u) => u.includes('//192.168.1.20') || u.startsWith('https://mynas.quickconnect.to');
+  const onlyBare = (u) => u.includes('//192.168.1.20') || new URL(u).hostname === 'mynas.quickconnect.to';
   fake(onlyBare, 'somebody-else');
   const s = new Syno();
   s.insecure = true;

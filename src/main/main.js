@@ -2145,7 +2145,8 @@ app.on('before-quit', (e) => {
 app.on('quit', () => {
   setTimeout(() => process.exit(0), 5000).unref();
   if (process.platform === 'darwin') {
-    require('child_process').spawn('/bin/sh', ['-c', 'sleep 8; [ "$(ps -o comm= -p "$1")" = "$0" ] && kill -9 "$1"', process.execPath, String(process.pid)], { detached: true, stdio: 'ignore' }).unref();
+    const env = { ...process.env, CMDR_PID: String(process.pid), CMDR_EXE: process.execPath }; // handed over as variables, not as part of the command
+    require('child_process').spawn('/bin/sh', ['-c', 'sleep 8; [ "$(ps -o comm= -p "$CMDR_PID")" = "$CMDR_EXE" ] && kill -9 "$CMDR_PID"'], { env, detached: true, stdio: 'ignore' }).unref();
   }
 });
 
@@ -2625,7 +2626,7 @@ ipcMain.handle('update:install', async (e, { info }) => {
     if (process.platform === 'darwin') {
       let cmd = (info && info.mac && info.mac.command) || 'curl -fsSL https://altcom.cc/install-mac.sh | bash';
       if (!/^curl -fsSL https:\/\/[\w.\/-]+ \| bash$/.test(cmd)) return { error: 'Unexpected update command' };
-      spawn('osascript', ['-e', 'tell application "Terminal" to activate', '-e', `tell application "Terminal" to do script "${cmd.replace(/"/g, '\\"')}"`], { detached: true, stdio: 'ignore' }).unref();
+      spawn('osascript', ['-e', 'tell application "Terminal" to activate', '-e', `tell application "Terminal" to do script "${cmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`], { detached: true, stdio: 'ignore' }).unref();
       return { ok: true, terminal: true };
     }
     return { error: 'Updating from the program is available on Windows, macOS and Linux only' };
@@ -2733,5 +2734,5 @@ ipcMain.handle('shell:menu', async (_e, { files, x, y }) => {
   const pt = require('electron').screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) }); // the helper works in pixels of the screen
   return require('./shellmenu').show(list, pt.x, pt.y);
 });
-if (isWin) app.whenReady().then(() => setTimeout(() => { try { require('./shellmenu').start(); } catch { /* the first menu starts it */ } }, 4000)); // compile the helper in the background
+if (isWin) app.whenReady().then(() => setTimeout(() => { try { require('./shellmenu').start(); } catch { /* the first menu starts it */ } }, 4000)); // start the helper in the background
 app.on('will-quit', () => { try { if (isWin) require('./shellmenu').stop(); } catch { /* ignore */ } });

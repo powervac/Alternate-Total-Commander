@@ -197,8 +197,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!DRY) {
       const found = [];
       (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.dmg$/.test(e.name)) found.push(p); } })(dir);
-      dmgs.arm = found.find((f) => new RegExp(`${version.replace(/\./g, '\\.')}-arm64\\.dmg$`).test(f));
-      dmgs.intel = found.find((f) => new RegExp(`${version.replace(/\./g, '\\.')}\\.dmg$`).test(f) && !/arm64/.test(f));
+      dmgs.arm = found.find((f) => f.endsWith(`${version}-arm64.dmg`));
+      dmgs.intel = found.find((f) => f.endsWith(`${version}.dmg`) && !/arm64/.test(f));
       if (!dmgs.arm || !dmgs.intel) die(`The macOS .dmg files for ${version} were not found in ${dir}.`);
     }
   }

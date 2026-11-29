@@ -46,7 +46,7 @@ class MockDav {
   }
 
   async start() {
-    const handler = (req, res) => this._handle(req, res).catch((e) => { try { res.writeHead(500); res.end(String(e)); } catch { /* gone */ } });
+    const handler = (req, res) => this._handle(req, res).catch((e) => { try { console.error('[davserver]', e); res.writeHead(500); res.end('the test server failed'); } catch { /* gone */ } });
     this.server = this.tls ? https.createServer(this.tls, handler) : http.createServer(handler);
     this.sockets = new Set();
     this.server.on('connection', (s) => { this.sockets.add(s); s.on('close', () => this.sockets.delete(s)); });
@@ -77,7 +77,7 @@ class MockDav {
     if (this.auth === 'basic') return h === 'Basic ' + Buffer.from('test:secret').toString('base64');
     if (!/^Digest /i.test(h)) return false;
     const f = {};
-    for (const m of h.slice(7).matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g)) f[m[1]] = m[2] !== undefined ? m[2] : m[3];
+    for (const m of h.slice(7).matchAll(/\b(\w{1,32})=(?:"([^"]*)"|([^,\s]*))/g)) f[m[1]] = m[2] !== undefined ? m[2] : m[3];
     const ok = f.username === 'test' && f.realm === 'mock' && this.nonces.has(f.nonce) && f.uri === req.url && f.opaque === 'op123';
     const ha1 = md5(`test:mock:secret`);
     const ha2 = md5(`${req.method}:${f.uri}`);

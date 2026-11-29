@@ -17,3 +17,6 @@ CLAUDE.local.md
 
 # the personal VirusTotal API key: never in the repository
 tools/virustotal.key
+
+# the compiled helper of the Explorer menu (tools/make-shellmenu.js)
+build/helper/

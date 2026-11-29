@@ -75,6 +75,7 @@ if __name__ == "__main__":
     os.chdir(ROOT)
     s = QuietServer(("0.0.0.0", 5006), Handler)
     c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    c.minimum_version = ssl.TLSVersion.TLSv1_2
     c.load_cert_chain(os.path.expanduser("~/total-tls/cert.pem"), os.path.expanduser("~/total-tls/key.pem"))
     s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)
     s.serve_forever()

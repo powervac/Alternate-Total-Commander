@@ -175,7 +175,8 @@ async function searchFileHex(file, needle, ctx) {
   }
 }
 
-const htmlToText = (h) => h.replace(/<\/(p|h\d|tr|div|section|li)>|<br>/gi, '\n').replace(/<\/t[dh]>/gi, '\t').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&bull;/g, '*').replace(/&emsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const stripTags = (s) => { let out = s; let before; do { before = out; out = out.replace(/<[^<>]*>/g, ''); } while (out !== before); return out; };
+const htmlToText = (h) => stripTags(h.replace(/<\/(p|h\d|tr|div|section|li)>|<br>/gi, '\n').replace(/<\/t[dh]>/gi, '\t')).replace(/&nbsp;/g, ' ').replace(/&bull;/g, '*').replace(/&emsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 /** NUL bytes that do not look like UTF-16 text = binary data */
 function isBinaryBytes(b, bytesRead) {

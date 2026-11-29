@@ -43,7 +43,7 @@ function helpKeysHtml(ui) {
   return h + `<p class="help-note">${esc(ui.keysFoot || '')}</p>`;
 }
 
-const helpPlain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').toLowerCase();
+const helpPlain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').toLowerCase();
 
 /** wrap every occurrence of q in the text nodes of root with <mark> */
 function helpMark(root, q) {

@@ -1,6 +1,6 @@
 {
   "name": "commander",
-  "version": "0.1.950",
+  "version": "0.1.951",
   "description": "Two-panel file manager (Total Commander style) for Windows and macOS: zip, Synology NAS, SSH console, viewer, music player",
   "main": "src/main/main.js",
   "scripts": {
@@ -54,6 +54,7 @@
       "node_modules/7zip-bin/**"
     ],
     "npmRebuild": false,
+    "beforePack": "tools/make-shellmenu.js",
     "afterPack": "tools/check-package.js",
     "mac": {
       "files": [
@@ -97,6 +98,12 @@
         "!node_modules/7zip-bin/{linux,mac}/**"
       ],
       "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "build/helper/ShellMenu.exe",
+          "to": "ShellMenu.exe"
+        }
+      ],
       "target": [
         "portable"
       ]

@@ -10,6 +10,7 @@
   "bios": {
     "*": "kick34005.A500"
   },
+  "keyboard": true,
   "machines": {
     "option": "puae_model",
     "biosOption": "puae_kickstart",

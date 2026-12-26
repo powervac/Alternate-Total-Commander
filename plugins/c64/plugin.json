@@ -1,12 +1,13 @@
 {
   "format": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "id": "c64",
   "name": "Commodore 64",
   "title": "Commodore 64",
   "requires": ["ejs"],
   "ext": ["d64", "d71", "d81", "g64", "t64", "prg", "p00", "crt", "x64"],
   "menuExt": ["tap", "nib", "zip"],
+  "keyboard": true,
   "ejs": {
     "*": "vice_x64"
   },

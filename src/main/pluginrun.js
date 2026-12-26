@@ -206,18 +206,20 @@ async function waitReady(w) {
   return false;
 }
 
-/** o: { id, file } ; env: { plugins, BrowserWindow, bios (pluginbios.create), tmpDir } */
+/** o: { id, file }, file '' = the computer without a program (only a plugin with startLabel) ; env: { plugins, BrowserWindow, bios (pluginbios.create), tmpDir } */
 async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmpDir }) {
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
   if (m.native) return openNative(id, file, plugins.program(id));
-  const st = await fsp.stat(file);
+  if (!file && !m.startLabel) return { error: 'Not a file' };
+  const st = file ? await fsp.stat(file) : null;
   let main = file, extra = [];
   const newTemps = [];
   const ext = extOf(file);
   // a DOS program needs its folder: the folder is packed; the emulator starts the program, or shows a list when a folder was given
-  if (st.isDirectory() || (Array.isArray(m.packFolderFor) && m.packFolderFor.includes(ext))) {
+  if (!st) main = '';
+  else if (st.isDirectory() || (Array.isArray(m.packFolderFor) && m.packFolderFor.includes(ext))) {
     if (!m.packFolderFor) return { error: 'Not a file' };
     const p = await packFolder(st.isDirectory() ? file : path.dirname(file), tmpDir, st.isDirectory() ? '' : path.basename(file));
     main = p.file;
@@ -229,7 +231,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
 
   const map = new Map();
   const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
-  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options };
+  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {
@@ -244,7 +246,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
     w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); dropTemps(id); } });
     windows.set(id, w);
   } else w.focus();
-  w.setTitle(`${m.title || m.name} - ${path.basename(file)}`);
+  w.setTitle((m.title || m.name) + (file ? ' - ' + path.basename(file) : ''));
   dropTemps(id);
   temps.set(id, newTemps);
   given.set(id, map);

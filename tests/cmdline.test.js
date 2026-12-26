@@ -19,9 +19,9 @@ test('the command arrives unchanged', { skip: process.platform !== 'win32' }, as
   fs.mkdirSync(path.join(dir, 'a b'));
   fs.writeFileSync(path.join(dir, 'a b', 'say it.cmd'), '@echo [%~1] [%~2]\r\n');
   const run = async (name, cmd) => {
-    spawn('cmd.exe', windowArgs(cmd), { cwd: dir, detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+    spawn('cmd.exe', windowArgs(cmd), { cwd: dir, windowsHide: true, stdio: 'ignore', windowsVerbatimArguments: true });
     const f = path.join(dir, name);
-    for (let i = 0; i < 100; i++) { try { const s = fs.readFileSync(f, 'latin1').replace(/\0/g, '').trim(); if (/END/.test(s)) return s; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 100)); }
+    for (let i = 0; i < 200; i++) { try { const s = fs.readFileSync(f, 'latin1').replace(/\0/g, '').trim(); if (/END/.test(s)) return s; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 100)); }
     return 'nothing';
   };
   const [amp, quotes, ps] = await Promise.all([

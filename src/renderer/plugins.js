@@ -1,5 +1,7 @@
 'use strict';
 // Plugins (src/main/plugins.js): the page Configuration > Download additional software, Enter on a file of an emulator plugin, Files > Run in Emulator.
+let pluginsAsked = false; // the site was asked for newer versions since the program started
+const pluginsTried = new Set(); // plugins that were updated (or could not be) since then
 let pluginState = []; // what api.pluginsList returned last; the built-in list is enough to know the extensions
 async function pluginsLoad(online) {
   const r = await api.pluginsList({ online: !!online });
@@ -8,6 +10,24 @@ async function pluginsLoad(online) {
 }
 const pluginsReady = pluginsLoad(false);
 const pluginMb = (n) => (n ? (n / 1e6).toFixed(1) + ' MB' : '');
+
+/** soon after the start: installed plugins that have a newer version on the site are updated without a question and without a window */
+let pluginsUpdating = null; // { id, done }
+async function pluginsUpdate() {
+  await pluginsReady;
+  if (!pluginState.some((p) => p.installed)) return;
+  pluginsAsked = true;
+  await pluginsLoad(true);
+  for (const p of pluginState.filter((x) => x.installed && x.update)) {
+    if (pluginsTried.has(p.id) || pluginsUsed.has(p.id)) continue;
+    pluginsTried.add(p.id);
+    pluginsUpdating = { id: p.id, done: api.pluginsInstall({ id: p.id }).catch(() => null) };
+    await pluginsUpdating.done;
+    pluginsUpdating = null;
+    await pluginsLoad(false);
+  }
+}
+setTimeout(() => { pluginsUpdate().catch(() => {}); }, 5000);
 
 /** downloads a plugin with a progress window -> true when it is installed */
 async function pluginInstall(p) {
@@ -23,7 +43,9 @@ async function pluginInstall(p) {
   return true;
 }
 
+const pluginsUsed = new Set(); // plugins that were started: an update would close their window
 async function pluginRun(p, file) {
+  pluginsUsed.add(p.id);
   const r = await api.pluginsRun({ id: p.id, file });
   if (!r || !r.error) return;
   const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
@@ -52,7 +74,14 @@ function pluginSize(p) {
 /** the emulator of a file is not here: offers to download it -> true when it can be used now */
 async function pluginNeed(p, name) {
   const ext = splitExt(name)[1].toLowerCase(), old = (x) => [...(x.newExt || []), ...(x.newMenuExt || [])].includes(ext) && ![...x.ext, ...x.menuExt].includes(ext); // an older version that does not know this type yet
-  if (p.installed && p.ready && !old(p)) return true;
+  if (pluginsUpdating && pluginsUpdating.id === p.id) { await pluginsUpdating.done; p = pluginState.find((x) => x.id === p.id) || p; }
+  if (p.installed && p.ready && !old(p)) {
+    // a newer version on the site is fetched first; without a connection, or when that fails, the installed one starts
+    if (!pluginsAsked) { pluginsAsked = true; await Promise.race([pluginsLoad(true), new Promise((r) => setTimeout(r, 1500))]); }
+    const now = pluginState.find((x) => x.id === p.id);
+    if (now && now.update && !pluginsTried.has(p.id) && !pluginsUsed.has(p.id)) { pluginsTried.add(p.id); await pluginInstall(now); }
+    return true;
+  }
   // the size comes from the site; a slow or missing connection must not hold the question back
   await Promise.race([pluginsLoad(true), new Promise((r) => setTimeout(r, 1500))]);
   p = pluginState.find((x) => x.id === p.id) || p;
@@ -179,7 +208,7 @@ function pluginsMount(host) {
     q('.plg-list').innerHTML = shown().map((p) => {
       const have = p.installed && p.ready, want = wanted(p);
       const exts = [...p.ext, ...p.menuExt.filter((x) => !p.ext.includes(x))];
-      const status = have ? (p.update ? '<span class="plg-st">Update available</span>' : '<span class="plg-st">Installed</span>') + '<button type="button">Remove</button>' : '';
+      const status = have ? (p.update ? '<span class="plg-st">Update available</span>' : '<span class="plg-st">Installed</span>') + (p.startLabel ? `<button type="button" class="plg-run">${esc(p.startLabel)}</button>` : '') + '<button type="button">Remove</button>' : '';
       return `<div class="plg-item"><div class="plg-row${have ? ' on' : ''}" data-id="${esc(p.id)}"><label class="plg-info"><input type="checkbox"${!want || ticked.has(p.id) ? ' checked' : ''} data-fixed="${want ? 0 : 1}">` +
         `<span class="plg-txt"><b translate="no">${esc(p.name)}</b> <span class="plg-ver" translate="no">${esc(have ? p.installed : pluginMb(p.size))}</span>` +
         `<span class="s-hint" translate="no" title="${esc((p.license || '') + '\n' + (p.source || ''))}">${esc(exts.map((x) => '.' + x).join(' ') + (p.dosPrograms ? ' .exe .com (DOS)' : ''))}</span></span></label>${status}</div>${have ? biosPart(p) : ''}</div>`;
@@ -217,7 +246,8 @@ function pluginsMount(host) {
       const id = line.dataset.id, slot = pluginState.find((p) => p.id === id).biosFiles.find((x) => x.name === line.dataset.bios);
       const next = b.classList.contains('plg-bclr') ? api.pluginsBios({ id, name: slot.name, file: '' }).then(() => pluginsLoad(false)) : biosChoose(id, slot);
       next.then(paint);
-    } else if (b) work(() => api.pluginsRemove({ id: b.closest('.plg-row').dataset.id }));
+    } else if (b && b.classList.contains('plg-run')) pluginRun(pluginState.find((p) => p.id === b.closest('.plg-row').dataset.id), '');
+    else if (b) work(() => api.pluginsRemove({ id: b.closest('.plg-row').dataset.id }));
   };
   q('.plg-all').onclick = () => {
     const all = shown().filter(wanted), on = all.some((p) => !ticked.has(p.id));

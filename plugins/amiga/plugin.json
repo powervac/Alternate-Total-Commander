@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "id": "amiga",
   "name": "Commodore Amiga",
   "title": "Amiga",
@@ -10,6 +10,7 @@
   "bios": {
     "*": "kick34005.A500"
   },
+  "noBios": { "options": { "puae_kickstart": "aros" }, "frames": 1000 },
   "ejs": {
     "*": "amiga"
   },

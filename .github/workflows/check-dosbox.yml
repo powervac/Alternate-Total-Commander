@@ -52,7 +52,23 @@ jobs:
           du -sh "$APP"/Contents/* "$APP"/Contents/Resources/* | sort -h | tail -15
           echo "links:"; find "$APP" -type l
           echo "executables:"; find "$APP" -type f -perm +111 | head -40
-          lipo -info "$APP"/Contents/MacOS/*
+          lipo -info "$APP"/Contents/MacOS/dosbox; otool -L "$APP"/Contents/MacOS/dosbox | head -40; ls "$APP"/Contents/MacOS/lib
           codesign -dvv "$APP" 2>&1; codesign --verify --deep --strict "$APP" && echo "signature ok"
           spctl -a -vv "$APP" 2>&1 || true
           xcrun stapler validate "$APP" 2>&1 || true
+          mkdir out
+          cp -R "$APP" out/dosbox.app
+          # signed without a certificate: the manuals (40 MB) can go and the bundle is signed the same way again; a real signature is left alone
+          if codesign -dvv "$APP" 2>&1 | grep -q 'Signature=adhoc'; then
+            rm -r out/dosbox.app/Contents/Resources/docs
+            codesign --force --deep -s - out/dosbox.app
+          fi
+          codesign --verify --deep --strict out/dosbox.app && echo "archive: signature ok"
+          out/dosbox.app/Contents/MacOS/dosbox --version | head -1
+          tar -czf dosbox-staging-macos-0.83.1.tar.gz -C out dosbox.app
+          shasum -a 256 dosbox-staging-macos-0.83.1.tar.gz; ls -la *.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dosbox-macos
+          path: dosbox-staging-macos-0.83.1.tar.gz
+          if-no-files-found: error

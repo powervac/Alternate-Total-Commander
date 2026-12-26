@@ -6,13 +6,14 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #wrap { position: fixed; inset: 0; }
+  #boot { position: fixed; inset: auto 0 45%; text-align: center; color: #bbb; font: 18px sans-serif; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="wrap"><div id="game"></div></div>
 <script>
 // Host page of the plugins that run on EmulatorJS (GPL-3.0). It is served for every plugin that "requires" ejs; the core and the settings
-// come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads, keepZip, newerCore }.
+// come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads, keepZip, newerCore, noBios }.
 // Newer cores play through Web Audio themselves, the volume and mute buttons of EmulatorJS know only the OpenAL output of older ones: all sound
 // goes through one gain node, which is shown to EmulatorJS as the only OpenAL source.
 function volumeOf(emu) {
@@ -28,6 +29,23 @@ function volumeOf(emu) {
     }
     return connect.call(this, gain, ...rest);
   };
+}
+
+// Without the BIOS of the user (noBios in plugin.json) a free one is used, which needs long to start: the first "frames" run at full speed.
+function fastStart(frames) {
+  const note = document.createElement('div');
+  note.id = 'boot';
+  note.textContent = 'Starting, please wait...';
+  document.body.appendChild(note);
+  const gm = window.EJS_emulator.gameManager;
+  gm.setFastForwardRatio(0); // no limit
+  gm.toggleFastForward(1);
+  const t = setInterval(function () {
+    if (gm.getFrameNum() < frames) return;
+    clearInterval(t);
+    gm.toggleFastForward(0);
+    note.remove();
+  }, 50);
 }
 
 window.openInEmulator = async function (launch) {
@@ -46,17 +64,25 @@ window.openInEmulator = async function (launch) {
   window.EJS_disableDatabases = true; // the files are on this computer already, no second copy in the browser cache
   window.EJS_color = '#3a7bd5';
   window.EJS_defaultOptions = { webgl2Enabled: 'enabled' }; // only the WebGL2 cores are in the plugins (Electron always has WebGL2)
+  const free = !launch.bios && plugin.noBios;
+  if (free) Object.assign(window.EJS_defaultOptions, free.options);
   window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads'];
   window.EJS_Buttons = { netplay: false };
   window.EJS_onGameStart = function () {
     window.__emuStarted = true;
+    if (free && free.frames) fastStart(free.frames);
     // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
     setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
   };
-  if (plugin.keepZip || plugin.newerCore) {
+  if (plugin.keepZip || plugin.newerCore || free) {
     let emu;
     Object.defineProperty(window, 'EJS_emulator', { configurable: true, get: () => emu, set(e) {
       emu = e;
+      if (free) {
+        // the core complains about the missing BIOS on the screen although the free one works
+        const cfg = window.EJS_GameManager.prototype.getRetroArchCfg;
+        window.EJS_GameManager.prototype.getRetroArchCfg = function () { return cfg.call(this) + '\nvideo_font_enable = false\n'; };
+      }
       // the core was built for the next EmulatorJS and tested with this one
       if (plugin.newerCore) { e.checkCoreCompatibility = function () {}; volumeOf(e); }
       if (!plugin.keepZip) return;

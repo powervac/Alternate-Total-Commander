@@ -1,12 +1,12 @@
 {
-  "version": "0.1.952",
+  "version": "0.1.953",
   "description": "Free, open-source two-panel file manager in the style of Total Commander, for Windows, macOS and Linux.",
   "homepage": "https://altcom.cc",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/powervac/Alternate-Total-Commander/releases/download/v0.1.952/Alternate-Commander-0.1.952-Windows-portable.exe#/alternate-commander.exe",
-      "hash": "c4a2ad49d8d898b98982d91f847546b1bea313a4d18689c7920b83082ea0cf24"
+      "url": "https://github.com/powervac/Alternate-Total-Commander/releases/download/v0.1.953/Alternate-Commander-0.1.953-Windows-portable.exe#/alternate-commander.exe",
+      "hash": "ed09e5e868f287264bfb046bc14cffad15b51a565265893aeb5a7d0c34151379"
     }
   },
   "bin": "alternate-commander.exe",

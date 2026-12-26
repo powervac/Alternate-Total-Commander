@@ -1,7 +1,6 @@
 'use strict';
 // Prepares BASIC programs for our own BASIC (rom/, basic.rom), which plays tapes and disks when the user has not chosen the BIOS of a real MSX.
-// It knows only the short form of a program (tokens), and its numbers with a fraction are IEEE single precision instead of decimal digits:
-// texts are crunched here, the numbers of programs that are in the short form already are replaced in place (the length is the same).
+// It knows only the short form of a program (tokens): programs that are a text are crunched here, everything else stays as it is.
 const WORDS = {
   END: 0x81, FOR: 0x82, NEXT: 0x83, DATA: 0x84, INPUT: 0x85, DIM: 0x86, READ: 0x87, LET: 0x88, GOTO: 0x89, RUN: 0x8a, IF: 0x8b, RESTORE: 0x8c, GOSUB: 0x8d, RETURN: 0x8e, REM: 0x8f,
   STOP: 0x90, PRINT: 0x91, CLEAR: 0x92, LIST: 0x93, NEW: 0x94, ON: 0x95, WAIT: 0x96, DEF: 0x97, POKE: 0x98, CONT: 0x99, CSAVE: 0x9a, CLOAD: 0x9b, OUT: 0x9c, LPRINT: 0x9d, LLIST: 0x9e, CLS: 0x9f,
@@ -18,7 +17,23 @@ const BY_LENGTH = Object.keys(WORDS).sort((a, b) => b.length - a.length);
 const LINE_WORDS = new Set(['GOTO', 'GOSUB', 'THEN', 'ELSE', 'RESTORE', 'RESUME', 'RUN', 'RETURN', 'LIST', 'DELETE', 'AUTO', 'RENUM']);
 const START = 0x8001;
 
-const single = (x) => [...new Uint8Array(new Float32Array([x]).buffer)];
+/** the digits of a number in the program ("1.5", "E", "-3") -> a decimal number of the MSX: sign and exponent (excess 64), then two digits per byte */
+function decimal(digits, exp, size) {
+  const [whole, part = ''] = digits.split('.');
+  let d = (whole + part).replace(/^0+/, ''), e = whole.length + exp - ((whole + part).length - d.length);
+  const n = (size - 1) * 2;
+  if (!d) return Array(size).fill(0);
+  if (d.length > n) {
+    const up = d[n] >= '5', k = (BigInt(d.slice(0, n)) + (up ? 1n : 0n)).toString();
+    if (k.length > n) e++;
+    d = k.slice(0, n);
+  }
+  d = d.padEnd(n, '0');
+  if (e < -63) return Array(size).fill(0);
+  const out = [Math.min(e, 63) + 64];
+  for (let i = 0; i < n; i += 2) out.push(parseInt(d.substr(i, 2), 16));
+  return out;
+}
 
 /** one line without its number -> tokens */
 function crunch(s) {
@@ -48,7 +63,10 @@ function crunch(s) {
       const v = +(m[1] === '.' ? 0 : m[1]) * (m[3] ? 10 ** +m[3] : 1);
       if (Number.isInteger(v) && v < 32768 && !m[1].includes('.') && !m[3] && m[4] !== '!' && m[4] !== '#') {
         if (v < 10) out.push(0x11 + v); else if (v < 256) out.push(0x0f, v); else out.push(0x1c, v & 255, v >> 8);
-      } else out.push(0x1d, ...single(m[3] ? +(m[1] + 'e' + m[3]) : v));
+      } else {
+        const long = m[4] !== '!' && (m[4] === '#' || /d/i.test(m[2] || '') || m[1].replace('.', '').replace(/^0+/, '').length > 6);
+        out.push(long ? 0x1f : 0x1d, ...decimal(m[1], +(m[3] || 0), long ? 8 : 4));
+      }
       i += m[0].length;
       lines = false;
       continue;
@@ -80,12 +98,29 @@ function crunch(s) {
   return out;
 }
 
+/** programs that were saved on a modern computer: UTF-8 -> the characters of the MSX (the international set, and the half-width kana of the Japanese one) */
+const LETTERS = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»ÃãĨĩÕõŨũĲĳ¾∽◊‰¶§';
+function msxText(text) {
+  if (!/[\x80-\xff]/.test(text)) return text;
+  let u;
+  try { u = decodeURIComponent(escape(text)); } catch { return text; } // no UTF-8: these are the characters of the MSX already
+  let out = '';
+  for (const c of u) {
+    const n = c.codePointAt(0), at = LETTERS.indexOf(c);
+    if (n < 128) out += c;
+    else if (n >= 0xff61 && n <= 0xff9f) out += String.fromCharCode(n - 0xff61 + 0xa1);
+    else if (at >= 0) out += String.fromCharCode(0x80 + at);
+    else if (n !== 0xfeff) return text; // a character the MSX does not have
+  }
+  return out;
+}
+
 /** a program as text -> its short form (without the first byte FFh), null = this is no program with line numbers */
 function crunchProgram(d) {
   const lines = new Map();
   let text = '';
   for (const x of d) { if (x === 0x1a) break; text += String.fromCharCode(x); }
-  for (const l of text.split(/\r\n|\n\r|\r|\n/)) {
+  for (const l of msxText(text).split(/\r\n|\n\r|\r|\n/)) {
     if (!l.trim()) continue;
     const m = /^\s*(\d+) ?(.*)$/.exec(l);
     if (!m || +m[1] > 65529) return null;
@@ -99,32 +134,6 @@ function crunchProgram(d) {
   }
   out.push(0, 0);
   return new Uint8Array(out);
-}
-
-/** a decimal number of the MSX: sign and exponent, then two digits per byte */
-function decimal(b) {
-  if (!(b[0] & 0x7f)) return 0;
-  let v = '0.';
-  for (let i = 1; i < b.length; i++) v += (b[i] >> 4) + '' + (b[i] & 15);
-  return +(v + 'e' + ((b[0] & 0x7f) - 64)) * (b[0] & 0x80 ? -1 : 1);
-}
-
-/** the numbers of a program in its short form (from the first line on), changed in place */
-function convertNumbers(d) {
-  let i = 0;
-  while (i + 4 < d.length && (d[i] || d[i + 1])) {
-    for (i += 4; i < d.length && d[i]; i++) {
-      const c = d[i];
-      if (c === 0x22) { do i++; while (i < d.length && d[i] && d[i] !== 0x22); if (!d[i]) break; }
-      else if (c === 0x8f) { while (d[i + 1]) i++; }
-      else if (c === 0x84) { let q = false; while (d[i + 1] && (q || d[i + 1] !== 0x3a)) { i++; if (d[i] === 0x22) q = !q; } }
-      else if (c === 0x0b || c === 0x0c || c === 0x0d || c === 0x0e || c === 0x1c) i += 2;
-      else if (c === 0x0f || c === 0xff) i++;
-      else if (c === 0x1d || c === 0x1f) { const n = c === 0x1d ? 4 : 8; d.set(single(decimal(d.subarray(i + 1, i + 1 + n))), i + 1); i += n; }
-    }
-    i++;
-  }
-  return d;
 }
 
 /**
@@ -155,7 +164,7 @@ function fastLoader(d) {
   return out;
 }
 
-/** a tape whose BASIC programs are all in the form of our BASIC */
+/** a tape whose BASIC programs are all in the short form */
 function tapeForOurs(d) {
   const at = [];
   for (let i = 0; i + 8 <= d.length; i++) if (CAS.every((x, k) => d[i + k] === x)) { at.push(i); i += 7; }
@@ -173,7 +182,7 @@ function tapeForOurs(d) {
       const p = crunchProgram(text);
       if (p) { block([...Array(10).fill(0xd3), ...parts[i].subarray(10, 16)]); block([...p, 0, 0, 0, 0, 0, 0, 0]); i = e - 1; continue; }
     }
-    if (k === 0xd3 && e > i + 1) { block(parts[i]); block(convertNumbers(parts[i + 1].slice())); for (let n = i + 2; n < e; n++) block(parts[n]); i = e - 1; continue; }
+    if (k === 0xd3 && e > i + 1) { block(parts[i]); block(parts[i + 1]); for (let n = i + 2; n < e; n++) block(parts[n]); i = e - 1; continue; }
     block(parts[i].length < 8192 ? fastLoader(parts[i]) : parts[i]);
   }
   return new Uint8Array(out);
@@ -195,8 +204,8 @@ function diskForOurs(disk) {
     if (!len || places.length * size < len) continue;
     const file = new Uint8Array(places.length * size);
     places.forEach((p, n) => file.set(d.subarray(p, p + size), n * size));
-    if (file[0] === 0xff) convertNumbers(file.subarray(1, len));
-    else {
+    if (file[0] === 0xff) continue;
+    {
       const p = file[0] === 0xfe ? null : crunchProgram(file.subarray(0, len));
       if (!p || p.length + 1 > file.length) continue;
       file.fill(0);
@@ -210,7 +219,7 @@ function diskForOurs(disk) {
   return d;
 }
 
-/** C-BIOS with our BASIC: 32 KB in slot 2, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
+/** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
 const OUR_MACHINE = `[Video]
 version=TMS9929A
 vram size=16kB
@@ -241,5 +250,6 @@ type=MSX
 0 0 4 2 20 "Machines/MSX - C-BIOS/cbios_logo_msx1.rom" ""
 1 0 2 2 20 "Machines/MSX/basic2.rom" ""
 2 0 0 4 20 "Machines/MSX/basic1.rom" ""
+2 0 4 2 23 "" ""
 3 0 0 8 23 "" ""
 `;

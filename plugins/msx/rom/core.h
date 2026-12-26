@@ -6,7 +6,8 @@ extern u16 basesp;
 #define nb ((char *)0xF7C5)              /* FBUFFR: a number as text */
 #define lbuf ((u8 *)0xF55E)              /* BUF: a line from the keyboard */
 #define USRTAB ((u16 *)0xF39A)
-#define CSTACK 420
+#define CSTACK 520
+#define FSZ 24                           /* the size of a FOR on the stack */
 #define CSRX B(0xF3DD)
 #define CSRY B(0xF3DC)
 #define LINLEN B(0xF3B0)
@@ -21,17 +22,15 @@ extern u16 strsize;
 extern u8 *errtp, *errtx, *errln, *errt; extern u8 inerr;
 #define errn B(0xF414)                   /* ERRFLG */
 extern u8 ev_on, ev_str, sst_n, chan, brk;
-extern u16 seed, seed2;
-extern u8 zero[4];
+extern u8 zero[8];
 extern u16 nm; extern u8 nt;
 void syn(void);
 void fc(void);
 void nl(void);
-void toint(void);
 void seti(int i);
-void setf(float f);
 void setu(u16 u);
 void numstr(void);
+void fmtnum(u8 *p, u8 *end);
 u8 *val(u8 *p, u8 *end);
 void push(void);
 void newstr(u8 n);

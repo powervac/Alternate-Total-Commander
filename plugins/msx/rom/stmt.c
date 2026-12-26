@@ -1,12 +1,11 @@
 #include "basic.h"
 #include "core.h"
-#include <math.h>
 /* The statements. */
 #pragma codeseg CODE1
 #pragma constseg CODE1
-static u8 *evl[7]; static u16 ivl, inext;
+static u8 *evl[8]; static u8 trig; static u16 ivl, inext;
 void restart(void); void run(void);
-static const char msgs[] = "\1NEXT without FOR\2Syntax error\3RETURN without GOSUB\4Out of DATA\5Illegal function call\6Overflow\7Out of memory\x8Undefined line number\x9Subscript out of range\xbDivision by zero\xdType mismatch\xeOut of string space\x13Device I/O error\x14Verify error\x35File not found\x37Input past end\x3c" "Direct statement in file\x3d" "Bad file type\x45" "Disk I/O error\0";
+static const char msgs[] = "\1NEXT without FOR\2Syntax error\3RETURN without GOSUB\4Out of DATA\5Illegal function call\6Overflow\7Out of memory\x8Undefined line number\x9Subscript out of range\xb" "Division by zero\xdType mismatch\xeOut of string space\x13" "Device I/O error\x14Verify error\x35" "File not found\x37Input past end\x3c" "Direct statement in file\x3d" "Bad file type\x45" "Disk I/O error\0";
 
 /* ---- lines ---- */
 static u8 *line(u16 n) {
@@ -42,13 +41,17 @@ static u8 skiptok(void) {
 static void skipline(void) { while (*tp) skiptok(); }
 
 /* ---- the stack of FOR and GOSUB ---- */
+static const u8 rnd0[] = { 0x40, 0x64, 0x96, 0x51, 0x37, 0x23, 0x58 };
 static void clearvars(void) {
   static u8 i;
   arytab = strend = vartab;
   strp = strtop; sst_n = 0;
   cs = (u8 *)(basesp - CSTACK);
-  errtp = 0; inerr = 0; dp = (u8 *)0x8000; ev_on = ev_str = 0; ivl = 0;
-  for (i = 0; i < 26; i++) deft[i] = FLT;
+  errtp = 0; inerr = 0; dp = (u8 *)0x8000; ev_on = ev_str = 0; ivl = 0; kon = kpend = kstr = 0; fkind = 0; grpch = nulch = 0;
+  for (i = 0; i < 10; i++) evk[i] = 0;
+  plinit();
+  for (i = 0; i < 26; i++) deft[i] = DBL;
+  for (i = 0; i < 7; i++) B(0xF858 + i) = rnd0[i];
 }
 static void layout(void) {
   strtop = himem; strbot = himem - strsize;
@@ -67,29 +70,32 @@ static void s_return(void) {
   to = 0;
   if (ch() == 0x0E || *tp == 0x0D) to = target();
   while (cs < (u8 *)(basesp - CSTACK)) {
-    if (*cs == 'F') { cs += 16; continue; }
+    if (*cs == 'F') { cs += FSZ; continue; }
     k = cs[1]; tp = (u8 *)W(cs + 2); ln = (u8 *)W(cs + 4); cs += 6;
-    if (k) ev_str &= ~(1 << (k - 1));
+    if (k > 8) kstr &= ~((u16)1 << (k - 9)); else if (k) ev_str &= ~(1 << (k - 1));
+    if (k) jump = 1;                                   /* back to the start of the statement that was next */
     if (to) go(to);
     return;
   }
   error(3);
 }
+/* "F", the variable, its type (5, 6 = counts in whole numbers), limit, step, text, line */
 static void s_for(void) {
-  static u8 *p, *q; static u8 t; static float lim, step; u8 whole; int il = 0, is;
+  static u8 *p, *q; static u8 t; static u8 lim[8], step[8]; u8 whole; int il = 0, is;
   p = var(1); t = vt;
   if (t == STR) error(13);
   need(0xEF); ex(); store(p, t);
-  whole = t == FLT && a.t == INT;
-  need(0xD9); ex(); if (a.t != INT) whole = 0; else il = a.u.i; toflt(); lim = a.u.f;
+  whole = t != INT && a.t == INT;
+  need(0xD9); ex(); if (t == INT) toint(); if (a.t != INT) whole = 0; else il = a.u.i; toflt(); dacget(lim);
   is = 1;
-  if (have(0xDC)) { ex(); if (a.t != INT) whole = 0; else is = a.u.i; toflt(); step = a.u.f; } else step = 1.0f;
-  for (q = cs; q < (u8 *)(basesp - CSTACK) && *q == 'F'; q += 16) if (W(q + 1) == (u16)p) { cs = q + 16; break; }
-  room(16); cs -= 16;
-  cs[0] = 'F'; W(cs + 1) = (u16)p; cs[3] = t;
-  if (whole) { cs[3] = 5; *(int *)(cs + 4) = il; *(int *)(cs + 8) = is; }   /* counts in whole numbers */
-  else if (t == INT) { *(int *)(cs + 4) = (int)lim; *(int *)(cs + 8) = (int)step; } else { *(float *)(cs + 4) = lim; *(float *)(cs + 8) = step; }
-  W(cs + 12) = (u16)tp; W(cs + 14) = (u16)ln;
+  if (have(0xDC)) { ex(); if (t == INT) toint(); if (a.t != INT) whole = 0; else is = a.u.i; } else seti(1);
+  toflt(); dacget(step);
+  for (q = cs; q < (u8 *)(basesp - CSTACK) && *q == 'F'; q += FSZ) if (W(q + 1) == (u16)p) { cs = q + FSZ; break; }
+  room(FSZ); cs -= FSZ;
+  cs[0] = 'F'; W(cs + 1) = (u16)p; cs[3] = whole ? (t == SNG ? 6 : 5) : t;
+  if (whole || t == INT) { *(int *)(cs + 4) = il; *(int *)(cs + 12) = is; }
+  else { __builtin_memcpy(cs + 4, lim, 8); __builtin_memcpy(cs + 12, step, 8); }
+  W(cs + 20) = (u16)tp; W(cs + 22) = (u16)ln;
 }
 static void s_next(void) {
   static u8 *p; static u8 more;
@@ -99,34 +105,36 @@ static void s_next(void) {
     for (;;) {
       if (cs >= (u8 *)(basesp - CSTACK) || *cs != 'F') error(1);
       if (!p || W(cs + 1) == (u16)p) break;
-      cs += 16;
+      cs += FSZ;
     }
     p = (u8 *)W(cs + 1);
-    if (cs[3] == INT || (cs[3] == 5 && W(p + 2) == 0xFFFF)) {
-      static int v, s, o;
-      s = *(int *)(cs + 8); o = *(int *)p; v = o + s;
+    if (cs[3] == INT || ((cs[3] & 4) && cs[3] != SNG && W(p) == 0xFF00)) {
+      static int v, s, o; static int *q;
+      q = cs[3] == INT ? (int *)p : (int *)(p + 2);
+      s = *(int *)(cs + 12); o = *q; v = o + s;
       if (((o ^ v) & (s ^ v)) >= 0) {
-        *(int *)p = v;
+        *q = v;
         if (s < 0 ? v >= *(int *)(cs + 4) : v <= *(int *)(cs + 4)) goto again;
         goto done;
       }
       if (cs[3] == INT) error(6);
     }
-    if (cs[3] == 5) {                                  /* the variable got a fraction or is out of the range of an int */
-      *(float *)(cs + 4) = *(int *)(cs + 4); *(float *)(cs + 8) = *(int *)(cs + 8); cs[3] = FLT;
+    if (cs[3] == 5 || cs[3] == 6) {                    /* the variable got a fraction or is out of the range of an int */
+      itod(*(int *)(cs + 4)); dacget(cs + 4); itod(*(int *)(cs + 12)); dacget(cs + 12); cs[3] = cs[3] == 5 ? DBL : SNG;
     }
     {
-      static float v, s, l;
-      s = *(float *)(cs + 8); load(p, FLT); toflt(); v = a.u.f + s; *(float *)p = v; l = *(float *)(cs + 4);
-      if (s < 0 ? v >= l : v <= l) goto again;
+      static signed char o;
+      load(p, cs[3]); toflt(); argset(cs + 12); dadd(); store(p, cs[3]);
+      argset(cs + 4); o = dcmp();
+      if (cs[12] & 0x80 ? o >= 0 : o <= 0) goto again;
     }
 done:
-    cs += 16;
+    cs += FSZ;
     if (more && have(',')) continue;
     return;
   }
 again:
-  tp = (u8 *)W(cs + 12); ln = (u8 *)W(cs + 14);
+  tp = (u8 *)W(cs + 20); ln = (u8 *)W(cs + 22);
 }
 
 /* ---- statements ---- */
@@ -134,7 +142,7 @@ static void s_if(void) {
   static u8 c, nest, yes;
   ex();
   if (a.t == STR) error(13);
-  yes = a.t == INT ? a.u.i != 0 : a.u.f != 0;
+  yes = a.t == INT ? a.u.i != 0 : DAC[0] != 0;
   have(',');
   if (!have(0xDA) && ch() != 0x89) syn();
   if (!yes) {
@@ -159,9 +167,8 @@ static u8 *item(u8 *p, u8 *to, u8 t, u8 colon) {
   if (q) { p++; for (e = p; *e && *e != '"'; e++); }
   else while ((c = *e) && c != ',' && !(colon && c == ':')) e++;
   if (t == STR) {
-    static u8 *o; static u8 n, i;
-    o = e; if (!q) while (o > p && o[-1] == ' ') o--;
-    n = o - p;
+    static u8 n, i;
+    n = e - p;
     if (colon) { a.t = STR; a.u.s.n = n; a.u.s.p = p; } else { newstr(n); for (i = 0; i < n; i++) a.u.s.p[i] = p[i]; }
     store(to, STR);
   } else { val(p, e); store(to, t); }
@@ -197,9 +204,36 @@ static u8 getline(void) {
     else if (c >= 32 && c != 127 && n < 250) { lbuf[n++] = c; out(c); }
   }
 }
+/* INPUT #n and LINE INPUT #n */
+static void fileinput(u8 whole) {
+  u8 *p; u8 t; static u8 n, c, q;
+  if (evb() + 1 != fkind) error(59);
+  need(',');
+  do {
+    p = var(1); t = vt; n = 0; q = 0;
+    if (whole && t != STR) error(13);
+    if (fend) error(55);
+    if (!whole) {
+      do c = fget(); while (!fend && (c == ' ' || c == 13 || c == 10));
+      if (c == '"' && t == STR) q = 1; else if (c > ' ') lbuf[n++] = c;
+      if (c == ',') { n = 0; goto got; }
+    }
+    while (!fend && n < 250) {
+      c = fget();
+      if (q) { if (c == '"') { q = 2; break; } }
+      else if (c == 13) { if (!fend && fpeek == 10) fget(); break; }
+      else if (!whole && (c == ',' || (c == ' ' && t != STR))) break;
+      if (c != 10 || whole) lbuf[n++] = c;
+    }
+    if (q == 2) while (!fend && (fpeek == ' ' || fpeek == ',' || fpeek == 13 || fpeek == 10)) { c = fget(); if (c == ',' || (c == 13 && fpeek != 10) || c == 10) break; }
+got:
+    if (t == STR) { newstr(n); __builtin_memcpy(a.u.s.p, lbuf, n); } else val(lbuf, lbuf + n);
+    store(p, t);
+  } while (!whole && have(','));
+}
 static void s_input(u8 whole) {
   u8 *start, *p, *q; u8 t, mark = !whole;
-  if (have('#')) syn();
+  if (have('#')) { fileinput(whole); return; }
   if (SCRMOD > 1) text();
   if (ch() == '"') { prim(); { static u8 i; for (i = 0; i < a.u.s.n; i++) out(a.u.s.p[i]); } if (have(',')) mark = 0; else need(';'); }
   start = tp;
@@ -221,22 +255,8 @@ again:
 }
 static void outstr(void) { u8 i, n = a.u.s.n; u8 *p = a.u.s.p; for (i = 0; i < n; i++) out(p[i]); }
 static u8 column(void) { return chan ? (gx >> 3) : CSRX - 1; }
-static void fmtnum(u8 *f, u8 *e, u8 len) {            /* one number by PRINT USING: ##.## with + - ** $$ , */
-  static u8 *p; static u8 w, d, dot, neg, i, comma, star, plus, n, dollar; static float v; static unsigned long x; static char o[20];
-  w = d = dot = comma = star = plus = dollar = 0;
-  for (p = f; p < e; p++) { if (*p == '.') dot = 1; else if (*p == ',') { comma = 1; w++; } else { if (*p == '+') plus = 1; if (*p == '*') star = 1; if (*p == '$' || *p == '\\') dollar = 1; if (dot) d++; else w++; } }
-  toflt(); v = a.u.f; neg = v < 0; if (neg) v = -v;
-  for (i = 0; i < d; i++) v *= 10.0f;
-  x = v + 0.5f; n = 0;
-  for (i = 0; n < 19 && (x || i <= d); i++) { if (d && i == d) o[n++] = '.'; if (comma && i > d && (i - d) % 3 == 0) o[n++] = ','; o[n++] = '0' + x % 10; x /= 10; }
-  if (dollar) o[n++] = '$';
-  if (neg) o[n++] = '-'; else if (plus) o[n++] = '+';
-  i = len; if (n > i) out('%');
-  while (i > n) { out(star ? '*' : ' '); i--; }
-  while (n) out(o[--n]);
-}
 static void using(void) {
-  u8 *f, *e, *p; u8 any; u8 more = 1;
+  u8 *f, *e, *p; u8 any, open = 0; u8 more = 1;
   evs(); f = a.u.s.p; e = f + a.u.s.n; need(';');
   if (f == e) fc();
   push();
@@ -245,7 +265,9 @@ static void using(void) {
     while (p < e) {
       u8 c = *p; u8 *q = p;
       if (c == '#' || (c == '.' && p + 1 < e && p[1] == '#') || ((c == '+' || c == '*' || c == '$') && p + 1 < e && (p[1] == '#' || p[1] == c))) {
-        while (q < e && (*q == '#' || *q == '.' || *q == ',' || *q == '+' || *q == '*' || *q == '$')) q++;
+        while (q < e && (*q == '#' || *q == '.' || *q == ',' || *q == '*' || *q == '$' || (q == p && *q == '+'))) q++;
+        if (q + 3 < e && *q == '^' && q[1] == '^' && q[2] == '^' && q[3] == '^') q += 4;
+        if (q < e && (*q == '-' || *q == '+') && c != '+') q++;
       } else if (c == '!' || c == '&') { q++; if (c == '&') { while (q < e && *q == ' ') q++; if (q < e && *q == '&') q++; else q = p + 1; } }
       if (q == p) { out(c); p++; continue; }
       if (!more) break;
@@ -254,26 +276,37 @@ static void using(void) {
         u8 n = q - p, i;
         if (a.t != STR) error(13);
         if (c == '&' && n == 1) outstr(); else for (i = 0; i < n; i++) out(i < a.u.s.n ? a.u.s.p[i] : ' ');
-      } else fmtnum(p, q, q - p);
+      } else fmtnum(p, q);
       p = q;
       more = 0;
-      if (have(',') || have(';')) { u8 x = ch(); if (x && x != ':') more = 1; else { sst_n--; return; } }
+      if (have(',') || have(';')) { u8 x = ch(); if (x && x != ':') more = 1; else open = 1; }
     }
     if (!any) fc();
   }
   sst_n--;
-  nl();
+  if (!open) nl();
 }
+/* the number of an open file for output -> 1 = GRP:, 2 = LPT:, 0 = CRT: */
+static u8 channel(void) {
+  static u8 n;
+  n = evb(); if (n > 15) error(52);
+  if (n + 1 == fkind) error(61);
+  return grpch >> n & 1 ? 1 : nulch >> n & 1 ? 2 : 0;
+}
+static void s_printc(void);
 static void s_print(void) {
-  u8 c, end = 1;
   chan = 0;
-  if (have('#')) { evb(); need(','); chan = 1; }
+  if (have('#')) { chan = channel(); if (ch() && *tp != ':') need(','); }
+  s_printc();
+}
+static void s_printc(void) {
+  u8 c, end = 1;
   for (;;) {
     c = ch();
     if (!c || c == ':' || c == 0xA1) break;
     end = 1;
     if (c == ';') { tp++; end = 0; continue; }
-    if (c == ',') { tp++; end = 0; c = column(); if (!chan && c + 14 >= LINLEN) nl(); else do out(' '); while (++c % 14); continue; }
+    if (c == ',') { tp++; end = 0; c = column(); c = c - c % 14 + 14; if (!chan && c + 14 > LINLEN) nl(); else { static u8 k; for (k = column(); k < c; k++) out(' '); } continue; }
     if (c == 0xE4) { tp++; using(); chan = 0; return; }
     if (c == 0xDB || c == 0xDF) {
       u8 n; tp++; n = evb(); need(')'); end = 0;
@@ -305,13 +338,13 @@ static void s_on(void) {
   }
   if (c == 0xFF && tp[1] == 0xA3) { tp += 2; need(0x8D); for (i = 0; i < 5; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evl[i] = target(); if (!have(',')) break; } return; }
   if (c == 0xC7) { tp++; need(0x8D); evl[6] = target(); return; }
-  if (c == 0x90) { tp++; need(0x8D); target(); return; }
-  if (c == 0xCC) { tp++; need(0x8D); do { if ((c = ch()) == 0x0E || c == 0x0D) target(); } while (have(',')); return; }
+  if (c == 0x90) { tp++; need(0x8D); evl[7] = target(); return; }
+  if (c == 0xCC) { tp++; need(0x8D); for (i = 0; i < 10; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evk[i] = (u16)target(); if (!have(',')) break; } return; }
   n = evb();
   c = ch(); tp++;
   if (c != 0x89 && c != 0x8D) syn();
   p = 0; i = 0;
-  do { u8 *t = 0; u8 k = ch(); if (k == 0x0E || k == 0x0D) { t = target(); if (!t) error(8); } if (++i == n) p = t; } while (have(','));
+  do { u8 *t = 0; u8 k = ch(); if (k == 0x0E || k == 0x0D) { t = target(); } if (++i == n) { if (!t) error(8); p = t; } } while (have(','));
   if (!p) return;
   if (c == 0x89) go(p); else gosub(p, 0);
 }
@@ -322,7 +355,7 @@ static void s_def(void) {
   if (c == 0xDE) {
     static u8 *d;
     parsename();
-    d = find(0x82, nm | (nt << 13), 1);
+    d = find((nt << 4) | 2, nm, 1);
     *(u8 **)d = tp;
     while (*tp && *tp != ':') skiptok();
     return;
@@ -350,7 +383,7 @@ static void s_clear(void) {
   { static u8 *keep; keep = tp; layout(); tp = keep; }
   restart();
 }
-static void s_poke(void) { u16 ad = evu(); need(','); ex(); toint(); B(ad) = a.u.i; }
+static void s_poke(void) { u16 ad = evu(); need(','); B(ad) = evb(); }
 static void s_out(void) {
   static u8 p, v;
   p = evb(); need(','); v = evb(); rbc = p; ra = v;
@@ -415,17 +448,45 @@ static void s_resume(void) {
   tp = errt; ln = errln; jump = 1;
 }
 static void s_open(void) {
-  static u8 grp;
-  evs(); grp = a.u.s.n > 2 && (a.u.s.p[0] & 0xDF) == 'G';
-  if (!grp && (a.u.s.p[0] & 0xDF) != 'C') error(53);
-  while (ch() && *tp != ':') skiptok();
+  static u8 k, n, mode; static u8 *keep;
+  keep = tp; evs(); k = 0;
+  if (a.u.s.n > 3 && a.u.s.p[a.u.s.n < 5 ? a.u.s.n - 1 : 3] == ':') k = a.u.s.p[0] & 0xDF;
+  mode = 0;
+  if (have(0x82)) { mode = ch(); tp++; if (mode == 0x9C) { need(0xB3); } else if (mode == 'A') { need('P'); need('P'); need(0x81); } else if (mode != 0x85) syn(); }
+  need('A'); need('S'); have('#'); n = evb();
+  if (n > 15) error(52);
+  if (have(0xFF)) { need(0x92); need(0xEF); evb(); }   /* LEN = */
+  if (k == 'G') { grpch |= (u16)1 << n; return; }
+  if (k == 'L') { nulch |= (u16)1 << n; return; }
+  if (k == 'C' && CFG) return;
+  if (mode != 0x85) error(68);                         /* disks can only be read */
+  if (fkind) error(54);
+  { static u8 *end; end = tp; tp = keep; openfile(); tp = end; }
+  fkind = n + 1;
 }
 static void s_key(void) {
   u8 c = ch();
   if (c == 0x95 || c == 0xEB) { tp++; bios(c == 0xEB ? 0xCC : 0xCF); return; }
-  if (c == '(') { par(); state(); return; }
+  static u8 n, i; static u16 m; static u8 *p;
+  if (c == '(') {
+    par(); toint(); n = a.u.i - 1; if (n > 9) fc();
+    m = (u16)1 << n; n = state();
+    if (!n) { kon &= ~m; kpend &= ~m; } else { kon |= m; if (n == 1) kstr &= ~m; else kstr |= m; }
+    return;
+  }
   if (c == 0x93) { tp++; return; }
-  evb(); need(','); evs();
+  n = evb() - 1; need(','); evs();
+  if (n > 9) fc();
+  p = (u8 *)0xF87F + (n << 4);                         /* FNKSTR */
+  for (i = 0; i < 15; i++) p[i] = i < a.u.s.n ? a.u.s.p[i] : 0;
+  p[15] = 0;
+  if (B(0xF3DE)) bios(0xCF);
+}
+
+static void breakin(void) {
+  mreset(); text(); if (CSRX > 1) nl();
+  outs("Break"); if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
+  error(0);
 }
 
 static void stmt(void) {
@@ -433,7 +494,8 @@ static void stmt(void) {
   if (c >= 'A' && c <= 'Z') { s_let(); return; }
   tp++;
   switch (c) {
-    case 0x81: case 0x90: if (c == 0x90 && ch() && *tp != ':') { state(); return; } error(0);
+    case 0x81: error(0);
+    case 0x90: if (ch() && *tp != ':' && *tp != 0xA1) { evset(7); return; } breakin();
     case 0x82: s_for(); return;
     case 0x83: s_next(); return;
     case 0x84: tp--; skiptok(); return;
@@ -470,7 +532,7 @@ static void stmt(void) {
     case 0xA5: do { static u8 *p, *q; static u16 n; parsename(); p = findary(nt, nm); if (!p) fc(); n = W(p + 3); for (q = p + n; q < strend; q++) q[-n] = *q; strend -= n; } while (have(',')); return;
     case 0xA4: {
       u8 *p; static u8 *q; u8 t; static u8 i, x;
-      p = var(1); t = vt; need(','); q = var(1); if (vt != t) error(13);
+      p = var(1); t = vt; need(','); q = var(0); if (vt != t) error(13); if (q == zero) fc();
       for (i = 0; i < t; i++) { x = p[i]; p[i] = q[i]; q[i] = x; }
       return;
     }
@@ -478,16 +540,25 @@ static void stmt(void) {
     case 0xA7: s_resume(); return;
     case 0xAB: s_deft(STR); return;
     case 0xAC: s_deft(INT); return;
-    case 0xAD: case 0xAE: s_deft(FLT); return;
+    case 0xAD: s_deft(SNG); return;
+    case 0xAE: s_deft(DBL); return;
     case 0xAF: if (have(0x85)) s_input(1); else s_line(); return;
     case 0xB0: s_open(); return;
-    case 0xB4: while (ch() && *tp != ':') skiptok(); return;
+    case 0xB4: {                                       /* CLOSE */
+      static u8 n;
+      if (!ch() || *tp == ':') { fkind = 0; grpch = nulch = 0; return; }
+      do { have('#'); n = evb(); if (n > 15) error(52); if (n + 1 == fkind) fkind = 0; grpch &= ~((u16)1 << n); nulch &= ~((u16)1 << n); } while (have(','));
+      return;
+    }
+    case 0x9D: chan = 2; s_printc(); return;
+    case 0x93: case 0x9E: while (ch() && *tp != ':') skiptok(); return;
+    case 0xB5: s_run(); return;
     case 0xB3: s_put(); return;
     case 0xBC: s_circle(); return;
     case 0xBD: s_color(); return;
     case 0xBE: s_draw(); return;
     case 0xBF: s_paint(); return;
-    case 0xC0: bios(0xC0); return;
+    case 0xC0: bios(0xC0); plinit(); return;
     case 0xC1: s_play(); return;
     case 0xC2: s_pset(FORCLR); return;
     case 0xC3: s_pset(BAKCLR); return;
@@ -516,7 +587,26 @@ static void events(void) {
   static u8 i, m;
   if (ev_on & 32 && ivl && (int)(JIFFY - inext) >= 0) { inext += ivl; if (!(ev_str & 32) && evl[5]) { ev_str |= 32; gosub(evl[5], 6); return; } }
   if (ev_on & 64 && !(ev_str & 64) && B(0xF3E7) & 0x20 && evl[6]) { ev_str |= 64; gosub(evl[6], 7); return; }
-  for (i = 0, m = 1; i < 5; i++, m <<= 1) if (ev_on & m && !(ev_str & m) && evl[i]) { ra = i; bios(0xD8); if (raf >> 8) { ev_str |= m; gosub(evl[i], i + 1); return; } }
+  for (i = 0, m = 1; i < 5; i++, m <<= 1) if (ev_on & m && evl[i]) {
+    ra = i; bios(0xD8);
+    if (!(raf >> 8)) trig &= ~m; else if (!(trig & m) && !(ev_str & m)) { trig |= m; ev_str |= m; gosub(evl[i], i + 1); return; }
+  }
+}
+static void keyevent(void) {
+  static u8 i; static u16 m;
+  for (i = 0, m = 1; i < 10; i++, m <<= 1) if (kpend & ~kstr & m) {
+    kpend &= ~m;
+    W(0xF3FA) = W(0xF3F8);                             /* the text of the key does not reach INKEY$ */
+    if (evk[i]) { kstr |= m; gosub((u8 *)evk[i], i + 9); return; }
+  }
+}
+/* STOP waits for the next STOP, CTRL+STOP ends the program or calls ON STOP */
+static u8 stopkey(void) {
+  if (B(0xFC9B) == 4 && !brk) { B(0xFC9B) = 0; while (!B(0xFC9B)); if (B(0xFC9B) == 4) { B(0xFC9B) = 0; return 0; } }
+  B(0xFC9B) = 0; brk = 0;
+  if (ev_on & 128 && evl[7]) { if (!(ev_str & 128)) { ev_str |= 128; gosub(evl[7], 8); return 1; } return 0; }
+  breakin();
+  return 0;
 }
 
 void run(void) {
@@ -527,10 +617,11 @@ void run(void) {
     if (!c) {
       if (!ln || !W(tp + 1)) error(0);
       ln = tp + 1; tp += 5;
-      if (B(0xFC9B) || brk) { B(0xFC9B) = 0; brk = 0; text(); outs("\r\nBreak"); error(0); }
       continue;
     }
-    if (ev_on) { static u8 *was; was = tp; events(); if (was != tp) continue; }
+    if ((B(0xFC9B) || brk) && stopkey()) continue;
+    if (ev_on & 127) { static u8 *was; was = tp; events(); if (was != tp) continue; }
+    if (kpend) { static u8 *was; was = tp; keyevent(); if (was != tp) continue; }
     st = tp; sst_n = 0; jump = 0;
     stmt();
     if (jump) continue;
@@ -551,14 +642,13 @@ void errentry(void) {
     if (*m) for (m++; *m >= ' '; m++) out(*m); else outs("Unprintable error");
     if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
     nl();
-  } else { text(); }
+  } else { text(); if (CSRX > 1) nl(); }
   outs("Ok\r\n");
   for (;;) bios(0x9F);
 }
 
 void main(void) {
   static u8 i;
-  seed = 0x1234; seed2 = 0x56;
   himem = CFG ? (u8 *)0xEB00 : (u8 *)0xF380;
   strsize = 200;
   B(0x8000) = 0; W(0x8001) = 0;
@@ -570,7 +660,7 @@ void main(void) {
   tp = zero; ln = 0;
   basesp = 0xF380;
   W(0xF676) = 0x8001;                                  /* TXTTAB */
-  outs("Commander BASIC\r\n");
+  outs("Custom open source basic by Powervac\r\n");
   basesp = (u16)himem - 0x100;
   layout();
   tp = zero;

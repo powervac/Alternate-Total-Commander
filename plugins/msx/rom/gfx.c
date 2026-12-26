@@ -1,6 +1,5 @@
 #include "basic.h"
 #include "core.h"
-#include <math.h>
 /* Graphics, sprites and sound. Points are drawn straight into the video memory (C-BIOS has no routines for it). */
 #pragma codeseg CODE2
 #pragma constseg CODE2
@@ -24,6 +23,7 @@ void pset(int x, int y, u8 c) {
 }
 int point_(int x, int y) {
   static u16 ad; static u8 v;
+  if (SCRMOD < 2) return 0;
   if (x < 0 || y < 0 || x >= SW || y >= SH) return -1;
   if (SCRMOD == 3) { v = vget(((u16)(y & 0xE0) << 3) | (x & 0xF8) | ((y >> 2) & 7)); return x & 4 ? v & 15 : v >> 4; }
   ad = ((u16)(y & 0xF8) << 5) | (x & 0xF8) | (y & 7);
@@ -63,18 +63,18 @@ static void line(int x0, int y0, int x1, int y1, u8 c) {
   }
 }
 static void gmode(void) { if (SCRMOD < 2) error(5); }
-void xy(void) {
+void xy_(void) {
   int x; u8 step = have(0xDC);
   need('('); x = evi(); need(','); evi(); need(')');
   if (step) { gx += x; gy += a.u.i; } else { gx = x; gy = a.u.i; }
 }
 static u8 colour(u8 c) { if (have(',') && ch() != ',') c = evb() & 15; else if (ch() == ',') return c; return c; }
-void s_pset_(u8 c) { gmode(); xy(); c = colour(c); pset(gx, gy, c); }
+void s_pset_(u8 c) { gmode(); xy_(); c = colour(c); pset(gx, gy, c); }
 void s_line_(void) {
   static int x, y; static u8 c;
   gmode();
-  if (ch() != 0xF2) xy();
-  x = gx; y = gy; need(0xF2); xy();
+  if (ch() != 0xF2) xy_();
+  x = gx; y = gy; need(0xF2); xy_();
   c = colour(FORCLR);
   if (have(',')) {
     need('B');
@@ -98,24 +98,43 @@ static void ring(int r, u16 kx, u16 ky, u8 c) {
     if (d < 0) d += (y << 1) + 1; else { x--; d += ((y - x) << 1) + 1; }
   }
 }
+static const u8 K256[] = { 0x43, 0x25, 0x60, 0, 0, 0, 0, 0 }, KTURN[] = { 0x43, 0x16, 0x29, 0x74, 0x66, 0x17, 0x26, 0x10 }, K1[] = { 0x41, 0x10, 0, 0, 0, 0, 0, 0 };
+static const u16 sines[] = { 0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 109, 115, 121, 126, 132, 137, 142, 147, 152, 157, 162, 167, 172, 177, 181, 185, 190, 194, 198, 202, 206, 209, 213, 216, 220, 223, 226, 229, 231, 234, 237, 239, 241, 243, 245, 247, 248, 250, 251, 252, 253, 254, 255, 255, 256, 256, 256 };
+/* 256 * sine; 1024 = a whole turn */
+static int sine(u16 t) {
+  static u8 i, f; static int v;
+  i = t; if (t & 256) i = -i;
+  if ((t & 256) && !i) v = 256; else { f = i & 3; i >>= 2; v = sines[i]; if (f) v += ((int)(sines[i + 1] - v) * f + 2) >> 2; }
+  return t & 512 ? -v : v;
+}
+static int part(int r, int s) { return (int)(((long)r * s + 128) >> 8); }
+static u8 rad;
+static int angle(void) { ex(); toflt(); rad = DAC[0] & 0x80; DAC[0] &= 0x7F; argset(KTURN); dmul(); a.t = DBL; toint(); return a.u.i; }
 void s_circle_(void) {
-  static int r, x, y, ox, oy; static u8 c, n, i; static float s, e, rx, ry, k, t; static u8 rs, re; u8 arc = 0; float co, si;
-  gmode(); xy(); need(','); r = evi(); c = colour(FORCLR);
-  s = 0; e = 6.283185f; k = 1.0f; rs = re = 0;
+  static int r, x, y, ox, oy, s, e, rx, ry, t; static u8 c, n, i, rs, re; static u16 q; u8 arc = 0, tall = 0;
+  gmode(); xy_(); need(','); r = evi(); c = colour(FORCLR);
+  s = 0; e = 1024; q = 256; rs = re = 0;
   if (have(',')) {
-    if (ch() != ',') { arc = 1; s = evf(); if (s < 0) { s = -s; rs = 1; } }
-    if (have(',')) { if (ch() != ',') { arc = 1; e = evf(); if (e < 0) { e = -e; re = 1; } } if (have(',')) k = evf(); }
+    if (ch() != ',') { arc = 1; s = angle(); rs = rad; }
+    if (have(',')) {
+      if (ch() && *tp != ',') { arc = 1; e = angle(); re = rad; }
+      if (have(',')) {
+        ex(); toflt(); if (DAC[0] & 0x80) error(5);
+        argset(K1);
+        if (dcmp() > 0) { static u8 k[8]; tall = 1; dacget(k); dacset(K256); argset(k); ddiv(); } else { argset(K256); dmul(); }
+        a.t = DBL; toint(); q = a.u.i;
+      }
+    }
   }
-  if (e < s) e += 6.283185f;
-  if (!arc && r >= 0 && r < 256) { u16 q = (u16)((k > 1.0f ? 1.0f / k : k) * 256.0f + 0.5f); if (k > 1.0f) ring(r, q, 256, c); else ring(r, 256, q, c); return; }
-  rx = ry = r; if (k > 1.0f) rx = ry / k; else ry = rx * k;
+  if (e < s) e += 1024;
+  if (!arc && r >= 0 && r < 256) { if (tall) ring(r, q, 256, c); else ring(r, 256, q, c); return; }
+  rx = ry = r; if (tall) rx = part(r, q); else ry = part(r, q);
   n = r > 100 ? 72 : 12 + (r >> 1);
-  t = (e - s) / n;
-  co = cosf(s); si = sinf(s); s = cosf(t); t = sinf(t);   /* the next point comes by turning */
   for (i = 0; i <= n; i++) {
-    x = gx + (int)floorf(rx * co + 0.5f); y = gy - (int)floorf(ry * si + 0.5f);
+    t = s + (int)((long)(e - s) * i / n);
+    x = gx + part(rx, sine(t + 256)); y = gy - part(ry, sine(t));
     if (!i) { if (rs) line(gx, gy, x, y, c); } else line(ox, oy, x, y, c);
-    ox = x; oy = y; k = co; co = co * s - si * t; si = si * s + k * t;
+    ox = x; oy = y;
   }
   if (re) line(gx, gy, x, y, c);
 }
@@ -144,7 +163,7 @@ static void look(int x0, int x1, u8 y) {
 }
 void s_paint_(void) {
   static int x, x0, x1; static u8 y;
-  gmode(); xy(); pc = colour(FORCLR); pb = have(',') ? evb() & 15 : pc;
+  gmode(); xy_(); pc = colour(FORCLR); pb = have(',') ? evb() & 15 : pc;
   if (gx < 0 || gy < 0 || gx >= SW || gy >= SH) error(5);
   pq = strend;
   *pq++ = gx; *pq++ = gy;
@@ -206,63 +225,77 @@ void s_draw_(void) {
     blank = stay = 0;
   }
 }
-/* music: the program waits until it has ended */
-struct M { u8 *p, *e; u8 len, tempo, oct, vol, env; u16 left; };
+/* music: the notes go into the queues of music.c, the program waits only when they are full. The settings stay from one PLAY to the next */
+struct M { u8 *p, *e; u8 len, tempo, oct, vol, env; u16 per; };
+static struct M m[3];
+void plinit_(void) {
+  static u8 i;
+  mreset();
+  for (i = 0; i < 3; i++) { m[i].len = 4; m[i].tempo = 120; m[i].oct = 4; m[i].vol = 8; m[i].env = 0; m[i].per = 0; }
+  psg(7, 0xB8);
+}
+static int range(int def, int lo, int hi) { static int v; v = mnum(def); if (v < lo || v > hi) error(5); return v; }
 void s_play_(void) {
-  static struct M m[3]; static u8 v, on, busy; static u16 frac[3]; static u16 t0; static struct M *q;
+  static u8 v, on, todo, full; static struct M *q;
   static const u16 per[] = { 3421, 3229, 3048, 2877, 2715, 2563, 2419, 2283, 2155, 2034, 1920, 1812 };
   static const u8 semi[] = { 9, 11, 0, 2, 4, 5, 7 };
+  static const u8 voices[] = { 1, 2, 4 };
   if (ch() == '#') error(5);
+  for (v = 0; v < 3; v++) m[v].p = m[v].e = 0;
   on = 0;
-  do {
-    q = m + on;
-    if (ch() == ',') { q->p = q->e = 0; } else { evs(); q->p = a.u.s.p; q->e = a.u.s.p + a.u.s.n; }
-    q->len = 4; q->tempo = 120; q->oct = 4; q->vol = 8; q->left = 0; q->env = 0; frac[on] = 0;
-    on++;
-  } while (on < 3 && have(','));
+  do { if (ch() != ',') { evs(); m[on].p = a.u.s.p; m[on].e = a.u.s.p + a.u.s.n; push(); } on++; } while (on < 3 && have(','));
+  sst_n = 0;
   psg(7, 0xB8);
-  t0 = JIFFY;
-  for (;;) {
-    busy = 0;
-    for (v = 0; v < on; v++) {
-      q = m + v;
-      if (q->left) { q->left--; busy = 1; continue; }
-      mp = q->p; me = q->e;
-      for (;;) {
-        static u8 c, n; static u16 d; static u8 l;
+  for (todo = 7, full = on = 0; todo; ) {
+    if (full == todo) {                                /* no room: start what is there, then wait */
+      if (!on) { on = 1; mon = mon + 1; }
+      if (B(0xFC9B)) return;
+      __asm__("ei"); __asm__("halt");
+    }
+    full = 0;
+    for (v = 0; v < 3; v++) {
+      static u8 c, n, l; static u16 d; static u8 bit; static struct M old;
+      bit = voices[v];                                 /* 1 << v makes SDCC 4.6 crash here */
+      if (!(todo & bit)) continue;
+      q = m + v; __builtin_memcpy(&old, q, sizeof old);
+      mp = q->p; me = q->e; pkn = 0;
+      while (!pkn) {
         c = mch();
-        if (!c) { psg(8 + v, 0); break; }
-        if (c == 'O') { q->oct = mnum(4); continue; }
-        if (c == 'L') { q->len = mnum(4); continue; }
-        if (c == 'T') { q->tempo = mnum(120); continue; }
-        if (c == 'V') { q->vol = mnum(8) & 15; q->env = 0; continue; }
-        if (c == 'S') { psg(13, mnum(1)); q->env = 16; continue; }
-        if (c == 'M') { static u16 e; e = mnum(255); psg(11, e); psg(12, e >> 8); continue; }
-        if (c == '>') { q->oct++; continue; }
-        if (c == '<') { q->oct--; continue; }
-        n = 255;
-        if (c == 'N') { n = mnum(0); if (n) n--; else n = 255; l = q->len; }
-        else if (c == 'R') l = mnum(q->len);
+        if (!c) { pkt[0] = 128; pkn = 1; break; }
+        if (c == 'O') { q->oct = range(4, 1, 8); continue; }
+        if (c == 'L') { q->len = range(4, 1, 64); continue; }
+        if (c == 'T') { q->tempo = range(120, 32, 255); continue; }
+        if (c == 'V') { q->vol = range(8, 0, 15); q->env = 0; continue; }
+        if (c == 'S') { q->env = 16 + range(1, 0, 15); continue; }
+        if (c == 'M') { q->per = mnum(255); continue; }
+        if (c == '>') { if (q->oct < 8) q->oct++; continue; }
+        if (c == '<') { if (q->oct > 1) q->oct--; continue; }
+        n = 255; l = q->len;
+        if (c == 'N') { n = range(0, 0, 96); n--; }
+        else if (c == 'R') l = range(q->len, 1, 64);
         else if (c >= 'A' && c <= 'G') {
           n = semi[c - 'A'] + (q->oct - 1) * 12;
           if (mp < me && (*mp == '#' || *mp == '+')) { n++; mp++; } else if (mp < me && *mp == '-') { n--; mp++; }
-          l = mnum(q->len);
+          if (mp < me && ((*mp >= '0' && *mp <= '9') || *mp == '=')) l = range(4, 1, 64);
         } else error(5);
-        if (!l) l = 4;
-        d = 12000 / q->tempo; d = d + d / 5;           /* a whole note in 1/60 s: 14400 / tempo */
-        d /= l;
-        while (mp < me && *mp == '.') { d += d >> 1; mp++; }
-        if (n != 255) { static u16 f; f = per[n % 12] >> (n / 12); psg(v << 1, f); psg((v << 1) + 1, f >> 8); psg(8 + v, q->env ? 16 : q->vol); } else psg(8 + v, 0);
-        q->left = d ? d - 1 : 0; busy = 1;
-        break;
+        d = 12000 / q->tempo / l;                      /* a whole note in 1/50 s: 12000 / tempo */
+        { static u16 h; for (h = d; mp < me && *mp == '.'; mp++) { h >>= 1; d += h; } }
+        if (!d) d = 1;
+        W(pkt + 1) = d;
+        if (n != 255) {
+          static u16 f; static u8 *o;
+          f = per[n % 12] >> (n / 12);
+          pkt[0] = 3; W(pkt + 3) = f; o = pkt + 5;
+          if (q->env) { if (q->per) { pkt[0] = 15; W(o) = q->per; o += 2; } else pkt[0] = 11; *o++ = q->env & 15; *o++ = 16; } else *o++ = q->vol;
+          pkn = o - pkt;
+        } else { pkt[0] = 2; pkt[3] = 0; pkn = 4; }
       }
-      q->p = mp;
+      if (mput(v)) { m[v].p = mp; if (pkt[0] == 128) todo ^= bit; }
+      else { __builtin_memcpy(q, &old, sizeof old); full |= bit; }
     }
-    if (!busy) return;
-    while (JIFFY == t0);
-    t0++;
-    if (B(0xFC9B)) return;
   }
+  if (!on) mon = mon + 1;
+  __asm__("ei"); __asm__("halt");
 }
 void s_sound_(void) { static u8 r; r = evb(); need(','); psg(r, evb()); }
 void s_vpoke_(void) { static u16 ad; ad = evu(); need(','); vput(ad, evb()); }
@@ -286,12 +319,21 @@ void s_put_(void) {
   static u8 n, c; static u16 ad; static u8 big;
   need(0xC7); n = evb(); if (n > 31) error(5);
   ad = 0x1B00 + (n << 2); need(',');
-  if (ch() != ',') { xy(); }
-  { static int x; static u8 e; x = gx; e = 0; if (x < 0) { x += 32; e = 0x80; } vput(ad, gy - 1); vput(ad + 1, x); vput(ad + 3, (vget(ad + 3) & 15) | e); }
+  if (ch() != ',') { xy_(); }
+  { static int x; static u8 e; x = gx; e = 0; if (x < 0) { x += 32; e = 0x80; } vput(ad, gy); vput(ad + 1, x); vput(ad + 3, (vget(ad + 3) & 15) | e); }
   if (have(',')) {
     if (ch() != ',') { c = evb() & 15; vput(ad + 3, (vget(ad + 3) & 0x80) | c); }
-    if (have(',')) { big = B(0xF3E0) & 2; c = evb(); vput(ad + 2, big ? c << 2 : c); }
+    if (have(',')) { big = B(0xF3E0) & 2; c = evb(); vput(ad + 2, big ? c << 2 : c); return; }
   }
+  vput(ad + 2, B(0xF3E0) & 2 ? n << 2 : n);           /* no picture given: the one with the number of the sprite */
+}
+/* SPRITE$(n) as a value */
+void getsprite_(void) {
+  static u16 ad; static u8 i, n;
+  need('$'); need('('); n = evb(); need(')');
+  if (B(0xF3E0) & 2) { ad = 0x3800 + ((u16)(n & 63) << 5); n = 32; } else { ad = 0x3800 + ((u16)n << 3); n = 8; }
+  newstr(n);
+  for (i = 0; i < n; i++) a.u.s.p[i] = vget(ad + i);
 }
 void s_sprite_(void) {
   static u16 ad; static u8 i, n;

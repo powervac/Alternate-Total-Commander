@@ -1,9 +1,6 @@
 #include "basic.h"
 #include "core.h"
-#include <math.h>
-float far_expf(float), far_logf(float), far_sinf(float), far_cosf(float), far_tanf(float), far_atanf(float), far_sqrtf(float); /* rom.s */
-/* The interpreter. The program is kept in the short form of the MSX (tokens), its numbers with a fraction as IEEE single precision. */
-struct V a;
+/* The interpreter. The program is kept in the short form of the MSX (tokens), its numbers are decimal (bcd.s). */
 u8 *tp, *ln, *cs;       /* text, line, end of the memory, end of the variables, stack of FOR and GOSUB */
 u8 ra; u16 raf, rbc, rde, rhl;
 u16 basesp;
@@ -12,7 +9,6 @@ u8 *st;
 u16 strsize;
 u8 *errtp, *errtx, *errln, *errt; u8 inerr;
 u8 ev_on, ev_str, sst_n, chan, brk;
-u16 seed, seed2;
 
 
 void error(u8 n) { errn = n; throw_(); }
@@ -24,36 +20,35 @@ void fc(void) { error(5); }
 
 /* ---- output ---- */
 static void con(u8 c) { ra = c; bios(0xA2); }
-void out(u8 c) { if (chan) grpout(c); else con(c); }
+void out(u8 c) { if (!chan) con(c); else if (chan == 1) grpout(c); }
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }
 void text(void) { chan = 0; if (SCRMOD > 1) { ra = 0; bios(0x5F); } }
 
 /* ---- numbers ---- */
-void toflt(void) { static int i; if (a.t == INT) { i = a.u.i; a.u.f = i; a.t = FLT; } else if (a.t == STR) error(13); }
+void toflt(void) { if (a.t == INT) { itod(a.u.i); a.t = DBL; } else if (a.t == STR) error(13); }
+static u16 word(u16 max) {                             /* the whole part of DAC as 16 bits */
+  static u8 s; static u16 m;
+  s = DAC[0] & 0x80; m = dmag();
+  if (s) { if (m > 32768u) error(6); return -m; }
+  if (m > max) error(6);
+  return m;
+}
 void toint(void) {
-  static float f;
   if (a.t == INT) return;
   if (a.t == STR) error(13);
-  f = a.u.f;
-  if (f >= 32768.0f || f <= -32769.0f) error(6);
-  a.u.i = (int)f; a.t = INT;
+  a.u.i = word(32767); a.t = INT;
 }
 int evi(void) { ex(); toint(); return a.u.i; }
 u8 evb(void) { static int i; i = evi(); if (i & 0xFF00) fc(); return i; }
-u16 evu(void) {
-  static float f;
-  ex();
-  if (a.t == INT) return a.u.i;
-  toflt(); f = a.u.f;
-  if (f >= 65536.0f || f <= -32769.0f) error(6);
-  return f < 0 ? (u16)(int)f : (u16)f;
-}
-float evf(void) { ex(); toflt(); return a.u.f; }
+static u16 addr(void) { if (a.t == INT) return a.u.i; toflt(); return word(65535u); }
+u16 evu(void) { ex(); return addr(); }
 void evs(void) { ex(); if (a.t != STR) error(13); }
 void seti(int i) { a.t = INT; a.u.i = i; }
-void setf(float f) { a.t = FLT; a.u.f = f; }
-void setu(u16 u) { if (u & 0x8000) setf((float)u); else seti(u); }
+void setu(u16 u) { if (u & 0x8000) { a.t = DBL; utod(u); } else seti(u); }
+/* a number without digits after the point becomes an int when it fits */
+static void shrink(void) { static u8 e; static u16 m; e = DAC[0] & 0x7F; if (e < 70) { m = dmag(); if (m < 32768u) seti(DAC[0] & 0x80 ? -(int)m : (int)m); } }
+static const u8 one[] = { 0x41, 0x10, 0, 0, 0, 0, 0, 0 };
 
 /* ---- strings: a heap that grows down, literals stay in the program ---- */
 static u8 *glim, *gbest, *gold; static struct S *gd;
@@ -68,7 +63,7 @@ static void scan(void) {
   static u8 *p, *q, *e; static u8 i;
   for (i = 0; i < sst_n; i++) look(sst + i);
   if (a.t == STR) look(&a.u.s);
-  for (p = vartab; p < arytab; p += 3 + (*p & 7)) if (*p == STR) look(p + 3);
+  for (p = vartab; p < arytab; p += 3 + (*p & 15)) if (*p == STR) look(p + 3);
   for (p = arytab; p < strend; p = e) {
     e = p + W(p + 3);
     if (*p == STR) for (q = p + 6 + (p[5] << 1); q < e; q += 3) look(q);
@@ -107,14 +102,14 @@ void parsename(void) {
   nt = deft[c - 'A']; nm = c; tp++;
   c = *tp;
   if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { nm |= c << 8; do c = *++tp; while ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')); }
-  if (c == '%') { nt = INT; tp++; } else if (c == '$') { nt = STR; tp++; } else if (c == '!' || c == '#') { nt = FLT; tp++; }
+  if (c == '%') { nt = INT; tp++; } else if (c == '$') { nt = STR; tp++; } else if (c == '!') { nt = SNG; tp++; } else if (c == '#') { nt = DBL; tp++; }
 }
-u8 zero[4];
+u8 zero[8];
 u8 *find(u8 t, u16 name, u8 create) {
   static u8 *p, *q; static u8 n;
   p = findv(t, name);
   if (p || !create) return p;
-  n = 3 + (t & 7);
+  n = 3 + (t & 15);
   room(n);
   for (q = strend; q > arytab;) { q--; q[n] = *q; }
   p = arytab; arytab += n; strend += n;
@@ -152,7 +147,7 @@ static u8 *elem(u8 *p, u8 n, int *x) {
   o = 0;
   for (i = n; i--;) { if ((u16)x[i] >= W(p + 6 + (i << 1))) error(9); o = o * W(p + 6 + (i << 1)) + x[i]; }
   i = *p;
-  return p + 6 + (n << 1) + (i == INT ? o << 1 : i == FLT ? o << 2 : o * 3);
+  return p + 6 + (n << 1) + (i == INT ? o << 1 : i == SNG ? o << 2 : i == DBL ? o << 3 : o * 3);
 }
 u8 *var(u8 create) {
   u8 c, t; u16 name;
@@ -172,40 +167,30 @@ u8 *var(u8 create) {
     return q ? q : zero;
   }
 }
-/* a whole number in a variable with a fraction stays an int: the upper half is FFFF, which no number of IEEE that we make has */
+/* a whole number in a variable for fractions stays an int: 0, FF, then the int (a number whose first byte is 0 is zero); VARPTR makes it decimal */
 void load(u8 *p, u8 t) {
-  if (t == FLT) { if (W(p + 2) == 0xFFFF) t = INT; else if (!W(p + 2)) { seti(0); return; } }
+  if (t & 12) {
+    if (!*p) { seti(p[1] == 0xFF ? *(int *)(p + 2) : 0); return; }
+    a.t = t;
+    if (t == DBL) dacset(p); else { __builtin_memcpy(DAC, p, 4); W(DAC + 4) = 0; W(DAC + 6) = 0; }
+    return;
+  }
   a.t = t;
-  if (t == INT) a.u.i = *(int *)p; else if (t == FLT) a.u.f = *(float *)p; else { a.u.s.n = *p; a.u.s.p = *(u8 **)(p + 1); }
+  if (t == INT) a.u.i = *(int *)p; else { a.u.s.n = *p; a.u.s.p = *(u8 **)(p + 1); }
 }
 void store(u8 *p, u8 t) {
   if (t == INT) { toint(); *(int *)p = a.u.i; }
-  else if (t == FLT) { if (a.t == INT) { *(int *)p = a.u.i; W(p + 2) = 0xFFFF; } else { toflt(); *(float *)p = a.u.f; } }
+  else if (t & 12) {
+    if (a.t == INT) { W(p) = 0xFF00; *(int *)(p + 2) = a.u.i; return; }
+    toflt();
+    if (t == DBL) dacget(p); else { dsng(); __builtin_memcpy(p, DAC, 4); }
+  }
   else { if (a.t != STR) error(13); *p = a.u.s.n; *(u8 **)(p + 1) = a.u.s.p; }
 }
 
 /* ---- expressions ---- */
 void par(void) { need('('); ex(); need(')'); }
 u8 optdigit(void) { u8 c = ch(); if (c >= 0x11 && c <= 0x1A) { tp++; return c - 0x11; } return 0; }
-static void rnd(void) {
-  static float f; static unsigned long s; static u8 *q;
-  f = a.u.f;
-  if (f < 0) { q = (u8 *)&f; seed = (q[0] | q[1] << 8) ^ 0x5A5A; seed2 = q[2] ^ 0x35; }
-  s = ((unsigned long)seed2 << 16) | seed;
-  if (f != 0) { s = (s * 214013UL + 2531011UL) & 0xFFFFFFUL; seed = s; seed2 = (s >> 16) & 0xFF; }
-  setf((float)s / 16777216.0f);
-}
-static void power(void) {
-  static float x, y, r; static u16 n;
-  /* x is in sst-free storage, set by the caller */
-  x = *(float *)0xF847; y = a.u.f;
-  if (y == floorf(y) && y < 100.0f && y > -100.0f) {
-    n = y < 0 ? (u16)-y : (u16)y; r = 1.0f;
-    for (; n; n >>= 1) { if (n & 1) r *= x; if (n > 1) x *= x; }
-    setf(y < 0 ? 1.0f / r : r);
-  } else if (x == 0) setf(0);
-  else { if (x < 0) fc(); setf(far_expf(y * far_logf(x))); }
-}
 static void radix(u8 sh) {
   static u16 u; static char *o; static u8 c;
   need('('); u = evu(); need(')');
@@ -233,8 +218,9 @@ static void func(u8 c) {
     if (c == 0x81) { if (i < l) l = i; }
     else if (c == 0x82) { if (i < l) { s = l - i; l = i; } }
     else { if (i > l) l = 0; else { s = i - 1; l -= s; if (n < l) l = n; } }
-    a.u.s.n = l; a.u.s.p += s;                        /* a part shares the bytes of the whole */
-    if (a.u.s.p >= strp && a.u.s.p < strtop && l) { push(); newstr(l); sst_n--; __builtin_memcpy(a.u.s.p, sst[sst_n].p, l); }
+    /* a part of a literal shares its bytes, a part of a string in the heap is copied. The whole stays on the stack meanwhile: gc() must not see a string inside of another */
+    if (a.u.s.p >= strp && a.u.s.p < strtop && l) { push(); newstr(l); sst_n--; __builtin_memcpy(a.u.s.p, sst[sst_n].p + s, l); }
+    else { a.u.s.n = l; a.u.s.p += s; }
     return;
   }
   if (c == 0x9B) { radix(4); return; }
@@ -242,18 +228,14 @@ static void func(u8 c) {
   if (c == 0x9D) { radix(1); return; }
   par();
   switch (c) {
-    case 0x84: if (a.t != INT) { toflt(); seti(a.u.f > 0 ? 1 : a.u.f < 0 ? -1 : 0); } else seti(a.u.i > 0 ? 1 : a.u.i < 0 ? -1 : 0); return;
-    case 0x85: if (a.t != INT) { toflt(); a.u.f = floorf(a.u.f); if (a.u.f < 32768.0f && a.u.f > -32769.0f) toint(); } return;
-    case 0xA1: if (a.t != INT) { toflt(); a.u.f = a.u.f < 0 ? ceilf(a.u.f) : floorf(a.u.f); } return;
-    case 0x86: if (a.t == INT && a.u.i != -32768) { if (a.u.i < 0) a.u.i = -a.u.i; } else { toflt(); if (a.u.f < 0) a.u.f = -a.u.f; } return;
-    case 0x87: toflt(); if (a.u.f < 0) fc(); a.u.f = far_sqrtf(a.u.f); return;
-    case 0x88: toflt(); rnd(); return;
-    case 0x89: toflt(); a.u.f = far_sinf(a.u.f); return;
-    case 0x8A: toflt(); if (a.u.f <= 0) fc(); a.u.f = far_logf(a.u.f); return;
-    case 0x8B: toflt(); a.u.f = far_expf(a.u.f); return;
-    case 0x8C: toflt(); a.u.f = far_cosf(a.u.f); return;
-    case 0x8D: toflt(); a.u.f = far_tanf(a.u.f); return;
-    case 0x8E: toflt(); a.u.f = far_atanf(a.u.f); return;
+    case 0x84: if (a.t != INT) { toflt(); seti(!DAC[0] ? 0 : DAC[0] & 0x80 ? -1 : 1); } else seti(a.u.i > 0 ? 1 : a.u.i < 0 ? -1 : 0); return;
+    case 0x85: if (a.t != INT) { static u8 neg; toflt(); neg = DAC[0] & 0x80; if (dfix() && neg) { argset(one); dsub(); } shrink(); } return;
+    case 0xA1: if (a.t != INT) { toflt(); dfix(); shrink(); } return;
+    case 0x86: if (a.t == INT && a.u.i != -32768) { if (a.u.i < 0) a.u.i = -a.u.i; } else { toflt(); DAC[0] &= 0x7F; } return;
+    case 0x87: case 0x88: case 0x89: case 0x8A: case 0x8B: case 0x8C: case 0x8D: case 0x8E: {
+      static void (*const fs[])(void) = { dsqr, drnd, dsin, dlog, dexp, dcos, dtan, datn };
+      toflt(); a.t = DBL; fs[c - 0x87](); return;
+    }
     case 0x8F: if (a.t == STR) { gc(); setu(strp - strbot); } else setu(cs - strend); return;
     case 0x91: seti(CSRX - 1); return;
     case 0x92: if (a.t != STR) error(13); seti(a.u.s.n); return;
@@ -261,13 +243,29 @@ static void func(u8 c) {
     case 0x94: if (a.t != STR) error(13); val(a.u.s.p, a.u.s.p + a.u.s.n); return;
     case 0x95: if (a.t != STR) error(13); if (!a.u.s.n) fc(); seti(*a.u.s.p); return;
     case 0x9E: toint(); return;
-    case 0x9F: case 0xA0: toflt(); return;
+    case 0x9F: toflt(); dsng(); a.t = SNG; return;
+    case 0xA0: toflt(); a.t = DBL; return;
     case 0x97: case 0x98: {
       static u16 ad;
-      if (a.t != INT) { toflt(); ad = a.u.f < 0 ? (u16)(int)a.u.f : (u16)a.u.f; } else ad = a.u.i;
+      ad = addr();
       if (c == 0x98) seti(vget(ad)); else seti(ad < 0x4000 ? slot0(ad) : B(ad));
       return;
     }
+  }
+  if (c >= 0xA8 && c <= 0xAA) {                       /* CVI CVS CVD */
+    static u8 *p;
+    if (a.t != STR) error(13);
+    n = c == 0xA8 ? 2 : c == 0xA9 ? 4 : 8;
+    if (a.u.s.n < n) fc();
+    p = a.u.s.p;
+    if (n == 2) seti(*(int *)p); else load(p, n);
+    return;
+  }
+  if (c >= 0xAE && c <= 0xB0) {                       /* MKI$ MKS$ MKD$ */
+    static u8 b[8];
+    if (c == 0xAE) { toint(); *(int *)b = a.u.i; n = 2; } else { toflt(); if (c == 0xAF) dsng(); dacget(b); n = c == 0xAF ? 4 : 8; }
+    newstr(n); __builtin_memcpy(a.u.s.p, b, n);
+    return;
   }
   toint(); i = a.u.i; n = i;
   if (i & 0xFF00) fc();
@@ -284,16 +282,16 @@ static void func(u8 c) {
     case 0xA2: ra = n; bios(0xD5); seti(raf >> 8); return;
     case 0xA3: ra = n; bios(0xD8); seti(raf >> 8 ? -1 : 0); return;
     case 0xA4: seti(0); return;
+    case 0xAB: if (n + 1 != fkind) error(59); seti(fend ? -1 : 0); return;
     case 0xA5: ra = n; bios(0xDB); seti(raf >> 8); return;
-    case 0xAB: seti(-1); return;
   }
   syn();
 }
 static void fn(void) {
   static u8 *d; u8 *save, *arg; u8 t, n = 0, i;
-  u8 *vp[3]; u8 vty[3]; u8 old[3][4];
+  u8 *vp[3]; u8 vty[3]; u8 old[3][8];
   parsename(); t = nt;
-  d = find(0x82, nm | (nt << 13), 0);
+  d = find((nt << 4) | 2, nm, 0);
   if (!d) error(18);
   arg = *(u8 **)d;
   save = tp;
@@ -306,8 +304,7 @@ static void fn(void) {
       need(n ? ',' : '(');
       ex();
       save = tp; tp = arg;
-      __builtin_memcpy(old[n], vp[n], 4);
-      if (vty[n] == INT) old[n][3] = 0;
+      __builtin_memcpy(old[n], vp[n], 8);
       store(vp[n], vty[n]);
       n++;
     } while (have(','));
@@ -317,18 +314,20 @@ static void fn(void) {
   need(0xEF);
   ex();
   for (i = n; i--;) __builtin_memcpy(vp[i], old[i], vty[i]);
-  if (t == INT) toint(); else if (t == FLT) toflt(); else if (a.t != STR) error(13);
+  if (t == INT) toint(); else if (t & 12) { if (a.t == STR) error(13); if (t == SNG && a.t != INT) dsng(); } else if (a.t != STR) error(13);
   tp = save;
 }
 static void usr(void) {
   u8 n = optdigit();
   par();
-  B(0xF663) = a.t == FLT ? 8 : a.t;
-  if (a.t == INT) W(0xF7F8) = a.u.i;
-  else if (a.t == STR) { B(0xF7F0) = a.u.s.n; W(0xF7F1) = (u16)a.u.s.p; W(0xF7F8) = 0xF7F0; }
+  B(0xF663) = a.t;                                     /* VALTYP; the number is in DAC already */
+  if (a.t == STR) { B(0xF7F0) = a.u.s.n; W(0xF7F1) = (u16)a.u.s.p; W(0xF7F8) = 0xF7F0; }
   if (USRTAB[n] == 0x4018) fc();
   ucall(USRTAB[n]);
-  if (B(0xF663) == INT) seti(W(0xF7F8));
+  n = B(0xF663);
+  if (n == STR) { u8 *d = (u8 *)W(0xF7F8); a.u.s.n = *d; a.u.s.p = *(u8 **)(d + 1); }
+  else if (n == SNG) { W(DAC + 4) = 0; W(DAC + 6) = 0; }
+  a.t = n;
 }
 void prim(void) {
   u8 c = ch(), t;
@@ -339,13 +338,13 @@ void prim(void) {
     case 0x0F: seti(*tp++); return;
     case 0x0B: case 0x0C: case 0x1C: seti(*(int *)tp); tp += 2; return;
     case 0x0E: setu(*(u16 *)tp); tp += 2; return;
-    case 0x1D: setf(*(float *)tp); tp += 4; return;
-    case 0x1F: setf(*(float *)tp); tp += 8; return;
+    case 0x1D: load(tp, SNG); tp += 4; return;
+    case 0x1F: load(tp, DBL); tp += 8; return;
     case '(': ex(); need(')'); return;
     case '"': a.t = STR; a.u.s.p = tp; for (t = 0; *tp && *tp != '"'; tp++) t++; a.u.s.n = t; if (*tp) tp++; return;
     case '&': if ((*tp & 0xDF) == 'B') { static u16 u; u = 0; for (tp++; *tp == '0' || *tp == '1'; tp++) u = u << 1 | (*tp & 1); seti(u); return; } break;
     case 0xF1: ev(12); return;
-    case 0xF2: ev(12); if (a.t == INT && a.u.i != -32768) a.u.i = -a.u.i; else { toflt(); a.u.f = -a.u.f; } return;
+    case 0xF2: ev(12); if (a.t == INT && a.u.i != -32768) a.u.i = -a.u.i; else { toflt(); dneg(); } return;
     case 0xE0: ev(7); toint(); a.u.i = ~a.u.i; return;
     case 0xFF: c = *tp++; if (c == 0xA3 && 0) return; func(c); return;
     case 0xDE: fn(); return;
@@ -355,11 +354,21 @@ void prim(void) {
     case 0xCB: setu(JIFFY); return;
     case 0xE8: seti(CSRY - 1); return;
     case 0xEC: inkey(); return;
-    case 0xED: { static int x, y; need('('); x = evi(); need(','); y = evi(); need(')'); seti(point(x, y)); return; }
+    case 0xC7: getsprite(); return;
+    case 0xC1: { u8 n; need('('); n = evb(); need(')'); if (n > 3) fc(); seti(!mon || (n && mdone & (1 << (n - 1))) ? 0 : -1); return; }
+    case 0x85: {                                       /* INPUT$ */
+      static u8 n, i, f;
+      need('$'); need('('); n = evb(); f = 0; if (have(',')) { have('#'); f = evb() + 1; if (f != fkind) error(59); } need(')');
+      if (!n) fc();
+      for (i = 0; i < n; i++) { if (f) { if (fend) error(55); lbuf[i] = fget(); } else { bios(0x9F); lbuf[i] = raf >> 8; if (B(0xFC9B) == 3) break; } }
+      newstr(n); __builtin_memcpy(a.u.s.p, lbuf, n);
+      return;
+    }
+    case 0xED: { static int x, y; static int gx0, gy0; gx0 = gx; gy0 = gy; xy(); x = gx; y = gy; gx = gx0; gy = gy0; seti(point(x, y)); return; }
     case 0xC9: { static u8 n; static const u16 bs[] = { 0, 0, 0x800, 0, 0, 0x1800, 0x2000, 0, 0x1B00, 0x3800, 0x1800, 0x2000, 0, 0x1B00, 0x3800, 0x800, 0, 0, 0x1B00, 0x3800 };
       need('('); n = evb(); need(')'); if (n > 19) fc(); seti(bs[n]); return; }
     case 0xC8: { static u8 n; need('('); n = evb(); need(')'); if (n > 8) fc(); seti(B(n == 8 ? 0xF3E7 : 0xF3DF + n)); return; }
-    case 0xE7: need('('); { static u8 *p; p = var(1); setu((u16)p); } need(')'); return;
+    case 0xE7: need('('); { static u8 *p; p = var(1); if (vt & 12) { load(p, vt); toflt(); if (vt == DBL) dacget(p); else __builtin_memcpy(p, DAC, 4); } setu((u16)p); } need(')'); return;
     case 0xE3: {                                       /* STRING$ */
       u8 n; need('('); n = evb(); need(','); ex();
       if (a.t == STR) { if (!a.u.s.n) fc(); c = *a.u.s.p; } else { toint(); c = a.u.i; }
@@ -399,7 +408,7 @@ void ev(u8 min) {
     if (p < min) return;
     r = 0;
     if (p == 7) { while ((c = ch()) >= 0xEE && c <= 0xF0) { r |= c == 0xEE ? 1 : c == 0xEF ? 2 : 4; tp++; } } else tp++;
-    l.t = a.t; l.u.f = a.u.f;
+    if (a.t & 12) l = a; else { l.t = a.t; l.u = a.u; }
     if (l.t == STR) push();
     ev(p + 1);
     if (l.t == STR) {
@@ -418,7 +427,7 @@ void ev(u8 min) {
     if (p < 7 || p == 9 || p == 10) {
       static int x, y;
       toint(); y = a.u.i;
-      if (l.t == INT) x = l.u.i; else { setf(l.u.f); toint(); x = a.u.i; }
+      if (l.t == INT) x = l.u.i; else { a = l; toint(); x = a.u.i; }
       switch (c) {
         case 0xF6: x &= y; break;
         case 0xF7: x |= y; break;
@@ -438,19 +447,16 @@ void ev(u8 min) {
       if (c == 0xF2) { z = x - y; if (((x ^ y) & (x ^ z)) >= 0) { a.u.i = z; continue; } }
       if (c == 0xF3 && x < 182 && x > -182 && y < 181 && y > -181) { a.u.i = x * y; continue; }
     }
-    {
-      static float x, y;
-      toflt(); y = a.u.f;
-      if (l.t == INT) { static int i; i = l.u.i; x = i; } else x = l.u.f;
-      if (r) { seti((x > y && (r & 1)) || (x == y && (r & 2)) || (x < y && (r & 4)) ? -1 : 0); continue; }
-      switch (c) {
-        case 0xF1: a.u.f = x + y; break;
-        case 0xF2: a.u.f = x - y; break;
-        case 0xF3: a.u.f = x * y; break;
-        case 0xF4: if (y == 0) error(11); a.u.f = x / y; break;
-        default: *(float *)0xF847 = x; power();
-      }
-      if ((W((u8 *)&a.u.f + 2) & 0x7F80) == 0x7F80) error(6);
+    toflt(); dac2arg();
+    if (l.t == INT) itod(l.u.i); else dacset((u8 *)&l.d);
+    if (r) { static signed char o; o = dcmp(); seti((o > 0 && (r & 1)) || (!o && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); continue; }
+    a.t = DBL;
+    switch (c) {
+      case 0xF1: dadd(); break;
+      case 0xF2: dsub(); break;
+      case 0xF3: dmul(); break;
+      case 0xF4: ddiv(); break;
+      default: dpow();
     }
   }
 }

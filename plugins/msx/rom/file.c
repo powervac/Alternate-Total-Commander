@@ -4,6 +4,7 @@
 #pragma constseg CODE1
 #define PROG 0x8001
 static u8 name[11], len83, dev;
+u8 fpeek, fend;
 #define fhead ((u8 *)0xF7DD)            /* the end of FBUFFR */
 static u16 clus, pos, datasec;
 static u16 fatsec;
@@ -164,3 +165,14 @@ u8 loadprog(void) {
   strend = p + 2;
   return 1;
 }
+
+/* a file of a disk for INPUT #: one byte is read ahead; at the end or after 1Ah: fend */
+static void ahead(void) { if (!left || !diskread(&fpeek, 1) || fpeek == 0x1A) fend = 1; }
+void openfile(void) {
+  getname();
+  if (!dev || !CFG) error(5);
+  if (!dirfind()) error(53);
+  so = 0; fend = 0;
+  ahead();
+}
+u8 fget(void) { u8 c = fpeek; ahead(); return c; }

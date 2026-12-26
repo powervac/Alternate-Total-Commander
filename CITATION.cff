@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Alternate Commander"
+type: software
+authors:
+  - alias: powervac
+repository-code: "https://github.com/powervac/Alternate-Total-Commander"
+url: "https://altcom.cc"
+license: MIT
+abstract: "A two-panel file manager for Windows, macOS and Linux. It contains an open source BASIC interpreter for MSX computers (plugins/msx/rom)."

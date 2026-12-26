@@ -44,6 +44,11 @@ The core then uses AROS, a free replacement. It needs about 1000 frames to start
 hidden. AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
 core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (December 2026).
 
+## MSX without the BIOS of an MSX
+
+Cassettes, disks and BASIC programs run with the free C-BIOS and our own BASIC (`msx/basic.rom`, sources, limits and tests in `msx/rom/README.md`). With a BIOS
+chosen by the user the original BASIC is used instead.
+
 ## Native plugins (`dosbox`)
 
 `dosbox` is DOSBox Staging as an ordinary program. The web version has no dynamic core and crashes on programs with protected mode of their own (DJGPP /

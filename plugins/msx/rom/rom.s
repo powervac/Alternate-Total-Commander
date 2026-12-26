@@ -1,6 +1,7 @@
 ; The frame of the ROM: slot 2, pages 0 and 1. C-BIOS (slot 0) is switched into page 0 for every call.
 	.module rom
-	.globl _main, _ra, _raf, _rbc, _rde, _rhl, _basesp, _errentry, _run
+	.globl _main, _ra, _raf, _rbc, _rde, _rhl, _basesp, _errentry, _run, _ptick, _preset, _pput
+_a	== 0xF7F5		; struct V a: the type, then DAC
 	.area _HDR (ABS)
 	.org 0x0000
 	jp 0x0000
@@ -15,6 +16,12 @@
 	.db 0
 	.area _FIX
 init:	di
+	xor a
+	ld hl, #0xFD09
+	ld b, #0x80
+1$:	ld (hl), a
+	inc hl
+	djnz 1$
 	ld a, #0xFA		; RAM, RAM, this ROM, this ROM
 	out (0xA8), a
 	ld sp, #0xF380
@@ -25,7 +32,7 @@ init:	di
 	ldir
 	ld hl, #0xF975		; and in the queues of PLAY and RS-232
 	ld de, #0xF976
-	ld bc, #0x01BF
+	ld bc, #0x023A
 	ld (hl), #0
 	ldir
 	ld hl, #ustub
@@ -44,9 +51,7 @@ isr:	push af
 	di
 	pop af
 	out (0xA8), a
-	pop af
-	ei
-	ret
+	jp isr2
 
 jpix:	jp (ix)
 
@@ -157,6 +162,57 @@ ustubend:
 
 ; _FIX is in both banks at the same place; what follows is in page 0
 	.area _CODE
+; the second half of the interrupt: music and function keys (music.c)
+isr2:	push bc
+	push de
+	push hl
+	push ix
+	push iy
+	ld (0xFD49), sp
+	ld sp, #0xFD49		; a stack of its own: the usual one may lie in page 2
+	in a, (0xA8)
+	push af
+	and #0xCF
+	or #0x20
+	out (0xA8), a
+	call _ptick
+	pop af
+	out (0xA8), a
+	ld sp, (0xFD49)
+	pop iy
+	pop ix
+	pop hl
+	pop de
+	pop bc
+	pop af
+	ei
+	ret
+
+; void mreset(void), u8 mput(u8 v)
+_mreset::
+	ld hl, #_preset
+	jr own
+_mput::	ld hl, #_pput
+own:	di
+	ld (0xFD49), sp
+	ld sp, #0xFD49
+	ld c, a
+	in a, (0xA8)
+	push af
+	and #0xCF
+	or #0x20
+	out (0xA8), a
+	ld a, c
+	call jphl
+	ld c, a
+	pop af
+	out (0xA8), a
+	ld sp, (0xFD49)
+	ld a, c
+	ei
+	ret
+jphl:	jp (hl)
+
 _throw_::
 	ld sp, (_basesp)
 	ld a, #0xFA		; the first bank
@@ -189,6 +245,7 @@ name::	ld iy, #name'_
 	jp far
 	.endm
 	bank2 _point
+	bank2 _xy
 	bank2 _grpout
 	bank2 _s_pset
 	bank2 _s_line
@@ -196,6 +253,8 @@ name::	ld iy, #name'_
 	bank2 _s_paint
 	bank2 _s_draw
 	bank2 _s_play
+	bank2 _plinit
+	bank2 _getsprite
 	bank2 _s_screen
 	bank2 _s_color
 	bank2 _s_put
@@ -203,16 +262,14 @@ name::	ld iy, #name'_
 	bank2 _s_vpoke
 	bank2 _s_sound
 	bank2 _numstr
+	bank2 _fmtnum
+	bank2 _dsin
+	bank2 _dcos
+	bank2 _dtan
+	bank2 _datn
+	bank2 _dexp
+	bank2 _dlog
+	bank2 _dsqr
+	bank2 _dpow
+	bank2 _drnd
 	bank2 _val
-	.macro math name
-	.globl _'name
-_far_'name::	ld iy, #_'name
-	jp far
-	.endm
-	math expf
-	math logf
-	math sinf
-	math cosf
-	math tanf
-	math atanf
-	math sqrtf

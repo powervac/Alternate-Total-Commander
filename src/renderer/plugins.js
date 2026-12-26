@@ -63,7 +63,10 @@ async function pluginNeed(p, name) {
     note: p.name + (mb ? ', ' + mb : ''),
     buttons: [{ label: 'Download and run', value: 'yes', primary: true }, { label: 'Cancel', value: 'no', cancel: true }],
   });
-  return d.value === 'yes' && pluginInstall(p);
+  if (d.value !== 'yes' || !(await pluginInstall(p))) return false;
+  const now = pluginState.find((x) => x.id === p.id);
+  if (!now || ![...now.ext, ...now.menuExt, ...(now.dosPrograms ? [ext] : [])].includes(ext)) { await msg(p.name, 'The version of the emulator on the site does not know this type of file yet.'); return false; }
+  return true;
 }
 
 /** which DOSBox starts a program: the fast one (a program of its own) when it is here, else the web version; go32 programs crash in the web version */

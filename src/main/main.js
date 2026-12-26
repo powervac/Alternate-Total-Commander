@@ -2271,7 +2271,7 @@ ipcMain.handle('shell:run', async (_e, cmd, cwd) => {
       return 'No terminal emulator found (tried x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal, xterm...)';
     }
     if (isWin) {
-      spawn('cmd.exe', ['/d', '/s', '/c', `"start "" cmd.exe /k ${cmd}"`], {
+      spawn('cmd.exe', require('./cmdline').windowArgs(cmd), {
         cwd,
         detached: true,
         stdio: 'ignore',

@@ -38,7 +38,34 @@ jobs:
           name: shots-${{ matrix.os }}
           path: shots
 
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - name: Signature of the installed program
+        run: |
+          node tools/plugins.js dosbox
+          mkdir x && cd x && unzip -q ../dist-plugins/dosbox-*-darwin-*.zip
+          chmod +x app/dosbox.app/Contents/MacOS/dosbox
+          codesign --verify --deep --strict app/dosbox.app && echo "signature ok"
+          spctl -a -vv app/dosbox.app
+      - run: node tools/check-native-plugin.js shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+
   mac-archive:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - name: The program from the .dmg

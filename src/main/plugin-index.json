@@ -100,6 +100,12 @@
    },
    "linux-x64": {
     "exe": "app/dosbox"
+   },
+   "darwin-arm64": {
+    "exe": "app/dosbox.app/Contents/MacOS/dosbox"
+   },
+   "darwin-x64": {
+    "exe": "app/dosbox.app/Contents/MacOS/dosbox"
    }
   },
   "format": 2,

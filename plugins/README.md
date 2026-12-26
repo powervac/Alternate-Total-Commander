@@ -69,3 +69,7 @@ The page and the emulator of `next` come from github.com/powervac/byte01.
   file (its gamepad database; for example LEVEL5.MAP of Flashback). The build of July 2026 (`nightly` on the CDN) does not. It asks for EmulatorJS 4.3.0, the page
   skips that check and connects the volume buttons to its other sound output. `nightly` changes: when the checksum does not fit any more, take
   the files from the published `dos-<version>.zip` or test a newer build and run `--pin`. Test with a known game, not only with a small program of your own.
+
+DOSBox for macOS: the .dmg of DOSBox Staging can only be opened on a Mac, so the job `mac-archive` of the workflow "Check DOSBox plugin" (started by
+hand) makes a .tar.gz of the program, which lies at altcom.cc/plugins/parts/. The program is signed and notarized by its author: no file in the bundle may
+be changed or left out. One zip serves both kinds of Mac.

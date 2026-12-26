@@ -39,7 +39,7 @@ jobs:
           path: shots
 
   mac-archive:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: The program from the .dmg
         run: |

@@ -25,6 +25,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |
 | `threads` | the core needs SharedArrayBuffer |
 | `bios`, `biosNeeded` | extension -> name of a file in the BIOS folder; extensions that do not start without it |
+| `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
 | `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |
@@ -34,6 +35,12 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 
 The page (`index.html`) runs at `emu://<id>/` in a sandboxed window without network and without access to the program. It sets `window.__emuReady = true`
 and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the first file is the one that was started.
+
+## Amiga without a Kickstart ROM
+
+The core then uses AROS, a free replacement. It needs about 1000 frames to start, so they run at full speed (`noBios`), and the messages of the core are
+hidden. AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
+core of July 2026. Not tried with a real Kickstart 1.3 (`kick34005.A500` in the BIOS folder).
 
 ## Native plugins (`dosbox`)
 

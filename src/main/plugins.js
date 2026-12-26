@@ -143,7 +143,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
     for (const p of catalog || []) map.set(p.id, { ...map.get(p.id), ...p, latest: p.version, onSite: true });
     for (const m of allInstalled()) {
       const site = map.get(m.id) || {};
-      map.set(m.id, { ...site, ...m, latest: site.latest, installed: m.version, update: !!site.latest && isNewer(site.latest, m.version), newExt: strings(site.ext), ready: ready(m.id) });
+      map.set(m.id, { ...site, ...m, latest: site.latest, installed: m.version, update: !!site.latest && isNewer(site.latest, m.version), newExt: strings(site.ext), newMenuExt: strings(site.menuExt), ready: ready(m.id) });
     }
     return { plugins: [...map.values()].map((p) => ({ ...p, ext: strings(p.ext), menuExt: strings(p.menuExt), requires: strings(p.requires) })), error };
   }

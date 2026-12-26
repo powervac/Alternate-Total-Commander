@@ -2,7 +2,7 @@
 // Windows of the emulator plugins (plugins.js). The page of a plugin runs from emu://<plugin id>/ : every plugin is an origin of its own, so
 // it has its own saved games. The page has no access to the program or to the network: it sees the files of its plugin (and of the plugins
 // it needs) and the files that were given to it (emu://<id>/files/<n>/<name>). Contract with the page: window.openInEmulator(launch), and
-// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null, options (of the core) }.
+// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null, moreBios: [url], options (of the core) }.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -84,6 +84,16 @@ async function siblings(file) {
 }
 
 /** a DOS program? A Windows program starts with the same "MZ", but has a second header (PE, or NE for Windows 3) */
+/** .bas: BASIC with line numbers, as text or in the short form of the MSX (the programs of QBasic, Visual Basic ... are not taken) */
+async function isMsxBasic(file) {
+  const h = await fsp.open(file, 'r');
+  try {
+    const { buffer: b, bytesRead: n } = await h.read(Buffer.alloc(4096), 0, 4096, 0);
+    if (b[0] === 0xff) return n > 5 && b[2] >= 0x80; // the address of the second line, programs start at 8001h
+    const lines = b.subarray(0, n).toString('latin1').split(/\r?\n|\r/).slice(0, 10).filter((x) => x.trim() && x !== '\x1a');
+    return lines.length > 0 && lines.every((x) => /^\s*\d+/.test(x));
+  } finally { await h.close(); }
+}
 async function isDosProgram(file) {
   const ext = extOf(file);
   if (ext !== 'exe' && ext !== 'com') return false;
@@ -214,12 +224,12 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
     newTemps.push(p.temp);
   } else if (m.siblings === true || (Array.isArray(m.siblings) && m.siblings.includes(ext))) extra = await siblings(file);
 
-  const { name: biosName, file: bios, options } = biosFiles.pick(m, file);
+  const { name: biosName, file: bios, more = [], options } = biosFiles.pick(m, file);
   if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: 'This game needs a BIOS file, which is not part of the emulator.', bios: biosName };
 
   const map = new Map();
   const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
-  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, options };
+  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {
@@ -253,7 +263,8 @@ async function closeWindow(id) {
   const w = windows.get(id);
   if (w && !w.isDestroyed()) { w.destroy(); await new Promise((r) => setTimeout(r, 200)); }
   const list = [...(running.get(id) || [])];
-  await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(r, 3000); })));
+  // DOSBox on macOS does not end when it is asked to: then it is ended by force
+  await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(() => p.kill('SIGKILL'), 2000); setTimeout(r, 4000); })));
 }
 
-module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isMsxBasic, isGo32, dosName, dosboxArgs };

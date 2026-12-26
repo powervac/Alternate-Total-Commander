@@ -1,12 +1,12 @@
 'use strict';
 // BIOS files (firmware) of the emulator plugins and the model of the machine that an emulator plays. The user chooses a file for every machine;
 // it is copied into the folder of the emulator: <plugins>/<id>/user/bios/<name the emulator knows it by>. The folder "user" survives an update of
-// the plugin (plugins.js) and goes away with it. plugin.json: bios { extension or "*": name } for one machine per file type, or
+// the plugin (plugins.js) and goes away with it. plugin.json: bios { extension or "*": name, or [names] when it needs several files } for one machine per file type, or
 // machines { option, bios option, list: [{ id, name, bios, rom }], words: { "<id>": ["aga", ...] }, first } for models of one computer.
 const fs = require('fs');
 const path = require('path');
 
-const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lynx', 'Boot ROM'], 'disksys.rom': ['Famicom Disk System', 'BIOS'] };
+const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lynx', 'Boot ROM'], 'disksys.rom': ['Famicom Disk System', 'BIOS'], 'msx.rom': ['MSX (.cas, .dsk, .bas)', 'BIOS, 32 KB'], 'msxdisk.rom': ['MSX (.dsk)', 'Disk ROM, 16 KB'] };
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const MAX = 16e6;
 
@@ -23,7 +23,7 @@ function create({ folder, legacy = '' }) {
     const old = legacy && (read(id).files || {})[name] !== null && path.join(legacy, path.basename(name)); // null = taken away by the user
     return isFile(own) ? own : old && isFile(old) ? old : null;
   }
-  const names = (m) => (m.machines ? m.machines.list.map((x) => x.bios) : [...new Set(Object.values(m.bios || {}))]);
+  const names = (m) => (m.machines ? m.machines.list.map((x) => x.bios) : [...new Set(Object.values(m.bios || {}).flat())]);
   /** what the settings show: a line per machine, original = the name of the file the user has chosen */
   function slots(m) {
     const from = read(m.id).files || {};
@@ -31,7 +31,7 @@ function create({ folder, legacy = '' }) {
     if (m.machines) return m.machines.list.map((x) => line(x.bios, x.name, x.rom, false));
     return names(m).map((name) => {
       const [machine, rom] = LABELS[name] || [m.name, name];
-      return line(name, machine, rom, Object.keys(m.bios).some((x) => m.bios[x] === name && (m.biosNeeded || []).includes(x)));
+      return line(name, machine, rom, Object.keys(m.bios).some((x) => [].concat(m.bios[x]).includes(name) && (m.biosNeeded || []).includes(x)));
     });
   }
   /** file = '' takes the BIOS away */
@@ -61,7 +61,12 @@ function create({ folder, legacy = '' }) {
   /** for a game: the BIOS file (null = none), the name the emulator wants, the options of the core */
   function pick(m, game) {
     const ext = path.extname(game).slice(1).toLowerCase();
-    if (!m.machines) { const name = m.bios && (m.bios[ext] || m.bios['*']); return { name: name || '', file: name ? find(m.id, name) : null, options: {} }; }
+    if (!m.machines) {
+      const list = [].concat((m.bios && (m.bios[ext] || m.bios['*'])) || []).map((name) => ({ name, file: find(m.id, name) }));
+      const missing = list.find((x) => !x.file); // the first one that is missing is asked for
+      if (missing || !list.length) return { name: missing ? missing.name : '', file: null, options: {} };
+      return { ...list[0], ...(list.length > 1 ? { more: list.slice(1) } : {}), options: {} };
+    }
     let id = machine(m);
     if (id === 'auto') {
       const words = path.basename(game).toLowerCase().split(/[^a-z0-9+]+/);

@@ -153,13 +153,16 @@
  {
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "ext": [
    "mx1",
-   "mx2"
+   "mx2",
+   "cas",
+   "dsk"
   ],
   "menuExt": [
-   "rom"
+   "rom",
+   "bas"
   ],
   "format": 1,
   "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",

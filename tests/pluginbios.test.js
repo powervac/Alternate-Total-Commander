@@ -57,3 +57,16 @@ test('Amiga: every model has its Kickstart; the model is set or comes from the n
   assert.strictEqual(model('x.adf')[0], 'A500');
   assert.throws(() => b.setMachine(m, 'C64'), /Unknown model/);
 });
+
+test('MSX disks need two files: they are asked for one after the other', (t) => {
+  const { rom, make } = setup(t);
+  const m = read('msx'), b = make();
+  assert.deepStrictEqual(b.slots(m).map((x) => [x.name, x.needed]), [['msx.rom', true], ['msxdisk.rom', true]]);
+  assert.deepStrictEqual([b.pick(m, 'a.dsk').name, b.pick(m, 'a.dsk').file], ['msx.rom', null]);
+  b.set(m, 'msx.rom', rom);
+  assert.deepStrictEqual([b.pick(m, 'a.dsk').name, b.pick(m, 'a.dsk').file, !!b.pick(m, 'a.cas').file], ['msxdisk.rom', null, true]);
+  b.set(m, 'msxdisk.rom', rom);
+  const p = b.pick(m, 'a.dsk');
+  assert.deepStrictEqual([p.name, !!p.file, p.more.map((x) => x.name)], ['msx.rom', true, ['msxdisk.rom']]);
+  assert.strictEqual(b.pick(m, 'a.mx1').name, '');
+});

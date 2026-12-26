@@ -2543,6 +2543,7 @@ ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
 ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
 ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, bios: bios(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:isMsxBasic', async (_e, { file }) => { try { return await pluginrun.isMsxBasic(file); } catch { return false; } });
 ipcMain.handle('plugins:isDos', async (_e, { file }) => { try { return (await pluginrun.isDosProgram(file)) && { go32: await pluginrun.isGo32(file) }; } catch { return false; } });
 ipcMain.handle('plugins:bios', pluginCall((_e, { id, name, file }) => { bios().set(pluginOf(id), String(name), file || ''); return { ok: true }; }));
 ipcMain.handle('plugins:machine', pluginCall((_e, { id, machine }) => { bios().setMachine(pluginOf(id), String(machine)); return { ok: true }; }));

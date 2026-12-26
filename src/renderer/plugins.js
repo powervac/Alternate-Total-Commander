@@ -51,7 +51,7 @@ function pluginSize(p) {
 
 /** the emulator of a file is not here: offers to download it -> true when it can be used now */
 async function pluginNeed(p, name) {
-  const ext = splitExt(name)[1].toLowerCase(), old = (x) => (x.newExt || []).includes(ext) && !x.ext.includes(ext); // an older version that does not know this type yet
+  const ext = splitExt(name)[1].toLowerCase(), old = (x) => [...(x.newExt || []), ...(x.newMenuExt || [])].includes(ext) && ![...x.ext, ...x.menuExt].includes(ext); // an older version that does not know this type yet
   if (p.installed && p.ready && !old(p)) return true;
   // the size comes from the site; a slow or missing connection must not hold the question back
   await Promise.race([pluginsLoad(true), new Promise((r) => setTimeout(r, 1500))]);
@@ -85,6 +85,8 @@ async function pluginOpen(name, getFile, local) {
     const dos = await api.pluginsIsDos({ file: local });
     if (dos) p = pluginDos(dos.go32);
   }
+  // .bas is also the type of QBasic, Visual Basic ...: the file is looked at
+  if (!p && local && ext === 'bas' && (await api.pluginsIsMsxBasic({ file: local }))) p = pluginState.find((x) => !x.hidden && (x.menuExt.includes(ext) || (x.newMenuExt || []).includes(ext)));
   if (!p) return false;
   if (!(await pluginNeed(p, name))) return true;
   const t = await getFile();

@@ -13,8 +13,9 @@
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="1" width="1024" height="768" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="msg">Loading...</div>
+<script src="tape.js"></script>
 <script>
-// Host page of the libretro web build of blueMSX (GPL-2.0) with the free C-BIOS. Cartridge images only: C-BIOS has no BASIC and no disk system.
+// Host page of the libretro web build of blueMSX (GPL-2.0) with the free C-BIOS for cartridges and the BIOS of the user for cassettes and disks (tape.js).
 const msg = document.getElementById('msg');
 const canvas = document.getElementById('canvas');
 const SYSTEM = [
@@ -46,28 +47,55 @@ window.openInEmulator = async function (launch) {
     FS.chdir(HOME + '/system');
     const game = launch.files[0];
     // the core looks at the extension only
-    const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom');
-    put(rom, await get(game.url));
+    const basic = /\.bas$/i.test(game.name);
+    const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom').replace(/\.bas$/i, '.cas');
+    const data = basic ? basicTape(await get(game.url)) : await get(game.url);
+    put(rom, data);
+    const disk = /\.dsk$/i.test(game.name);
+    const tape = /\.cas$/i.test(rom) ? tapeCommands(data) : [];
+    if (!tape) throw new Error('this is not a cassette of the MSX');
+    if (disk && !isMsxDisk(data)) throw new Error('this is not a disk of the MSX (Amstrad CPC and Spectrum +3 disks have the same extension)');
+    if (disk || tape.length) {
+      const bios = biosWithCommands(await get(launch.bios), tape);
+      if (!bios) throw new Error('the selected BIOS is not one of an MSX with BASIC (32 KB)');
+      put(HOME + '/system/Machines/MSX/bios.rom', bios);
+      if (disk) {
+        const rom2 = await get(launch.moreBios[0]);
+        if (!isDiskRom(rom2)) throw new Error('the selected disk ROM is not one of the MSX (16 KB)');
+        put(HOME + '/system/Machines/MSX/disk.rom', rom2);
+      }
+      put(HOME + '/system/Machines/MSX/config.ini', machineIni(disk));
+    }
     put(HOME + '/retroarch.cfg', [
       'menu_driver = "rgui"', 'video_vsync = "true"', 'video_smooth = "false"', 'input_auto_game_focus = "1"', 'audio_latency = "96"',
       'system_directory = "' + HOME + '/system"', 'savefile_directory = "' + HOME + '/saves"', 'savestate_directory = "' + HOME + '/states"',
       'core_options_path = "' + HOME + '/core-options.cfg"', 'global_core_options = "true"', 'video_font_enable = "false"'
     ].join('\n') + '\n');
-    put(HOME + '/core-options.cfg', 'bluemsx_msxtype = "' + (/\.mx1$/i.test(game.name) ? 'MSX' : 'MSX2+') + '"\n');
+    put(HOME + '/core-options.cfg', 'bluemsx_msxtype = "' + (/\.(mx1|cas|dsk)$/i.test(rom) ? 'MSX' : 'MSX2+') + '"\n');
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);
     Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
     canvas.focus();
     window.__emuStarted = true;
-    msg.textContent = 'Arrows and Space: play';
+    msg.textContent = tape.length ? (basic ? 'The program' : 'The tape') + ' starts by itself. Arrows and Space: play' : disk ? 'The disk starts by itself (if the date is asked, press Enter). Arrows and Space: play' : 'Arrows and Space: play';
     setTimeout(() => { msg.style.opacity = 0; }, 6000);
+    for (let i = 0; i < tape.length; i++) { // BASIC is ready after its title
+      await new Promise((r) => setTimeout(r, i ? 4000 : 8000));
+      await press('F' + (i + 1));
+    }
   } catch (e) {
     if (e === 'unwind' || (e && e.name === 'ExitStatus')) return;
     console.error(e);
     msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
   }
 };
+async function press(code) {
+  for (const type of ['keydown', 'keyup']) {
+    canvas.dispatchEvent(new KeyboardEvent(type, { key: code, code, bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 120));
+  }
+}
 canvas.addEventListener('mousedown', () => canvas.focus());
 </script>
 <script src="bluemsx_libretro.js"></script>

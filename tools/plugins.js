@@ -89,8 +89,8 @@ function untarred(f) {
     x(cacheOf(f), path.join(tmp, 'a'));
     x(path.join(tmp, 'a', fs.readdirSync(path.join(tmp, 'a'))[0]), path.join(tmp, 'b'));
     const root = path.join(tmp, 'b', f.unzip);
-    // "._name" = attributes that the tar of macOS adds; inside a bundle they would break its signature
-    const list = ownFiles(root).filter((rel) => !path.posix.basename(rel).startsWith('._') && !(f.skip || []).some((s) => rel === s || (s.endsWith('/') && rel.startsWith(s))));
+    // "._name" (attributes, from the tar of macOS) and "PaxHeader/" (tar headers, unpacked by 7za as files) would break the signature of a bundle
+    const list = ownFiles(root).filter((rel) => !path.posix.basename(rel).startsWith('._') && !rel.split('/').includes('PaxHeader') && !(f.skip || []).some((s) => rel === s || (s.endsWith('/') && rel.startsWith(s))));
     return list.map((rel) => {
       if (fs.lstatSync(path.join(root, rel)).isSymbolicLink()) throw new Error(`${f.url}: ${rel} is a link, a plugin cannot hold links`);
       return [f.to + rel, fs.readFileSync(path.join(root, rel))];

@@ -1,7 +1,7 @@
-# Project notes for Claude (read this first)
+# Notes for developers
 
 Alternate Commander: an Electron two-panel file manager (Total Commander style) for Windows and macOS. Plain JavaScript, no framework, no bundler.
-It was built in one long Claude Code session on Windows 11; **it has never been run on macOS** (see "macOS checklist").
+It was developed on Windows 11; **it has never been run on macOS** (see "macOS checklist").
 
 ## Layout
 
@@ -29,7 +29,6 @@ It was built in one long Claude Code session on Windows 11; **it has never been 
 
 ## Conventions and gotchas
 
-- **Never add `Co-Authored-By: Claude` (or any other Claude attribution) to commit messages or pull requests of this repository.** The owner does not want Claude among the GitHub contributors; this overrides the default attribution rule. The history was rewritten twice to remove such lines (the last time on 2026-11-27: a clone made before that must be reset to `origin/main`, never merged or pushed).
 - Everything is keyboard-first and mirrors Total Commander; Windows `Ctrl` is `Cmd` on macOS via `mod` in the key handler (some keys deliberately stay `Ctrl` on macOS, see README).
 - Dialogs use `dialog()` / `openModal()` and `modalCount` (the global key handler returns while a modal is open). Overlays that handle their own keys (viewer, editor, pickers) call `modalCount++`.
 - Do not store real credentials anywhere in the repo. Saved passwords are encrypted with Electron `safeStorage` in `localStorage`.
@@ -48,7 +47,7 @@ The Synology and SSH code was developed against small local mock servers (a fake
 
 ## Release (download site altcom.cc)
 
-The only download site is **https://altcom.cc**; `npm run release` uploads straight to it (`downloads/`, `latest.json`). Details of the server are not kept in the repository: see `CLAUDE.local.md` if you have it. The product is called "Alternate Commander" on the site and in the program; file names (Alternate-Total-Commander-*), the GitHub repository and the app data folder (Commander) keep their old names.
+The only download site is **https://altcom.cc**; `npm run release` uploads straight to it (`downloads/`, `latest.json`). Details of the server are not kept in the repository. The product is called "Alternate Commander" on the site and in the program; file names (Alternate-Total-Commander-*), the GitHub repository and the app data folder (Commander) keep their old names.
 
 One command does everything: `npm run release` (the next version is chosen by itself: 0.1.912 -> 0.1.913; the notes come from the commits, or give them: `npm run release -- "what is new"`; a version can be given too, `minor` makes 0.2.0, a version that is not newer becomes the next one). Without a platform flag it asks what to build (Windows / macOS / both); `--win-only` (`--no-mac`), `--mac-only` (`--no-win`), `--both` skip the question; `--dry-run` shows the steps. latest.json keeps a version per platform (`winPortable.version`, `mac.version`) so that a one-platform release does not make the other platform look for an update. `tools/release.js` bumps the version, commits and pushes, starts the "Build macOS" workflow on GitHub, builds the Windows installer and the portable exe into `dist-release/`, waits for the Mac build and downloads the dmg files, uploads everything to `downloads/` in the web root on the server as `.part` files (sha256 checked on the server, then renamed), and writes `latest.json` last ({version, notes, win, winPortable} with sha256 and size). Needs git with push rights, `gh` signed in, OpenSSH and the deploy key (server settings: `tools/release.local.json`, ignored by git, example in `tools/release.local.example.json`, or the RELEASE_* environment variables). Close a running copy of the app from `dist-release/win-unpacked` before building. The dmg files are served only to curl with the key in tools/install-mac.sh (see tools/site-serve.py); the key itself lives only on the server. The program checks latest.json at start and offers the update (Configuration > Check for Updates; COMMANDER_UPDATE_URL overrides the address in tests); the portable exe replaces itself.
 

@@ -153,7 +153,7 @@
  {
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "ext": [
    "mx1",
    "mx2",
@@ -165,7 +165,7 @@
    "bas"
   ],
   "format": 1,
-  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",
+  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS), MIT (BASIC)",
   "source": "https://github.com/libretro/blueMSX-libretro http://cbios.sourceforge.net"
  },
  {

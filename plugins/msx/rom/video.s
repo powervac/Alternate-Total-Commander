@@ -1,0 +1,150 @@
+; Screen 2, eight points at a time: the pattern of a byte is at ad, its colours (points, background) at ad + 2000h.
+	.module video
+	.area _CODE
+	.globl _cell, _fill8, _same8, _pp, _pk
+
+	.macro rdaddr
+	di
+	ld a, l
+	out (0x99), a
+	ld a, h
+	out (0x99), a
+	ei
+	.endm
+	.macro wraddr
+	di
+	ld a, l
+	out (0x99), a
+	ld a, h
+	or #0x40
+	out (0x99), a
+	ei
+	.endm
+
+; void cell(u16 yx, u16 mc): the points of mask m in the byte of (x, y) get the colour c
+_cell::
+	ld a, l
+	xor h
+	and #0xF8
+	xor h
+	ld l, a
+	ld a, h
+	rrca
+	rrca
+	rrca
+	and #0x1F
+	ld h, a
+	rdaddr
+	nop
+	nop
+	nop
+	in a, (0x98)
+	ld b, a
+	set 5, h
+	rdaddr
+	nop
+	nop
+	nop
+	in a, (0x98)
+	ld c, a
+	res 5, h
+	rrca
+	rrca
+	rrca
+	rrca
+	and #15
+	cp e
+	jr z, 2$
+	ld a, c
+	and #15
+	cp e
+	jr z, 3$
+	ld a, c
+	and #15
+	ld c, a
+	ld a, e
+	add a, a
+	add a, a
+	add a, a
+	add a, a
+	or c
+	ld c, a
+	set 5, h
+	wraddr
+	ld a, c
+	out (0x98), a
+	res 5, h
+2$:	wraddr
+	ld a, b
+	or d
+	out (0x98), a
+	ret
+3$:	wraddr
+	ld a, d
+	cpl
+	and b
+	out (0x98), a
+	ret
+
+; void fill8(u16 ad, u16 cn): n whole bytes to the right get the colour c (in the upper half of the byte)
+_fill8::
+	set 5, h
+	rdaddr
+	nop
+	nop
+	nop
+	in a, (0x98)
+	and #15
+	or d
+	ld c, a
+	wraddr
+	ld a, c
+	out (0x98), a
+	res 5, h
+	wraddr
+	ld a, #0xFF
+	out (0x98), a
+	ld a, l
+	add a, #8
+	ld l, a
+	dec e
+	jr nz, _fill8
+	ret
+
+; u8 same8(u16 ad, int step, u8 max): how many of the next bytes are the same as pp, pk
+_same8::
+	pop iy
+	pop bc
+	dec sp
+	ld b, c
+	ld c, #0
+	inc b
+1$:	dec b
+	jr z, 2$
+	add hl, de
+	rdaddr
+	nop
+	nop
+	nop
+	in a, (0x98)
+	push hl
+	ld hl, #_pp
+	cp (hl)
+	pop hl
+	jr nz, 2$
+	set 5, h
+	rdaddr
+	nop
+	nop
+	nop
+	in a, (0x98)
+	res 5, h
+	push hl
+	ld hl, #_pk
+	cp (hl)
+	pop hl
+	jr nz, 2$
+	inc c
+	jr 1$
+2$:	ld a, c
+	jp (iy)

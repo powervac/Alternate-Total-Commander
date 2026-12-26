@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
   "title": "MSX",
@@ -11,8 +11,7 @@
     "bas": "msx.rom",
     "dsk": ["msx.rom", "msxdisk.rom"]
   },
-  "biosNeeded": ["cas", "dsk", "bas"],
-  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",
+  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS), MIT (BASIC)",
   "source": "https://github.com/libretro/blueMSX-libretro http://cbios.sourceforge.net",
   "fetch": [
     { "url": "https://web.libretro.com/bluemsx_libretro.js", "to": "bluemsx_libretro.js", "sha256": "854297252bc7b23ad9dde33ece0b4241db20038679d9a5359a5b5808d11da985" },

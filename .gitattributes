@@ -4,3 +4,4 @@
 *.bat text eol=crlf
 *.png binary
 plugins/** text eol=lf
+plugins/**/*.rom binary

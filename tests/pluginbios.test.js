@@ -61,7 +61,7 @@ test('Amiga: every model has its Kickstart; the model is set or comes from the n
 test('MSX disks need two files: they are asked for one after the other', (t) => {
   const { rom, make } = setup(t);
   const m = read('msx'), b = make();
-  assert.deepStrictEqual(b.slots(m).map((x) => [x.name, x.needed]), [['msx.rom', true], ['msxdisk.rom', true]]);
+  assert.deepStrictEqual(b.slots(m).map((x) => [x.name, x.needed]), [['msx.rom', false], ['msxdisk.rom', false]]);
   assert.deepStrictEqual([b.pick(m, 'a.dsk').name, b.pick(m, 'a.dsk').file], ['msx.rom', null]);
   b.set(m, 'msx.rom', rom);
   assert.deepStrictEqual([b.pick(m, 'a.dsk').name, b.pick(m, 'a.dsk').file, !!b.pick(m, 'a.cas').file], ['msxdisk.rom', null, true]);

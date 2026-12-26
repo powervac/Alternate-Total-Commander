@@ -1,0 +1,42 @@
+'use strict';
+// Builds the BASIC for the MSX plugin: node plugins/msx/rom/build.js (needs SDCC: SDCC=<folder>, usual place D:\AI\sdcc) -> ../basic.rom (48 KB:
+// 32 KB for slot 2, then 16 KB for page 1 of slot 1)
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const bin = path.join(process.env.SDCC || 'D:\\AI\\sdcc', 'bin');
+const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH };
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'msxrom-'));
+const exe = (n) => path.join(bin, n + (process.platform === 'win32' ? '.exe' : ''));
+const run = (n, a) => new Promise((ok, no) => {
+  const p = spawn(exe(n), a, { cwd: __dirname, env });
+  let t = '';
+  p.stdout.on('data', (d) => { t += d; }); p.stderr.on('data', (d) => { t += d; });
+  p.on('close', (c) => { const l = t.split('\n').filter((x) => x.trim() && !/warning (85|110|126|283)/.test(x)); if (l.length) console.log(l.join('\n')); if (c) no(new Error(n + ' failed')); else ok(); });
+});
+const MATH = ['expf', 'logf', 'sincosf', 'sinf', 'cosf', 'tancotf', 'tanf', 'atanf', 'sqrtf']; // of the library, moved to the second bank
+(async () => {
+  const o = (f) => path.join(out, f + '.rel');
+  await Promise.all([run('sdasz80', ['-o', o('rom'), 'rom.s']), run('sdasz80', ['-o', o('float'), 'float.s']), run('sdasz80', ['-o', o('video'), 'video.s']), ...['expr', 'stmt', 'gfx', 'file', 'num'].map((f) => run('sdcc', ['-mz80', f === 'gfx' ? '--opt-code-speed' : '--opt-code-size', '--max-allocs-per-node', process.env.FAST ? '1000' : '10000', '-c', f + '.c', '-o', o(f)]))]);
+  spawnSync(exe('sdar'), ['x', path.join(bin, '..', 'lib', 'z80', 'z80.lib'), ...MATH.map((m) => m + '.rel')], { cwd: out });
+  for (const m of ['stmt', 'gfx', 'num']) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _DATA /m, 'A _DATA2 '), 'latin1');
+  for (const m of MATH) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _CODE /m, 'A _CODE2 '), 'latin1');
+  const size = (n) => { const m = fs.readFileSync(path.join(out, 'b.map'), 'latin1').match(new RegExp('^' + n + '\\s+([0-9A-F]{8})\\s+([0-9A-F]{8})', 'm')); return m ? [parseInt(m[1], 16), parseInt(m[2], 16)] : [0, 0]; };
+  const link = (home) => run('sdcc', ['-mz80', '--no-std-crt0', '--code-loc', '0x0080', '--data-loc', '0xF43E', '-Wl-b_DATA2=0xF975', '-Wl-b_FIX=0x4024', '-Wl-b_CODE1=0x4120', '-Wl-b_CODE2=0x14120', '-Wl-b_HOME=0x' + home.toString(16), ...['rom', 'float', 'video', 'expr', 'stmt', 'gfx', 'file', 'num', ...MATH].map(o), '-o', path.join(out, 'b.ihx')]);
+  await link(0x3000);
+  await link(0x80 + size('_CODE')[1]); // the routines of the library follow the code
+  if (process.env.MAP) fs.copyFileSync(path.join(out, 'b.map'), process.env.MAP);
+  const mem = new Uint8Array(0x20000), used = new Uint8Array(0x20000);
+  let high = 0;
+  for (const l of fs.readFileSync(path.join(out, 'b.ihx'), 'latin1').split('\n')) {
+    const n = parseInt(l.slice(1, 3), 16), ad = parseInt(l.slice(3, 7), 16), t = l.slice(7, 9);
+    if (t === '04') high = parseInt(l.slice(9, 13), 16) << 16;
+    if (t === '00') for (let i = 0; i < n; i++) { const x = high + ad + i; if (used[x]) throw new Error('two things at ' + x.toString(16)); used[x] = 1; mem[x] = parseInt(l.substr(9 + i * 2, 2), 16); }
+  }
+  const last = (a, b) => { let x = b; while (x > a && !used[x - 1]) x--; return x; };
+  for (const [n, end] of [['_CODE', 0x4000], ['_CODE1', 0x8000], ['_CODE2', 0x18000], ['_FIX', 0x4120], ['_DATA', 0xF55E], ['_DATA2', 0xFB35], ['_HOME', 0x4000]]) { const [a, l] = size(n); console.log(`${n} ${a.toString(16)} +${l} free ${end - a - l}`); if (a + l > end) process.exitCode = 1; }
+  mem.copyWithin(0x14002, 0x4002, 0x4120);
+  fs.writeFileSync(path.join(__dirname, '..', 'basic.rom'), Buffer.concat([mem.slice(0, 0x8000), mem.slice(0x14000, 0x18000)]));
+  fs.rmSync(out, { recursive: true, force: true });
+})().catch((e) => { console.error(e.message); process.exit(1); });

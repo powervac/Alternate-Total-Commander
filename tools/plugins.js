@@ -54,7 +54,7 @@ async function part(f, pin) {
 }
 
 function ownFiles(dir, rel = '') {
-  return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? ownFiles(dir, rel + e.name + '/') : [rel + e.name])).filter((f) => f !== 'plugin.json');
+  return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? ownFiles(dir, rel + e.name + '/') : [rel + e.name])).filter((f) => f !== 'plugin.json' && !f.startsWith('rom/')); // rom/ = sources of basic.rom
 }
 
 /** the files of a zip under the folder "unzip" -> [[name, data]] */

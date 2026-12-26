@@ -1,0 +1,49 @@
+/* what expr.c shares with stmt.c */
+struct S { u8 n; u8 *p; };
+extern u16 basesp;
+#define sst ((struct S *)0xF67A)         /* TEMPST: 10 strings that an expression still needs */
+#define deft ((u8 *)0xF6CA)              /* DEFTBL: the types of the names A-Z */
+#define nb ((char *)0xF7C5)              /* FBUFFR: a number as text */
+#define lbuf ((u8 *)0xF55E)              /* BUF: a line from the keyboard */
+#define USRTAB ((u16 *)0xF39A)
+#define CSTACK 420
+#define CSRX B(0xF3DD)
+#define CSRY B(0xF3DC)
+#define LINLEN B(0xF3B0)
+#define vartab (*(u8 **)0xF6C2)          /* VARTAB, ARYTAB, MEMSIZ, FRETOP, STKTOP, DATPTR */
+#define arytab (*(u8 **)0xF6C4)
+#define strtop (*(u8 **)0xF672)
+#define strp (*(u8 **)0xF69B)
+#define strbot (*(u8 **)0xF674)
+#define dp (*(u8 **)0xF6C8)
+extern u8 *st;
+extern u16 strsize;
+extern u8 *errtp, *errtx, *errln, *errt; extern u8 inerr;
+#define errn B(0xF414)                   /* ERRFLG */
+extern u8 ev_on, ev_str, sst_n, chan, brk;
+extern u16 seed, seed2;
+extern u8 zero[4];
+extern u16 nm; extern u8 nt;
+void syn(void);
+void fc(void);
+void nl(void);
+void toint(void);
+void seti(int i);
+void setf(float f);
+void setu(u16 u);
+void numstr(void);
+u8 *val(u8 *p, u8 *end);
+void push(void);
+void newstr(u8 n);
+void room(u16 n);
+void parsename(void);
+u8 *findv(u8 t, u16 name);               /* float.s */
+u8 *find(u8 t, u16 name, u8 create);
+u8 *findary(u8 t, u16 name);
+u8 *newary(u8 t, u16 name, u8 nd, int *dim);
+u8 indexes(int *x);
+void load(u8 *p, u8 t);
+void store(u8 *p, u8 t);
+void par(void);
+u8 optdigit(void);
+void prim(void);

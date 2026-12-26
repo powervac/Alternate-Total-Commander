@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.952",
+    "date": "2026-12-26",
+    "items": [
+      "New: emulators as plugins. Enter on a game starts it in its emulator: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOS programs in DOSBox",
+      "The emulators are downloaded from the site when they are needed (Configuration > Plugins)",
+      "Files > Run in Emulator for arcade machines (MAME), zip files and folders with DOS games"
+    ]
+  },
+  {
     "version": "0.1.951",
     "date": "2026-11-29",
     "items": [

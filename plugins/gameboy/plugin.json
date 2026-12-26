@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "gameboy",
+  "name": "Game Boy / Color / Advance",
+  "title": "Game Boy",
+  "requires": ["ejs"],
+  "ext": ["gb", "gbc", "gba"],
+  "menuExt": ["zip", "7z"],
+  "ejs": {
+    "*": "gb",
+    "gba": "gba"
+  },
+  "license": "GPL-2.0 (Gambatte), MPL-2.0 (mGBA)",
+  "source": "https://github.com/EmulatorJS/gambatte-libretro https://github.com/EmulatorJS/mgba",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/gambatte-wasm.data", "to": "data/cores/gambatte-wasm.data", "sha256": "ad67c7bf57f8f8b62606048e6ea498afac5b5abc76ad8de5f9dfc2a6719374bb" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/gambatte.json", "to": "data/cores/reports/gambatte.json", "sha256": "a240a47bd6b2a38a6c46ee63c80bdcd24befbd50474453df4898d49282bd5f57" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/mgba-wasm.data", "to": "data/cores/mgba-wasm.data", "sha256": "01fcaf6d4296ef1db6676e0c69400c4474e24572d0b2b99cc097e4ae885e02d7" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/mgba.json", "to": "data/cores/reports/mgba.json", "sha256": "08219f6c855a9d996f04ed21169bb0c5ac64d469a8a536468b9876205b5c268d" }
+  ]
+}

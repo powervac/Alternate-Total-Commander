@@ -1,0 +1,204 @@
+[
+ {
+  "id": "amiga",
+  "name": "Commodore Amiga",
+  "version": "1.0.0",
+  "ext": [
+   "adf",
+   "adz",
+   "dms",
+   "ipf",
+   "hdf",
+   "uae"
+  ],
+  "menuExt": [
+   "lha",
+   "zip",
+   "hdz"
+  ],
+  "license": "GPL-2.0 (PUAE, with the free AROS ROM)",
+  "source": "https://github.com/EmulatorJS/libretro-uae"
+ },
+ {
+  "id": "atari",
+  "name": "Atari 2600 / 5200 / 7800 / Lynx",
+  "version": "1.0.0",
+  "ext": [
+   "a26",
+   "a52",
+   "a78",
+   "lnx"
+  ],
+  "menuExt": [
+   "bin"
+  ],
+  "license": "GPL-2.0 (Stella, a5200, ProSystem), zlib (Handy)",
+  "source": "https://github.com/EmulatorJS/stella2014-libretro https://github.com/EmulatorJS/a5200 https://github.com/EmulatorJS/prosystem-libretro https://github.com/EmulatorJS/libretro-handy"
+ },
+ {
+  "id": "c64",
+  "name": "Commodore 64",
+  "version": "1.0.0",
+  "ext": [
+   "d64",
+   "d71",
+   "d81",
+   "g64",
+   "t64",
+   "prg",
+   "p00",
+   "crt",
+   "x64"
+  ],
+  "menuExt": [
+   "tap",
+   "nib",
+   "zip"
+  ],
+  "license": "GPL-2.0 (VICE)",
+  "source": "https://github.com/EmulatorJS/vice-libretro"
+ },
+ {
+  "id": "dos",
+  "name": "DOS (DOSBox Pure)",
+  "version": "1.0.0",
+  "ext": [],
+  "menuExt": [
+   "exe",
+   "com",
+   "bat",
+   "zip",
+   "iso",
+   "img",
+   "ima",
+   "cue"
+  ],
+  "folders": true,
+  "dosPrograms": true,
+  "license": "GPL-2.0 (DOSBox Pure)",
+  "source": "https://github.com/EmulatorJS/dosbox-pure"
+ },
+ {
+  "id": "ejs",
+  "name": "EmulatorJS",
+  "version": "1.0.0",
+  "hidden": true,
+  "license": "GPL-3.0",
+  "source": "https://github.com/EmulatorJS/EmulatorJS"
+ },
+ {
+  "id": "gameboy",
+  "name": "Game Boy / Color / Advance",
+  "version": "1.0.0",
+  "ext": [
+   "gb",
+   "gbc",
+   "gba"
+  ],
+  "menuExt": [
+   "zip",
+   "7z"
+  ],
+  "license": "GPL-2.0 (Gambatte), MPL-2.0 (mGBA)",
+  "source": "https://github.com/EmulatorJS/gambatte-libretro https://github.com/EmulatorJS/mgba"
+ },
+ {
+  "id": "mame",
+  "name": "Arcade machines (MAME 2003-Plus)",
+  "version": "1.0.0",
+  "ext": [],
+  "menuExt": [
+   "zip"
+  ],
+  "license": "MAME license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/mame2003-plus-libretro"
+ },
+ {
+  "id": "msx",
+  "name": "MSX / MSX2 / MSX2+ (blueMSX)",
+  "version": "1.0.0",
+  "ext": [
+   "mx1",
+   "mx2"
+  ],
+  "menuExt": [
+   "rom"
+  ],
+  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",
+  "source": "https://github.com/libretro/blueMSX-libretro http://cbios.sourceforge.net"
+ },
+ {
+  "id": "nes",
+  "name": "Nintendo NES / Famicom",
+  "version": "1.0.0",
+  "ext": [
+   "nes",
+   "unf",
+   "unif",
+   "fds"
+  ],
+  "menuExt": [
+   "zip",
+   "7z"
+  ],
+  "license": "GPL-2.0 (FCEUmm)",
+  "source": "https://github.com/EmulatorJS/libretro-fceumm"
+ },
+ {
+  "id": "next",
+  "name": "ZX Spectrum Next",
+  "version": "1.0.0",
+  "ext": [
+   "nex",
+   "nxs"
+  ],
+  "menuExt": [
+   "sna",
+   "z80",
+   "tap",
+   "tzx",
+   "trd",
+   "scl",
+   "kdi"
+  ],
+  "license": "Byte Emulator by powervac",
+  "source": "https://github.com/powervac/byte01"
+ },
+ {
+  "id": "sega",
+  "name": "Sega Mega Drive / Master System / Game Gear",
+  "version": "1.0.0",
+  "ext": [
+   "smd",
+   "gen",
+   "sms",
+   "gg"
+  ],
+  "menuExt": [
+   "md",
+   "bin",
+   "sg",
+   "zip",
+   "7z"
+  ],
+  "license": "Genesis Plus GX license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/Genesis-Plus-GX"
+ },
+ {
+  "id": "snes",
+  "name": "Super Nintendo",
+  "version": "1.0.0",
+  "ext": [
+   "sfc",
+   "smc"
+  ],
+  "menuExt": [
+   "fig",
+   "swc",
+   "zip",
+   "7z"
+  ],
+  "license": "Snes9x license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/snes9x"
+ }
+]

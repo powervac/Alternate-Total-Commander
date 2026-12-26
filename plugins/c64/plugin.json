@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "c64",
+  "name": "Commodore 64",
+  "title": "Commodore 64",
+  "requires": ["ejs"],
+  "ext": ["d64", "d71", "d81", "g64", "t64", "prg", "p00", "crt", "x64"],
+  "menuExt": ["tap", "nib", "zip"],
+  "ejs": {
+    "*": "vice_x64"
+  },
+  "license": "GPL-2.0 (VICE)",
+  "source": "https://github.com/EmulatorJS/vice-libretro",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/vice_x64-wasm.data", "to": "data/cores/vice_x64-wasm.data", "sha256": "ccc5a868163b67e21f6f4c4cc994a6290cf44ab079eaf28e3a992defa2bd66f0" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/vice_x64.json", "to": "data/cores/reports/vice_x64.json", "sha256": "643787490d9f261abe7a329d6d2daac8b2cdf469f037adcdac0fa8262fb37d50" }
+  ]
+}

@@ -1,0 +1,170 @@
+'use strict';
+// Plugins: the manager (install, update, remove, wrong files), the files a plugin page may read, DOS programs, the built-in list.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const yazl = require('yazl');
+const { create, manifestProblem, isNewer, fileUrl } = require('../src/main/plugins');
+const run = require('../src/main/pluginrun');
+const tool = require('../tools/plugins');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'plg-test-'));
+async function zipOf(files) {
+  const z = new yazl.ZipFile();
+  for (const [n, d] of Object.entries(files)) z.addBuffer(Buffer.from(d), n);
+  z.end();
+  const out = [];
+  for await (const c of z.outputStream) out.push(c);
+  return Buffer.concat(out);
+}
+const manifest = (id, o = {}) => ({ format: 1, id, version: '1.0.0', name: id, ...o });
+const pack = (m, files = {}) => zipOf({ 'plugin.json': JSON.stringify(m), ...files });
+
+/** a site with plugins: put(manifest, files) publishes one */
+async function site(t) {
+  const files = new Map(), plugins = new Map();
+  const srv = http.createServer((q, r) => { const b = files.get(q.url.split('?')[0]); r.writeHead(b ? 200 : 404); r.end(b); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const dir = tmp();
+  t.after(() => { srv.close(); srv.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const put = async (m, content, change = {}) => {
+    const zip = await pack(m, content);
+    const file = `${m.id}-${m.version}.zip`;
+    files.set('/plugins/' + file, zip);
+    plugins.set(m.id, { ...m, file, size: zip.length, sha256: crypto.createHash('sha256').update(zip).digest('hex'), ...change });
+    files.set('/plugins/catalog.json', Buffer.from(JSON.stringify({ format: 1, plugins: [...plugins.values()] })));
+  };
+  const make = (o = {}) => create({ dir, url: `http://127.0.0.1:${srv.address().port}/plugins/catalog.json`, appVersion: '0.2.0', ...o });
+  return { put, make, dir };
+}
+
+test('a plugin is installed with the part it needs, and removed with it', async (t) => {
+  const s = await site(t);
+  await s.put(manifest('base', { hidden: true }), { 'data/a.js': 'A' });
+  await s.put(manifest('game', { requires: ['base'], ext: ['nes'] }), { 'data/core.bin': 'C' });
+  const p = s.make();
+  assert.deepStrictEqual((await p.install('game')).installed, ['base', 'game']);
+  assert.ok(p.ready('game'));
+  assert.deepStrictEqual(p.folders('game'), [path.join(s.dir, 'game'), path.join(s.dir, 'base')]);
+  await assert.rejects(p.remove('base'), /Other plugins need it/);
+  await p.remove('game');
+  assert.deepStrictEqual(fs.readdirSync(s.dir), []);
+});
+
+test('only a newer version is downloaded again; the old files go away', async (t) => {
+  const s = await site(t);
+  await s.put(manifest('game'), { 'old.js': '1' });
+  const p = s.make();
+  await p.install('game');
+  assert.deepStrictEqual((await p.install('game')).installed, []);
+  await s.put(manifest('game', { version: '1.0.10' }), { 'new.js': '2' });
+  const row = (await p.list({ online: true })).plugins.find((x) => x.id === 'game');
+  assert.deepStrictEqual([row.installed, row.latest, row.update], ['1.0.0', '1.0.10', true]);
+  await p.install('game');
+  assert.deepStrictEqual(fs.readdirSync(path.join(s.dir, 'game')).sort(), ['new.js', 'plugin.json']);
+});
+
+test('a damaged download is refused and the installed version stays', async (t) => {
+  const s = await site(t);
+  await s.put(manifest('game'), { 'a.js': '1' });
+  const p = s.make();
+  await p.install('game');
+  await s.put(manifest('game', { version: '2.0.0' }), { 'a.js': '2' }, { sha256: '0'.repeat(64) });
+  await assert.rejects(p.install('game'), /checksum mismatch/);
+  assert.strictEqual(p.installed('game').version, '1.0.0');
+  assert.deepStrictEqual(fs.readdirSync(s.dir), ['game']);
+});
+
+test('a plugin for a newer program is refused', async (t) => {
+  const s = await site(t);
+  await s.put(manifest('game', { minApp: '0.3.0' }), {});
+  await assert.rejects(s.make().install('game'), /newer version of the program/);
+});
+
+test('a zip that is not a plugin is refused', async (t) => {
+  const s = await site(t);
+  const zip = path.join(s.dir, 'x.zip');
+  fs.writeFileSync(zip, await zipOf({ 'readme.txt': 'x' }));
+  await assert.rejects(s.make().installFile(zip), /not a plugin/);
+  fs.writeFileSync(zip, await pack({ ...manifest('game'), id: '../evil' }));
+  await assert.rejects(s.make().installFile(zip), /no valid id/);
+  // yazl refuses such names, so the name is changed in the finished zip (both copies of it)
+  const bad = await pack(manifest('game'), { 'aa/evil.js': 'x' });
+  fs.writeFileSync(zip, Buffer.from(bad.toString('latin1').replaceAll('aa/evil.js', '../evil.js'), 'latin1'));
+  await assert.rejects(s.make().installFile(zip));
+  assert.deepStrictEqual(fs.readdirSync(s.dir), ['x.zip']);
+});
+
+test('without the site the built-in list and the installed plugins are still there', async (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const p = create({ dir, url: 'http://127.0.0.1:9/plugins/catalog.json', index: [{ id: 'nes', name: 'NES', version: '1', ext: ['nes'] }] });
+  const r = await p.list({ online: true });
+  assert.ok(r.error);
+  assert.deepStrictEqual(r.plugins.map((x) => [x.id, x.ext, x.menuExt]), [['nes', ['nes'], []]]);
+});
+
+test('addresses and ids', () => {
+  const cat = 'https://altcom.cc/plugins/catalog.json';
+  assert.strictEqual(fileUrl(cat, 'nes-1.0.0.zip'), 'https://altcom.cc/plugins/nes-1.0.0.zip');
+  for (const f of ['https://evil.example/a.zip', '//evil.example/a.zip', '../a.zip', 'a.exe', '', null]) assert.throws(() => fileUrl(cat, f), String(f));
+  assert.throws(() => create({ dir: 'x', url: 'http://altcom.cc/plugins/catalog.json' }), /https/);
+  for (const id of ['app', 'A', '..', 'a/b', '']) assert.ok(manifestProblem(manifest(id)), id);
+  assert.match(manifestProblem(manifest('ok', { format: 2 })), /newer version/);
+  assert.ok(isNewer('1.0.10', '1.0.9') && !isNewer('1.0', '1.0.0'));
+});
+
+test('a page reads only the files of its plugin and of the parts it needs', async (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [f, d] of [['own/a.js', '1'], ['base/a.js', '2'], ['base/index.html', '3'], ['secret.txt', 's']]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), d); }
+  const roots = [path.join(dir, 'own'), path.join(dir, 'base')];
+  assert.strictEqual(await run.findFile(roots, '/a.js'), path.join(dir, 'own', 'a.js'));
+  assert.strictEqual(await run.findFile(roots, '/'), path.join(dir, 'base', 'index.html'));
+  for (const p of ['/../secret.txt', '/..\\secret.txt', '/x.js', '/C:/Windows/win.ini']) assert.strictEqual(await run.findFile(roots, p), null, p);
+});
+
+test('DOS programs are told from Windows programs', async (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const exe = (sig) => { const b = Buffer.alloc(256); b.write('MZ'); if (sig) { b.writeUInt32LE(128, 60); b.write(sig, 128); } return b; };
+  const is = async (name, data) => { const f = path.join(dir, name); fs.writeFileSync(f, data); return run.isDosProgram(f); };
+  assert.strictEqual(await is('game.exe', exe('')), true);
+  assert.strictEqual(await is('doom.exe', exe('LE')), true);
+  assert.strictEqual(await is('win.exe', exe('PE\0\0')), false);
+  assert.strictEqual(await is('win3.exe', exe('NE')), false);
+  assert.strictEqual(await is('small.com', Buffer.from([0xcd, 0x20])), true);
+  assert.strictEqual(await is('more.com', exe('PE\0\0')), false);
+  assert.strictEqual(await is('big.com', Buffer.alloc(70000)), false);
+  assert.strictEqual(await is('text.exe', 'hello'), false);
+  assert.strictEqual(await is('run.bat', 'echo'), false);
+});
+
+test('the folder of a DOS game is packed with the program to start', async (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'g', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'g', 'game.exe'), 'x');
+  fs.writeFileSync(path.join(dir, 'g', 'sub', 'data.dat'), 'y');
+  const text = async (start) => fs.readFileSync((await run.packFolder(path.join(dir, 'g'), dir, start)).file, 'latin1');
+  const z = await text('game.exe');
+  assert.ok(z.includes('sub/data.dat') && z.includes('AUTOBOOT.DBP') );
+  assert.ok(!(await text('a long name.exe')).includes('AUTOBOOT.DBP'));
+  assert.ok(!(await text('')).includes('AUTOBOOT.DBP'));
+});
+
+test('plugins/ and the list inside the program agree (node tools/plugins.js --index)', () => {
+  assert.strictEqual(fs.readFileSync(tool.INDEX, 'utf8').replace(/\r\n/g, '\n'), tool.indexText());
+  const seen = new Map();
+  for (const id of tool.ids()) {
+    const m = tool.read(id);
+    assert.strictEqual(manifestProblem(m), '', id);
+    assert.ok(m.license && m.source, id + ': license and source');
+    for (const f of m.fetch || []) assert.match(f.sha256 || '', /^[0-9a-f]{64}$/, f.url);
+    for (const x of m.ext || []) { assert.ok(!seen.has(x), `.${x}: ${id} and ${seen.get(x)}`); seen.set(x, id); }
+  }
+});

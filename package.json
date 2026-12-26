@@ -11,7 +11,7 @@
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
     "icon": "node tools/make-icon.js",
-    "test": "node --test tests/",
+    "test": "node --test",
     "mutate": "node tools/mutate.js"
   },
   "license": "MIT",

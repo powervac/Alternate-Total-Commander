@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "nes",
+  "name": "Nintendo NES / Famicom",
+  "title": "NES",
+  "requires": ["ejs"],
+  "ext": ["nes", "unf", "unif", "fds"],
+  "menuExt": ["zip", "7z"],
+  "bios": {
+    "fds": "disksys.rom"
+  },
+  "biosNeeded": ["fds"],
+  "ejs": {
+    "*": "nes"
+  },
+  "license": "GPL-2.0 (FCEUmm)",
+  "source": "https://github.com/EmulatorJS/libretro-fceumm",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/fceumm-wasm.data", "to": "data/cores/fceumm-wasm.data", "sha256": "8c449fd5c36646fb0769423ed6ffa9efbdfc21fbfdc9bac7952b559d34d5b493" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/fceumm.json", "to": "data/cores/reports/fceumm.json", "sha256": "13dbbfba0ea1bea087c97c38f47dd49c3fb8f16c3f5ed5678dd75d352b737132" }
+  ]
+}

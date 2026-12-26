@@ -344,7 +344,7 @@ StartupWMClass=${app.getName()}
 
 app.whenReady().then(() => {
   integrateLinux();
-  emulator.handleProtocol(protocol);
+  emulator.handleProtocol(protocol, (req) => pluginrun.respond(req, plugins()));
   // running from source on a Mac: show our icon in the Dock instead of the Electron one
   if (isMac && app.dock && !app.isPackaged) {
     try { app.dock.setIcon(path.join(__dirname, '..', '..', 'build', 'icon.png')); } catch { /* no icon: fine */ }
@@ -2514,6 +2514,35 @@ app.on('before-quit', () => aymusic.shutdown());
 ipcMain.handle('winscp:list', async (_e, { iniPath }) => { try { return await require('./winscp').list(iniPath); } catch (err) { return { error: err.message }; } });
 ipcMain.handle('emu:open', async (_e, { file }) => { try { return await emulator.open(file, BrowserWindow); } catch (err) { return { error: err.message }; } });
 ipcMain.handle('emu:available', () => emulator.available());
+
+// ---------------------------------------------------------------- plugins (emulators downloaded from the site, see plugins.js)
+const pluginrun = require('./pluginrun');
+let pluginManager = null;
+function plugins() {
+  if (!pluginManager) {
+    pluginManager = require('./plugins').create({
+      dir: path.join(app.getPath('userData'), 'plugins'),
+      index: require('./plugin-index.json'),
+      url: process.env.COMMANDER_PLUGINS_URL || undefined,
+      appVersion: app.getVersion(),
+      log: (t) => dlog('plugins', t),
+      onChange: (id) => pluginrun.closeWindow(id),
+    });
+  }
+  return pluginManager;
+}
+const biosDir = () => path.join(app.getPath('userData'), 'plugin-bios');
+const pluginCall = (fn) => async (...a) => { try { return await fn(...a); } catch (err) { dlog('plugins', 'ERROR ' + (err.stack || err)); return { error: err.message === 'fetch failed' ? 'No connection to the plugin server' : err.message }; } };
+ipcMain.handle('plugins:list', pluginCall((_e, o) => plugins().list(o || {})));
+ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
+  let last = 0;
+  return plugins().install(id, (p) => { if (Date.now() - last > 150 && !e.sender.isDestroyed()) { last = Date.now(); e.sender.send('plugins:progress', p); } });
+}));
+ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
+ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
+ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, biosDir: biosDir(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:isDos', async (_e, { file }) => { try { return await pluginrun.isDosProgram(file); } catch { return false; } });
+ipcMain.handle('plugins:bios', pluginCall(async () => { await fsp.mkdir(biosDir(), { recursive: true }); return { error: await shell.openPath(biosDir()) }; }));
 
 // ---------------------------------------------------------------- updates
 // latest.json on the download site: { version, notes, win: { url, sha256 }, mac: { command } }. COMMANDER_UPDATE_URL overrides the address (tests).

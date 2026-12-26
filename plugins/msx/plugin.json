@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "msx",
+  "name": "MSX / MSX2 / MSX2+ (blueMSX)",
+  "title": "MSX",
+  "ext": ["mx1", "mx2"],
+  "menuExt": ["rom"],
+  "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",
+  "source": "https://github.com/libretro/blueMSX-libretro http://cbios.sourceforge.net",
+  "fetch": [
+    { "url": "https://web.libretro.com/bluemsx_libretro.js", "to": "bluemsx_libretro.js", "sha256": "854297252bc7b23ad9dde33ece0b4241db20038679d9a5359a5b5808d11da985" },
+    { "url": "https://web.libretro.com/bluemsx_libretro.wasm", "to": "bluemsx_libretro.wasm", "sha256": "3bf4f82ff38d04cfdc66b5c71d775b8b503e565f487b9a0866a6d57865890194" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/license.txt", "to": "LICENSE.txt", "sha256": "fd648253ebeb0d84e64106376f2aa8f2a5c52031dd8f4e6e3ca7bd082e7992db" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Databases/msxromdb.xml", "to": "system/Databases/msxromdb.xml", "sha256": "e78ad4b290fa26705605dfd1d8245cc81beede9cb3e74b9cded15948fe70d5d6" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Databases/msxsysromdb.xml", "to": "system/Databases/msxsysromdb.xml", "sha256": "cbb3ad7c381b7b719cdc613f501665ce712aa2a16aa4c34732bf5ab1314fe6a8" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX%20-%20C-BIOS/cbios.txt", "to": "system/Machines/MSX - C-BIOS/cbios.txt", "sha256": "2c8e6134c6d76ce7744f9b0e96cb732498da140fc1700761c5ac1f6dcdbb3036" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX%20-%20C-BIOS/cbios_logo_msx1.rom", "to": "system/Machines/MSX - C-BIOS/cbios_logo_msx1.rom", "sha256": "0859615554861142a8262354e1347e67a45016448322f8180f24ea1976a368d2" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX%20-%20C-BIOS/cbios_main_msx1.rom", "to": "system/Machines/MSX - C-BIOS/cbios_main_msx1.rom", "sha256": "b7cec7c09c4381675050313e822f3e1fe5af07ee83ee58a2fb304afab2f5c8aa" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX%20-%20C-BIOS/config.ini", "to": "system/Machines/MSX - C-BIOS/config.ini", "sha256": "a69bbfb1844f5df0e0e30bce2ae2397edda3cde114aca0d61e74f69cd11bf3b6" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%20-%20C-BIOS/cbios.txt", "to": "system/Machines/MSX2 - C-BIOS/cbios.txt", "sha256": "2c8e6134c6d76ce7744f9b0e96cb732498da140fc1700761c5ac1f6dcdbb3036" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%20-%20C-BIOS/cbios_logo_msx2.rom", "to": "system/Machines/MSX2 - C-BIOS/cbios_logo_msx2.rom", "sha256": "ba26b4fa1f47912351dedfb26f883c55d0ec370ca96f745d6fc808bcafe8141d" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%20-%20C-BIOS/cbios_main_msx2.rom", "to": "system/Machines/MSX2 - C-BIOS/cbios_main_msx2.rom", "sha256": "0172ae8c78d7164fd2283214e6702ca8812574ec2e1299a3d10096b91c6cfea2" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%20-%20C-BIOS/cbios_sub.rom", "to": "system/Machines/MSX2 - C-BIOS/cbios_sub.rom", "sha256": "fa89daa803d4f1f284c530d3e396a3a88ce74f3a45c459339c6ed154f2d836df" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%20-%20C-BIOS/config.ini", "to": "system/Machines/MSX2 - C-BIOS/config.ini", "sha256": "b858d87edb79369fc43208d387d29272826fbcb9815bb6ed718b7e80e47bc018" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/cbios.txt", "to": "system/Machines/MSX2+ - C-BIOS/cbios.txt", "sha256": "2c8e6134c6d76ce7744f9b0e96cb732498da140fc1700761c5ac1f6dcdbb3036" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/cbios_logo_msx2%2B.rom", "to": "system/Machines/MSX2+ - C-BIOS/cbios_logo_msx2+.rom", "sha256": "3436ed432f8afca2da51e004b895f6e7d3120fbb43ba45e864cc5a4af7e17754" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/cbios_main_msx2%2B.rom", "to": "system/Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom", "sha256": "ca2814c8f28d745fba3ba0730d63c29ceb1e18da10747582735dc95d99a11aa1" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/cbios_music.rom", "to": "system/Machines/MSX2+ - C-BIOS/cbios_music.rom", "sha256": "8b4adaea1893d8176f32f64fbb87603663b070ee7c0c3f028d141a37d7ed4bc4" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/cbios_sub.rom", "to": "system/Machines/MSX2+ - C-BIOS/cbios_sub.rom", "sha256": "fa89daa803d4f1f284c530d3e396a3a88ce74f3a45c459339c6ed154f2d836df" },
+    { "url": "https://raw.githubusercontent.com/libretro/blueMSX-libretro/75de53a3c851e1e951f09add6b59314cdf06b46b/system/bluemsx/Machines/MSX2%2B%20-%20C-BIOS/config.ini", "to": "system/Machines/MSX2+ - C-BIOS/config.ini", "sha256": "56c18385ff86abb09a8bc6c584e85d4f35e1b0b40db02c76a3de8db2d1cf3e21" }
+  ]
+}

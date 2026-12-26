@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "dos",
+  "name": "DOS (DOSBox Pure)",
+  "title": "DOSBox",
+  "requires": ["ejs"],
+  "ext": [],
+  "menuExt": ["exe", "com", "bat", "zip", "iso", "img", "ima", "cue"],
+  "packFolderFor": ["exe", "com", "bat"],
+  "folders": true,
+  "dosPrograms": true,
+  "ejs": {
+    "*": "dos"
+  },
+  "threads": true,
+  "license": "GPL-2.0 (DOSBox Pure)",
+  "source": "https://github.com/EmulatorJS/dosbox-pure",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/dosbox_pure-thread-wasm.data", "to": "data/cores/dosbox_pure-thread-wasm.data", "sha256": "d96b657d3f2be94fec41531575e2afafd1f3cceed046b73ca34d69564aa4cc11" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/dosbox_pure.json", "to": "data/cores/reports/dosbox_pure.json", "sha256": "2ed89393fc41fcb9c551bc2dacefcd8b4b041778c7aef23636275693e7ea6b51" }
+  ]
+}

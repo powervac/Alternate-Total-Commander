@@ -999,6 +999,7 @@ class Panel {
       if (it.isDir) return this.loadRem(this.rem, full);
       if (isArc(it.name)) return openRemoteArchive(this, it); // a zip on the NAS / SSH server opens like a folder
       if (isAudioFile(it.name)) return playerStart(this, it);
+      if (await pluginOpen(it.name, () => api.nasTemp({ id: this.rem.id, path: full }))) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer(); // our own viewer
       const t = await api.nasTemp({ id: this.rem.id, path: full });
       if (t.error) return msg('NAS', t.error);
@@ -1011,6 +1012,7 @@ class Panel {
       const { file, inner } = this.arc;
       if (it.isDir) return this.loadArc(file, inner ? inner + '/' + it.name : it.name);
       if (isAudioFile(it.name)) return playerStart(this, it);
+      if (await pluginOpen(it.name, () => api.zipTemp({ archive: file, inner, name: it.name }))) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
       if (isSpeccyFile(it.name)) { const t = await api.zipTemp({ archive: file, inner, name: it.name }); return t.error ? msg('Archive', t.error) : openEmulator(t.file); }
       const err = await api.zipOpen({ archive: file, inner, name: it.name });
@@ -1022,6 +1024,7 @@ class Panel {
       const t = await api.zipTemp({ archive: it.arc.file, inner: it.arc.inner, name: it.entry });
       if (t.error) return msg('Archive', t.error);
       if (isSpeccyFile(it.entry)) return openEmulator(t.file);
+      if (await pluginOpen(it.entry, () => t)) return;
       if (isDocFile(it.entry) || opensInViewer(it.entry)) return openViewer();
       const err = await api.open(t.file);
       if (err) msg('Error', err);
@@ -1032,6 +1035,7 @@ class Panel {
     if (isArc(it.name)) return this.loadArc(full, '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
     if (isSpeccyFile(it.name)) return openEmulator(full); // .trd .scl .tap ...: the built-in ZX Spectrum emulator
+    if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins
     // pictures, video, PDF, text and office documents: the built-in viewer (Files > Open With Default Application for the system one)
     if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
     const err = await api.open(full);
@@ -2060,6 +2064,7 @@ const MENUS = [
     { l: 'Edit New File...', k: 'Shift+F4', f: () => newFileEdit() },
     { l: 'Open With Default Application', f: () => openCurrent() },
     { l: 'Run in ZX Spectrum Emulator', f: () => { const p = A(), it = p.cur(); if (it && !it.isDir && !it.up && !p.arc && !p.rem) openEmulator(P.join(p.dir, it.name)); } },
+    { l: 'Run in Emulator...', f: () => pluginChoose() },
     { l: 'Change Attributes...', f: () => ftAttributes() },
     { l: 'Pack...', k: 'Alt+F5', f: () => packSel() },
     { l: 'Unpack Specific Files...', k: 'Alt+F9', f: () => unpackSel() },
@@ -2152,6 +2157,7 @@ const MENUS = [
     '-',
     { l: 'Check for Updates...', f: () => checkForUpdates(false) },
     { l: 'File index (fast search)...', f: () => openIndexDialog() },
+    { l: 'Plugins (emulators)...', f: () => openPlugins() },
     { l: 'Language...', f: () => openLanguageDialog() },
     '-',
     { l: () => (themeMode() === 'on' ? '✓  ' : '    ') + 'Dark mode: On', f: () => setThemeMode('on') },

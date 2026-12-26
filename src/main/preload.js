@@ -94,6 +94,18 @@ contextBridge.exposeInMainWorld('api', {
   keysWrite: inv('keys:write'),
   keysInspect: inv('keys:inspect'),
   emuAvailable: inv('emu:available'),
+  pluginsList: inv('plugins:list'),
+  pluginsInstall: inv('plugins:install'),
+  pluginsInstallFile: inv('plugins:installFile'),
+  pluginsRemove: inv('plugins:remove'),
+  pluginsRun: inv('plugins:run'),
+  pluginsIsDos: inv('plugins:isDos'),
+  pluginsBios: inv('plugins:bios'),
+  onPluginProgress: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('plugins:progress', h);
+    return () => ipcRenderer.removeListener('plugins:progress', h);
+  },
   updateCheck: inv('update:check'),
   updateInstall: inv('update:install'),
   onUpdateProgress: (cb) => {

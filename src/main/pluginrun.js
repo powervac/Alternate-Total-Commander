@@ -1,0 +1,193 @@
+'use strict';
+// Windows of the emulator plugins (plugins.js). The page of a plugin runs from emu://<plugin id>/ : every plugin is an origin of its own, so
+// it has its own saved games. The page has no access to the program or to the network: it sees the files of its plugin (and of the plugins
+// it needs) and the files that were given to it (emu://<id>/files/<n>/<name>). Contract with the page: window.openInEmulator(launch), and
+// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null }.
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const crypto = require('crypto');
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const HEADERS = {
+  // SharedArrayBuffer (threads of DOSBox) needs an isolated page
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-embedder-policy': 'require-corp',
+  'cache-control': 'no-store',
+  // no "http:" anywhere: a plugin cannot send or load anything
+  'content-security-policy': "default-src 'self' data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' data: blob: 'unsafe-inline'; worker-src 'self' blob:; form-action 'none'; frame-src 'none'; base-uri 'none'",
+};
+const MAX_SIBLINGS = 300;
+const MAX_SIBLING_BYTES = 100e6;
+const MAX_PACK = 1.5e9;
+
+const given = new Map(); // plugin id -> Map(number -> path of a file given to it)
+const windows = new Map(); // plugin id -> BrowserWindow
+const temps = new Map(); // plugin id -> temporary files that go away with the window
+
+const extOf = (n) => path.extname(n).slice(1).toLowerCase();
+
+/** the file of a request, null when there is none; roots = folders of the plugin and of the plugins it needs */
+async function findFile(roots, pathname) {
+  const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  for (const root of roots) {
+    const full = path.resolve(root, rel);
+    if (!full.startsWith(path.resolve(root) + path.sep)) return null;
+    try { if ((await fsp.stat(full)).isFile()) return full; } catch { /* in the next folder */ }
+  }
+  return null;
+}
+
+/** answers emu://<plugin id>/...; plugins = plugins.create(...) */
+async function respond(req, plugins) {
+  const u = new URL(req.url);
+  const id = u.hostname;
+  let p;
+  try { p = decodeURIComponent(u.pathname); } catch { return new Response('bad address', { status: 400 }); }
+  let full = null;
+  if (p.startsWith('/files/')) full = (given.get(id) || new Map()).get(p.split('/')[2]) || null;
+  else if (plugins.installed(id)) full = await findFile(plugins.folders(id), p);
+  if (!full) return new Response('not found', { status: 404, headers: HEADERS });
+  const size = (await fsp.stat(full)).size;
+  const headers = { ...HEADERS, 'content-type': p.startsWith('/files/') ? 'application/octet-stream' : MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'content-length': String(size) };
+  if (req.method === 'HEAD') return new Response(null, { headers });
+  return new Response(await fsp.readFile(full), { headers });
+}
+
+/** the other files of the folder of a game (a Next game reads its data from them); too much = only the game */
+async function siblings(file) {
+  const dir = path.dirname(file);
+  const out = [];
+  let bytes = 0;
+  for (const d of await fsp.readdir(dir, { withFileTypes: true })) {
+    if (!d.isFile() || d.name === path.basename(file) || extOf(d.name) === extOf(file)) continue;
+    const full = path.join(dir, d.name);
+    let st;
+    try { st = await fsp.stat(full); } catch { continue; }
+    bytes += st.size;
+    if (out.length >= MAX_SIBLINGS || bytes > MAX_SIBLING_BYTES) return [];
+    out.push(full);
+  }
+  return out;
+}
+
+/** a DOS program? A Windows program starts with the same "MZ", but has a second header (PE, or NE for Windows 3) */
+async function isDosProgram(file) {
+  const ext = extOf(file);
+  if (ext !== 'exe' && ext !== 'com') return false;
+  const fh = await fsp.open(file, 'r');
+  try {
+    const size = (await fh.stat()).size;
+    const b = Buffer.alloc(64);
+    const { bytesRead } = await fh.read(b, 0, 64, 0);
+    const mz = bytesRead > 1 && /^(MZ|ZM)$/.test(b.toString('latin1', 0, 2));
+    if (!mz) return ext === 'com' && size > 0 && size <= 65280; // plain code of a .com file
+    if (bytesRead < 64) return true;
+    const at = b.readUInt32LE(60);
+    if (at < 64 || at + 2 > size) return true;
+    const sig = Buffer.alloc(2);
+    await fh.read(sig, 0, 2, at);
+    return !/^(PE|NE|LX)$/.test(sig.toString('latin1')); // LE is DOS too: games with DOS/4GW
+  } finally { await fh.close(); }
+}
+
+/** a folder as a temporary zip (DOSBox gets a DOS program with everything beside it); start = the program DOSBox Pure starts by itself */
+async function packFolder(dir, tmpDir, start) {
+  const yazl = require('yazl');
+  const zip = new yazl.ZipFile();
+  let total = 0;
+  const walk = async (d, rel) => {
+    for (const e of await fsp.readdir(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name), r = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) await walk(full, r);
+      else if (e.isFile() && !(start && r.toUpperCase() === 'AUTOBOOT.DBP')) {
+        total += (await fsp.stat(full)).size;
+        if (total > MAX_PACK) throw new Error('The folder is too big for the emulator');
+        zip.addFile(full, r, { compress: false });
+      }
+    }
+  };
+  await walk(dir, '');
+  if (!total) throw new Error('The folder is empty');
+  // a long name has another name in DOS: then the emulator shows its list of programs
+  if (start && /^[^\s."*+,/:;<=>?[\\\]|]{1,8}\.(exe|com|bat)$/i.test(start)) zip.addBuffer(Buffer.from('C:\\' + start.toUpperCase() + '\r\n'), 'AUTOBOOT.DBP');
+  const name = (path.basename(dir) || 'disk').replace(/[^\w.-]+/g, '_') + '.zip';
+  const sub = await fsp.mkdtemp(path.join(tmpDir, 'commander-emu-'));
+  const out = path.join(sub, name);
+  await new Promise((res, rej) => {
+    zip.outputStream.on('error', rej).pipe(fs.createWriteStream(out)).on('error', rej).on('close', res);
+    zip.on('error', rej);
+    zip.end();
+  });
+  return { file: out, temp: sub };
+}
+
+const dropTemps = (id) => { for (const t of temps.get(id) || []) fs.rm(t, { recursive: true, force: true }, () => {}); temps.delete(id); };
+
+async function waitReady(w) {
+  for (let i = 0; i < 120 && !w.isDestroyed(); i++) {
+    try { if (await w.webContents.executeJavaScript('window.__emuReady === true')) return true; } catch { /* the page is being loaded */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+/** o: { id, file } ; env: { plugins, BrowserWindow, biosDir, tmpDir } */
+async function open({ id, file }, { plugins, BrowserWindow, biosDir, tmpDir }) {
+  const m = plugins.installed(id);
+  if (!m) return { error: 'The plugin is not installed' };
+  if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
+  const st = await fsp.stat(file);
+  let main = file, extra = [];
+  const newTemps = [];
+  const ext = extOf(file);
+  // a DOS program needs its folder: the folder is packed; the emulator starts the program, or shows a list when a folder was given
+  if (st.isDirectory() || (Array.isArray(m.packFolderFor) && m.packFolderFor.includes(ext))) {
+    if (!m.packFolderFor) return { error: 'Not a file' };
+    const p = await packFolder(st.isDirectory() ? file : path.dirname(file), tmpDir, st.isDirectory() ? '' : path.basename(file));
+    main = p.file;
+    newTemps.push(p.temp);
+  } else if (m.siblings) extra = await siblings(file);
+
+  const biosName = m.bios && (m.bios[ext] || m.bios['*']);
+  const bios = biosName && fs.existsSync(path.join(biosDir, path.basename(biosName))) ? path.join(biosDir, path.basename(biosName)) : null;
+  if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: `This file needs the BIOS "${biosName}". Put it into the BIOS folder (Configuration > Plugins > BIOS folder).`, bios: biosName };
+
+  const map = new Map();
+  const give = (f) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name: path.basename(f), url: `emu://${id}/files/${n}/${encodeURIComponent(path.basename(f))}` }; };
+  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map(give), bios: bios ? give(bios).url : null };
+
+  let w = windows.get(id);
+  if (!w || w.isDestroyed()) {
+    w = new BrowserWindow({ width: 1040, height: 800, backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    w.setMenuBarVisibility(false);
+    w.on('page-title-updated', (e) => e.preventDefault());
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e, to) => { if (!String(to).startsWith(`emu://${id}/`)) e.preventDefault(); });
+    w.webContents.on('will-prevent-unload', (e) => e.preventDefault()); // a page must not keep its window open
+    if (process.env.COMMANDER_EMU_SHOT) w.webContents.on('console-message', (_e, _l, t) => console.log('[emu page]', String(t).slice(0, 300)));
+    const mine = w;
+    w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); dropTemps(id); } });
+    windows.set(id, w);
+  } else w.focus();
+  w.setTitle(`${m.title || m.name} - ${path.basename(file)}`);
+  dropTemps(id);
+  temps.set(id, newTemps);
+  given.set(id, map);
+  await w.loadURL(`emu://${id}/`); // a new game always starts in a fresh page
+  if (!(await waitReady(w))) return w.isDestroyed() ? { ok: true } : { error: 'The emulator did not start' };
+  await w.webContents.executeJavaScript(`void window.openInEmulator(${JSON.stringify(launch)})`, true);
+  if (process.env.COMMANDER_EMU_SHOT) {
+    await new Promise((r) => setTimeout(r, +process.env.COMMANDER_EMU_WAIT || 8000));
+    if (!w.isDestroyed()) { fs.writeFileSync(process.env.COMMANDER_EMU_SHOT, (await w.webContents.capturePage()).toPNG()); console.log('[emu] shot saved'); }
+  }
+  return { ok: true };
+}
+
+/** before the files of a plugin are replaced or deleted */
+async function closeWindow(id) {
+  const w = windows.get(id);
+  if (w && !w.isDestroyed()) { w.destroy(); await new Promise((r) => setTimeout(r, 200)); }
+}
+
+module.exports = { respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram };

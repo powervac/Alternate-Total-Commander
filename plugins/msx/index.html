@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MSX</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { outline: 0; background: #000; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="1" width="1024" height="768" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="msg">Loading...</div>
+<script>
+// Host page of the libretro web build of blueMSX (GPL-2.0) with the free C-BIOS. Cartridge images only: C-BIOS has no BASIC and no disk system.
+const msg = document.getElementById('msg');
+const canvas = document.getElementById('canvas');
+const SYSTEM = [
+  'Databases/msxromdb.xml', 'Databases/msxsysromdb.xml',
+  ...['cbios.txt', 'cbios_logo_msx1.rom', 'cbios_main_msx1.rom', 'config.ini'].map((f) => 'Machines/MSX - C-BIOS/' + f),
+  ...['cbios.txt', 'cbios_logo_msx2.rom', 'cbios_main_msx2.rom', 'cbios_sub.rom', 'config.ini'].map((f) => 'Machines/MSX2 - C-BIOS/' + f),
+  ...['cbios.txt', 'cbios_logo_msx2+.rom', 'cbios_main_msx2+.rom', 'cbios_music.rom', 'cbios_sub.rom', 'config.ini'].map((f) => 'Machines/MSX2+ - C-BIOS/' + f)
+];
+const HOME = '/home/web_user/retroarch/userdata';
+const get = async (u) => {
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('Cannot read ' + u);
+  return new Uint8Array(await r.arrayBuffer());
+};
+function put(name, data) {
+  const at = name.lastIndexOf('/');
+  FS.createPath('/', name.slice(1, at), true, true);
+  FS.writeFile(name, data);
+}
+var Module = { noInitialRun: true, canvas: canvas, arguments: [], print: (t) => console.log(t), printErr: (t) => console.warn(t), onRuntimeInitialized: () => { window.__emuReady = true; } };
+window.openInEmulator = async function (launch) {
+  try {
+    const files = await Promise.all(SYSTEM.map((f) => get('/system/' + f.split('/').map(encodeURIComponent).join('/'))));
+    SYSTEM.forEach((f, i) => {
+      put(HOME + '/system/' + f, files[i]);
+      // this build of the core only knows the machines "MSX", "MSX2" and "MSX2+": they are the C-BIOS ones (config.ini names the ROM files with their folder)
+      if (f.endsWith('/config.ini')) put(HOME + '/system/' + f.replace(' - C-BIOS/', '/'), files[i]);
+    });
+    FS.chdir(HOME + '/system');
+    const game = launch.files[0];
+    // the core looks at the extension only
+    const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom');
+    put(rom, await get(game.url));
+    put(HOME + '/retroarch.cfg', [
+      'menu_driver = "rgui"', 'video_vsync = "true"', 'video_smooth = "false"', 'input_auto_game_focus = "1"', 'audio_latency = "96"',
+      'system_directory = "' + HOME + '/system"', 'savefile_directory = "' + HOME + '/saves"', 'savestate_directory = "' + HOME + '/states"',
+      'core_options_path = "' + HOME + '/core-options.cfg"', 'global_core_options = "true"', 'video_font_enable = "false"'
+    ].join('\n') + '\n');
+    put(HOME + '/core-options.cfg', 'bluemsx_msxtype = "' + (/\.mx1$/i.test(game.name) ? 'MSX' : 'MSX2+') + '"\n');
+    const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
+    fit();
+    addEventListener('resize', fit);
+    Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
+    canvas.focus();
+    window.__emuStarted = true;
+    msg.textContent = 'Arrows and Space: play';
+    setTimeout(() => { msg.style.opacity = 0; }, 6000);
+  } catch (e) {
+    if (e === 'unwind' || (e && e.name === 'ExitStatus')) return;
+    console.error(e);
+    msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
+  }
+};
+canvas.addEventListener('mousedown', () => canvas.focus());
+</script>
+<script src="bluemsx_libretro.js"></script>
+</body>
+</html>

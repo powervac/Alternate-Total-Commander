@@ -19,10 +19,12 @@ function registerScheme(protocol) {
   protocol.registerSchemesAsPrivileged([{ scheme: 'emu', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 }
 
-function handleProtocol(protocol) {
+/** other(req) answers the addresses of the plugins: emu://<plugin id>/ (pluginrun.js) */
+function handleProtocol(protocol, other) {
   protocol.handle('emu', async (req) => {
     try {
       const u = new URL(req.url);
+      if (u.hostname !== 'app') return await other(req);
       const p = decodeURIComponent(u.pathname);
       if (p.startsWith('/files/')) {
         const id = p.split('/')[2];

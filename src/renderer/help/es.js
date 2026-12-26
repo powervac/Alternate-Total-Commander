@@ -214,6 +214,7 @@ HELP_TEXT.es = {
       id: 'extras', t: 'Más funciones',
       h: `<ul>
 <li><b>Emulador de ZX Spectrum:</b> <kbd>Enter</kbd> sobre un archivo <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> lo inicia en el emulador incluido (Unreal Speccy Portable); Archivos > <b>Ejecutar en el emulador ZX Spectrum</b> hace lo mismo.</li>
+<li><b>Otros emuladores (complementos):</b> <kbd>Enter</kbd> sobre un archivo de juego (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> y otros) o sobre un programa DOS (<code>.exe .com</code>) lo inicia en su emulador: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. La primera vez el programa ofrece descargar el emulador. Archivos > <b>Ejecutar en el emulador...</b> sirve para archivos zip (máquinas recreativas, juegos DOS) y para una carpeta con un juego DOS; Configuración > <b>Complementos (emuladores)...</b> los instala, actualiza y quita.</li>
 <li><b>WSL como disco:</b> las distribuciones de Linux instaladas aparecen en la lista de unidades como “WSL: nombre”; cualquier ruta <code>\\\\wsl$\\nombre\\...</code> es una carpeta normal.</li>
 <li><b>Arrastrar y soltar:</b> arrastre archivos de un panel a otra aplicación (desde discos remotos se descargan antes). Los archivos soltados en la consola SSH se suben a su carpeta actual.</li>
 <li><b>Barra de herramientas:</b> la fila de botones bajo el menú se puede mostrar u ocultar en Configuración > Mostrar barra de herramientas.</li>

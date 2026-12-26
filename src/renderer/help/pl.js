@@ -214,6 +214,7 @@ HELP_TEXT.pl = {
       id: 'extras', t: 'Dodatkowe możliwości',
       h: `<ul>
 <li><b>Emulator ZX Spectrum:</b> <kbd>Enter</kbd> na pliku <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> uruchamia go we wbudowanym emulatorze (Unreal Speccy Portable); Pliki > <b>Uruchom w emulatorze ZX Spectrum</b> robi to samo.</li>
+<li><b>Inne emulatory (wtyczki):</b> <kbd>Enter</kbd> na pliku gry (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> i innych) lub na programie DOS (<code>.exe .com</code>) uruchamia go w jego emulatorze: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. Za pierwszym razem program proponuje pobranie emulatora. Pliki > <b>Uruchom w emulatorze...</b> służy do plików zip (automaty, gry DOS) i do folderu z grą DOS; Konfiguracja > <b>Wtyczki (emulatory)...</b> instaluje je, aktualizuje i usuwa.</li>
 <li><b>WSL jako dysk:</b> zainstalowane dystrybucje Linuksa pojawiają się na liście dysków jako „WSL: nazwa”; każda ścieżka <code>\\\\wsl$\\nazwa\\...</code> to zwykły folder.</li>
 <li><b>Przeciąganie:</b> przeciągaj pliki z panelu do innej aplikacji (z dysków zdalnych są najpierw pobierane). Pliki upuszczone na konsolę SSH są wysyłane do jej bieżącego folderu.</li>
 <li><b>Pasek narzędzi:</b> rząd przycisków pod menu można pokazać lub ukryć w Konfiguracja > Pokaż pasek narzędzi.</li>

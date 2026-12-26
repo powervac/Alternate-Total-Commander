@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "sega",
+  "name": "Sega Mega Drive / Master System / Game Gear",
+  "title": "Sega",
+  "requires": ["ejs"],
+  "ext": ["smd", "gen", "sms", "gg"],
+  "menuExt": ["md", "bin", "sg", "zip", "7z"],
+  "ejs": {
+    "*": "segaMD",
+    "sms": "genesis_plus_gx",
+    "gg": "segaGG",
+    "sg": "genesis_plus_gx"
+  },
+  "license": "Genesis Plus GX license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/Genesis-Plus-GX",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/genesis_plus_gx-wasm.data", "to": "data/cores/genesis_plus_gx-wasm.data", "sha256": "190297a6f86757405090f1a2266f67dfe1a570a528c583434ed3641a5664f768" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/genesis_plus_gx.json", "to": "data/cores/reports/genesis_plus_gx.json", "sha256": "5936a8ce8d7f010d5bfdd8c3bba2b2414f103b3a703121e56f2724b24dbe7ff3" }
+  ]
+}

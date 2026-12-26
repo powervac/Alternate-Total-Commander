@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "amiga",
+  "name": "Commodore Amiga",
+  "title": "Amiga",
+  "requires": ["ejs"],
+  "ext": ["adf", "adz", "dms", "ipf", "hdf", "uae"],
+  "menuExt": ["lha", "zip", "hdz"],
+  "bios": {
+    "*": "kick34005.A500"
+  },
+  "ejs": {
+    "*": "amiga"
+  },
+  "license": "GPL-2.0 (PUAE, with the free AROS ROM)",
+  "source": "https://github.com/EmulatorJS/libretro-uae",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/puae-wasm.data", "to": "data/cores/puae-wasm.data", "sha256": "8b58d776244c650c872dcaaf8693a2d75fd92a5219c7250cf5be5f517b11f1b5" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/puae.json", "to": "data/cores/reports/puae.json", "sha256": "a49ac77870e383d85894aaf791aa21bd104488a40e726c0b7aba8113a55094c8" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "mame",
+  "name": "Arcade machines (MAME 2003-Plus)",
+  "title": "MAME",
+  "requires": ["ejs"],
+  "ext": [],
+  "menuExt": ["zip"],
+  "ejs": {
+    "*": "mame2003_plus"
+  },
+  "license": "MAME license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/mame2003-plus-libretro",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/mame2003_plus-wasm.data", "to": "data/cores/mame2003_plus-wasm.data", "sha256": "cb6d9c80a88b65d1579d16d02128a678f8d1cd3f51de1479e647cea27b13247b" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/mame2003_plus.json", "to": "data/cores/reports/mame2003_plus.json", "sha256": "bda548626942b8878beb6de3487043eea80e633bd53dd69e7bae7457373a48a1" }
+  ]
+}

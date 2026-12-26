@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "atari",
+  "name": "Atari 2600 / 5200 / 7800 / Lynx",
+  "title": "Atari",
+  "requires": ["ejs"],
+  "ext": ["a26", "a52", "a78", "lnx"],
+  "menuExt": ["bin"],
+  "bios": {
+    "a52": "5200.rom",
+    "lnx": "lynxboot.img"
+  },
+  "ejs": {
+    "*": "atari2600",
+    "a52": "atari5200",
+    "a78": "atari7800",
+    "lnx": "lynx"
+  },
+  "license": "GPL-2.0 (Stella, a5200, ProSystem), zlib (Handy)",
+  "source": "https://github.com/EmulatorJS/stella2014-libretro https://github.com/EmulatorJS/a5200 https://github.com/EmulatorJS/prosystem-libretro https://github.com/EmulatorJS/libretro-handy",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/stella2014-wasm.data", "to": "data/cores/stella2014-wasm.data", "sha256": "6c96c6b1746f3f05ca599066abe131a36c77ca61fc20a9e2a7560540457c487d" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/stella2014.json", "to": "data/cores/reports/stella2014.json", "sha256": "c9920b95db48f678294daa72a289c19846e74ba69ca6d6094a76fb9f560fb39a" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/a5200-wasm.data", "to": "data/cores/a5200-wasm.data", "sha256": "c82476478d6b70b9da80cccc27ca06a5fd85acf7cdd5643f230cc4d6777990ef" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/a5200.json", "to": "data/cores/reports/a5200.json", "sha256": "956ea9075dd5c54c9bb1d0d819df0a7b867df05d7727a808e66fb5411374aab1" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/prosystem-wasm.data", "to": "data/cores/prosystem-wasm.data", "sha256": "d3483e1c155c8d26e6b7b299c8ecc58c5abcfa0c5af5f03b75a55d219e71c3c8" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/prosystem.json", "to": "data/cores/reports/prosystem.json", "sha256": "e76f6a0fa395b175f6ddde0b574a3cb358dca0c359c6fd37e68b85a549ba21ee" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/handy-wasm.data", "to": "data/cores/handy-wasm.data", "sha256": "ab49f61338fcc3b79a945b02005815066c4d9aadb8de6ab59c408dc158aaeeff" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/handy.json", "to": "data/cores/reports/handy.json", "sha256": "995faa51abe88c8d68c1cbf044f2af63f7a0aca315c7c546d65cb63c57c8e60a" }
+  ]
+}

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Emulator</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="game"></div></div>
+<script>
+// Host page of the plugins that run on EmulatorJS (GPL-3.0). It is served for every plugin that "requires" ejs; the core and the settings
+// come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads }.
+window.openInEmulator = async function (launch) {
+  const plugin = await (await fetch('/plugin.json')).json();
+  const file = launch.files[0];
+  const ext = file.name.split('.').pop().toLowerCase();
+  window.EJS_player = '#game';
+  window.EJS_pathtodata = '/data/';
+  window.EJS_core = plugin.ejs[ext] || plugin.ejs['*'];
+  window.EJS_gameName = file.name.replace(/\.[^.]*$/, ''); // saved games are found by this name
+  window.EJS_gameUrl = file.url;
+  if (launch.bios) window.EJS_biosUrl = launch.bios;
+  window.EJS_threads = !!plugin.threads;
+  window.EJS_startOnLoaded = true;
+  window.EJS_disableAutoLang = false; // the texts of the emulator stay English: no translation files in the plugin
+  window.EJS_disableDatabases = true; // the files are on this computer already, no second copy in the browser cache
+  window.EJS_color = '#3a7bd5';
+  window.EJS_defaultOptions = { webgl2Enabled: 'enabled' }; // only the WebGL2 cores are in the plugins (Electron always has WebGL2)
+  window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads'];
+  window.EJS_Buttons = { netplay: false };
+  window.EJS_onGameStart = function () {
+    window.__emuStarted = true;
+    // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
+    setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
+  };
+  const s = document.createElement('script');
+  s.src = '/data/loader.js';
+  document.body.appendChild(s);
+};
+window.__emuReady = true;
+</script>
+</body>
+</html>

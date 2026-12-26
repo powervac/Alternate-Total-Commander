@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "snes",
+  "name": "Super Nintendo",
+  "title": "SNES",
+  "requires": ["ejs"],
+  "ext": ["sfc", "smc"],
+  "menuExt": ["fig", "swc", "zip", "7z"],
+  "ejs": {
+    "*": "snes"
+  },
+  "license": "Snes9x license (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/snes9x",
+  "fetch": [
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/snes9x-wasm.data", "to": "data/cores/snes9x-wasm.data", "sha256": "eaa0bcfce67673809886e50387a80a616b719502175db64c090d04c9d75958ee" },
+    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/snes9x.json", "to": "data/cores/reports/snes9x.json", "sha256": "dc7ac963eb7935a7ac78956235ac0b8912ec785c57026336825aa2ed8031b3ad" }
+  ]
+}

@@ -4,14 +4,15 @@
 // https://altcom.cc/plugins/catalog.json (made by tools/plugins.js, COMMANDER_PLUGINS_URL overrides the address in tests); every zip is
 // checked against the SHA-256 of the catalog. plugin-index.json (same tool) is the short list that is built into the program, so that it
 // knows which plugin opens which file before anything is downloaded. Plugins never run in the main process or in the main window:
-// emulator.js shows their page in a sandboxed window without access to the network. Format: plugins/README.md.
+// emulator.js shows their page in a sandboxed window without access to the network. The exception are native plugins ("native" in plugin.json:
+// a program of its own per system, started by pluginrun.js): they are installed only from the catalog. Format: plugins/README.md.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const yauzl = require('yauzl');
 
-const FORMAT = 1; // of plugin.json and catalog.json; a plugin with a higher number needs a newer program
+const FORMAT = 2; // of plugin.json; a plugin with a higher number needs a newer program and is not shown. 2 = native plugins
 const DEFAULT_URL = 'https://altcom.cc/plugins/catalog.json';
 const ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 const RESERVED = new Set(['app']); // emu://app/ is the built-in ZX Spectrum emulator
@@ -27,6 +28,13 @@ function isNewer(a, b) {
 const validId = (id) => typeof id === 'string' && ID_RE.test(id) && !RESERVED.has(id);
 const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
+/** native: { "win32-x64": { exe: "app/dosbox.exe" } }: the program of every system, a path inside the plugin */
+function nativeOk(m) {
+  if (!m.native || typeof m.native !== 'object' || (m.format || 1) < 2) return false; // format 1 would show it to programs that cannot start it
+  const all = Object.entries(m.native);
+  return all.length > 0 && all.every(([k, v]) => /^(win32|darwin|linux)-(x64|arm64)$/.test(k) && v && typeof v.exe === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(v.exe));
+}
+
 /** what is wrong with a plugin.json, '' when it is fine */
 function manifestProblem(m) {
   if (!m || typeof m !== 'object') return 'plugin.json is damaged';
@@ -34,6 +42,7 @@ function manifestProblem(m) {
   if (!/^\d+(\.\d+){0,3}$/.test(String(m.version || ''))) return 'plugin.json has no valid version';
   if ((m.format || 1) > FORMAT) return 'This plugin needs a newer version of the program';
   if (strings(m.requires).some((x) => !validId(x))) return 'plugin.json has a wrong "requires" list';
+  if (m.native !== undefined && !nativeOk(m)) return 'plugin.json has a wrong "native" list';
   return '';
 }
 
@@ -73,9 +82,10 @@ function unzip(file, dest) {
 }
 
 /**
- * opts: dir (where plugins live), index (built-in list), url (catalog), appVersion, log, onChange(id) before the files of a plugin change
+ * opts: dir (where plugins live), index (built-in list), url (catalog), appVersion, log, onChange(id) before the files of a plugin change,
+ * system (which program of a native plugin fits)
  */
-function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = () => {}, onChange = () => {} }) {
+function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system = `${process.platform}-${process.arch}`, log = () => {}, onChange = () => {} }) {
   let catalog = null; // the last one read from the site
   const busy = new Map(); // id -> promise of the installation that is running
 
@@ -88,8 +98,9 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
       return manifestProblem(m) ? null : m;
     } catch { return null; }
   }
+  const fits = (m) => !m.native || !!m.native[system]; // is there a program for this system?
   const folderOf = (id) => path.join(dir, id);
-  const installed = (id) => { if (!validId(id)) return null; const m = readManifest(folderOf(id)); return m && m.id === id ? m : null; };
+  const installed = (id) => { if (!validId(id)) return null; const m = readManifest(folderOf(id)); return m && m.id === id && fits(m) ? m : null; };
   function allInstalled() {
     let names = [];
     try { names = fs.readdirSync(dir); } catch { /* nothing installed yet */ }
@@ -118,7 +129,8 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
     if (!r.ok) throw new Error(r.status === 404 ? 'There are no plugins on the site yet' : `The plugin server answered HTTP ${r.status}`);
     const c = await r.json();
     if (!c || !Array.isArray(c.plugins)) throw new Error('The plugin catalog is damaged');
-    catalog = c.plugins.filter((p) => !manifestProblem(p) && /^[0-9a-f]{64}$/i.test(p.sha256 || ''));
+    // a native plugin has a file per system: files: { "win32-x64": { file, size, sha256 } }
+    catalog = c.plugins.filter((p) => !manifestProblem(p) && fits(p)).map((p) => (p.native ? { ...p, ...(p.files || {})[system], files: undefined } : p)).filter((p) => /^[0-9a-f]{64}$/i.test(p.sha256 || ''));
     return catalog;
   }
 
@@ -127,7 +139,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
     let error = '';
     if (online) try { await fetchCatalog(); } catch (e) { error = e.name === 'TimeoutError' ? 'The plugin server did not answer' : e.message === 'fetch failed' ? 'No connection to the plugin server' : e.message; }
     const map = new Map();
-    for (const p of index) map.set(p.id, { ...p, size: 0 });
+    for (const p of index) if (fits(p)) map.set(p.id, { ...p, size: 0 });
     for (const p of catalog || []) map.set(p.id, { ...map.get(p.id), ...p, latest: p.version, onSite: true });
     for (const m of allInstalled()) {
       const site = map.get(m.id) || {};
@@ -168,7 +180,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
   }
 
   /** unpacks beside the old version and swaps the folders, so a broken zip never damages an installed plugin */
-  async function putZip(zip, wantedId) {
+  async function putZip(zip, wantedId, trusted) {
     const tag = crypto.randomBytes(4).toString('hex');
     const fresh = path.join(dir, `.new-${tag}`), old = path.join(dir, `.old-${tag}`);
     await fsp.mkdir(fresh, { recursive: true });
@@ -180,6 +192,12 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
       if (bad) throw new Error(bad);
       if (wantedId && m.id !== wantedId) throw new Error('The file holds another plugin: ' + m.id);
       if (m.minApp && isNewer(m.minApp, appVersion)) throw new Error('This plugin needs a newer version of the program');
+      if (m.native) {
+        // its program runs without a sandbox: only the file that the catalog names, never a zip from somewhere else
+        if (!trusted) throw new Error('This plugin can only be downloaded from the list');
+        if (!fits(m)) throw new Error('This plugin is not made for this system');
+        await fsp.chmod(path.join(fresh, m.native[system].exe), 0o755);
+      }
       await onChange(m.id);
       const to = folderOf(m.id);
       const had = fs.existsSync(to);
@@ -204,7 +222,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
       const p = get(x);
       if (p.minApp && isNewer(p.minApp, appVersion)) throw new Error('This plugin needs a newer version of the program');
       const zip = await download(p, onProgress);
-      try { await putZip(zip, x); } finally { await fsp.rm(zip, { force: true }); }
+      try { await putZip(zip, x, true); } finally { await fsp.rm(zip, { force: true }); }
     }
     return { ok: true, installed: need };
   }
@@ -237,7 +255,10 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', log = ()
     return { ok: true };
   }
 
-  return { list, install, installFile, remove, installed, ready, folders, dir };
+  /** the program of an installed native plugin, '' for the others */
+  const program = (id) => { const m = installed(id); return m && m.native ? path.join(folderOf(id), m.native[system].exe) : ''; };
+
+  return { list, install, installFile, remove, installed, ready, folders, program, dir };
 }
 
 module.exports = { create, manifestProblem, isNewer, fileUrl, validId, DEFAULT_URL, FORMAT };

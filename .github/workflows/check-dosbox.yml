@@ -1,0 +1,58 @@
+name: Check DOSBox plugin
+
+# Starts the native plugin plugins/dosbox on Linux and macOS (tools/check-native-plugin.js). On macOS it also makes the archive of the program
+# out of the .dmg of DOSBox Staging, which only a Mac can open: artifact "dosbox-macos".
+on:
+  workflow_dispatch:
+  push:
+    branches: [dosbox-plugin]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - run: sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick libgl1-mesa-dri libgl1
+      - name: Needed libraries
+        run: |
+          node tools/plugins.js dosbox
+          mkdir x && cd x && unzip -q ../dist-plugins/dosbox-*-linux-x64.zip
+          ldd app/dosbox || true
+          chmod +x app/dosbox; ldd app/dosbox
+          objdump -T app/dosbox | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+      - run: xvfb-run -a -s "-screen 0 1280x1000x24" node tools/check-native-plugin.js shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+
+  mac-archive:
+    runs-on: macos-14
+    steps:
+      - name: The program from the .dmg
+        run: |
+          curl -fsSL -o m.dmg https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-macOS-v0.83.1.dmg
+          echo "a016f04c25b0c27cc3dfa4165cd7242feb36d647fc9b3e4990ca83257d1012ad  m.dmg" | shasum -a 256 -c
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/vol" m.dmg > /dev/null
+          ls -la vol
+          APP=$(ls -d vol/*.app)
+          cat "$APP/Contents/Info.plist" | grep -A1 -E 'CFBundleExecutable|LSMinimumSystemVersion|CFBundleIdentifier'
+          du -sh "$APP"/Contents/* "$APP"/Contents/Resources/* | sort -h | tail -15
+          echo "links:"; find "$APP" -type l
+          echo "executables:"; find "$APP" -type f -perm +111 | head -40
+          lipo -info "$APP"/Contents/MacOS/*
+          codesign -dvv "$APP" 2>&1; codesign --verify --deep --strict "$APP" && echo "signature ok"
+          spctl -a -vv "$APP" 2>&1 || true
+          xcrun stapler validate "$APP" 2>&1 || true

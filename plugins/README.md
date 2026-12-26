@@ -27,6 +27,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `bios`, `biosNeeded` | extension -> name of a file in the BIOS folder; extensions that do not start without it |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
+| `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |
 | `minApp` | the oldest version of the program that can run it |
 | `license`, `source` | required |
 | `fetch`, `append` | only for the build |
@@ -34,7 +35,28 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 The page (`index.html`) runs at `emu://<id>/` in a sandboxed window without network and without access to the program. It sets `window.__emuReady = true`
 and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the first file is the one that was started.
 
+## Native plugins (`dosbox`)
+
+`dosbox` is DOSBox Staging as an ordinary program. The web version has no dynamic core and crashes on programs with protected mode of their own (DJGPP /
+CWSDPMI, for example Quake); the native one runs Quake at about 160 frames per second.
+
+- One zip per system (`<id>-<version>-<system>.zip`), in the catalog under `files`. A system that is not in `native` does not see the plugin and keeps
+  the web version (`dos`). Today: only `win32-x64`. `format: 2` hides it from program versions up to 0.1.952, which cannot start it.
+- It runs **without a sandbox**. Therefore it is installed only from the catalog (never with "Install from file..."), no configuration file beside a game is
+  read, and secure mode is switched on after the folder of the game is mounted as C:, so that a game cannot mount other folders.
+- `fetch` entries may have `unzip` (folder inside the zip), `skip` and `system`. The manuals (41 MB) and the debugger are left out, the licences stay.
+- `mount` does not take paths with `%` or letters outside the code page, so DOSBox is started in the folder of the game and mounts `.`.
+- Which one starts (`pluginDos`): the native one when it is installed, else the web version; a go32 program always asks for the native one.
+
 ## Licences
 
 Snes9x, Genesis Plus GX and MAME 2003-Plus allow non-commercial use only. Never put games or copyrighted BIOS files into a plugin.
 The page and the emulator of `next` come from github.com/powervac/byte01.
+
+## DOSBox: why it is special
+
+- `keepZip`: EmulatorJS unpacks every zip and starts one file of it. DOSBox Pure must get the whole zip (drive C:), otherwise a game loses its folders.
+- `newerCore`: the core of EmulatorJS 4.2.3 crashes ("memory access out of bounds") on every game that DOSBox Pure knows by the name and size of a
+  file (its gamepad database; for example LEVEL5.MAP of Flashback). The build of July 2026 (`nightly` on the CDN) does not. It asks for EmulatorJS 4.3.0, the page
+  skips that check and connects the volume buttons to its other sound output. `nightly` changes: when the checksum does not fit any more, take
+  the files from the published `dos-<version>.zip` or test a newer build and run `--pin`. Test with a known game, not only with a small program of your own.

@@ -7,6 +7,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const HEADERS = {
@@ -23,6 +24,7 @@ const MAX_PACK = 1.5e9;
 
 const given = new Map(); // plugin id -> Map(number -> path of a file given to it)
 const windows = new Map(); // plugin id -> BrowserWindow
+const running = new Map(); // plugin id -> Set of the processes of a native plugin
 const temps = new Map(); // plugin id -> temporary files that go away with the window
 
 const extOf = (n) => path.extname(n).slice(1).toLowerCase();
@@ -91,6 +93,58 @@ async function isDosProgram(file) {
   } finally { await fh.close(); }
 }
 
+/** a program of DJGPP (Quake): it needs protected mode of its own (CWSDPMI), the web version of DOSBox crashes on it */
+async function isGo32(file) {
+  const fh = await fsp.open(file, 'r');
+  try {
+    const b = Buffer.alloc(4096);
+    const { bytesRead } = await fh.read(b, 0, b.length, 0);
+    return b.subarray(0, bytesRead).includes('go32stub');
+  } finally { await fh.close(); }
+}
+
+/** the name DOS shows for a file, '' when it cannot be told (names = all names of the folder) */
+function dosName(name, names) {
+  const plain = /^[A-Za-z0-9_!#$()@{}~-]{1,8}\.(exe|com|bat)$/i;
+  if (plain.test(name)) return name.toUpperCase();
+  // DOSBox makes ALONGN~1.EXE of "A long name.exe"; the number is sure only when no other name begins like this one
+  const stem = (n) => n.slice(0, n.lastIndexOf('.') < 0 ? undefined : n.lastIndexOf('.')).replace(/[ .]/g, '').slice(0, 6).toUpperCase();
+  const s = stem(name);
+  if (!/^[A-Za-z0-9_ -]+\.(exe|com|bat)$/i.test(name) || s.length < 6 || names.some((n) => n !== name && stem(n) === s)) return '';
+  return s + '~1' + path.extname(name).toUpperCase();
+}
+
+/**
+ * the arguments of DOSBox Staging; it is started in the folder of the game, which becomes drive C: ("mount" does not take every path, "." always
+ * works). After that secure mode: the game cannot mount other folders. Configuration files are not read: one beside the game could mount C:\.
+ */
+function dosboxArgs(start) {
+  const cmd = ['@echo off', 'mount c .', 'c:', 'config -securemode', 'cls'];
+  if (start) cmd.push((/\.BAT$/.test(start) ? 'call ' : '') + start, 'pause', 'exit'); // pause: what a program printed can be read
+  else cmd.push('dir /w');
+  return ['--noprimaryconf', '--nolocalconf', '--set', 'startup_verbosity=quiet', '--set', 'cpu_cycles_protected=max', ...cmd.flatMap((c) => ['-c', c])];
+}
+
+/** starts the program of a native plugin (DOSBox) with a DOS program or a folder */
+async function openNative(id, file, exe) {
+  const isDir = (await fsp.stat(file)).isDirectory();
+  const cwd = isDir ? file : path.dirname(file);
+  const start = isDir ? '' : dosName(path.basename(file), await fsp.readdir(cwd));
+  // detached: no console window on Windows, and the game goes on when Commander is closed
+  const env = { ...process.env };
+  if (env.APPIMAGE) delete env.LD_LIBRARY_PATH; // the libraries inside the AppImage of Commander are not for other programs
+  const p = spawn(exe, dosboxArgs(start), { cwd, detached: true, stdio: 'ignore', env });
+  const set = running.get(id) || new Set();
+  running.set(id, set.add(p));
+  const result = await new Promise((resolve) => {
+    p.on('error', (e) => { set.delete(p); resolve({ error: 'The emulator did not start: ' + e.message }); });
+    p.on('exit', (code) => { set.delete(p); resolve(code ? { error: `The emulator did not start (code ${code})` } : { ok: true }); });
+    setTimeout(() => resolve({ ok: true }), 1500);
+  });
+  p.unref();
+  return result;
+}
+
 /** a folder as a temporary zip (DOSBox gets a DOS program with everything beside it); start = the program DOSBox Pure starts by itself */
 async function packFolder(dir, tmpDir, start) {
   const yazl = require('yazl');
@@ -137,6 +191,7 @@ async function open({ id, file }, { plugins, BrowserWindow, biosDir, tmpDir }) {
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
+  if (m.native) return openNative(id, file, plugins.program(id));
   const st = await fsp.stat(file);
   let main = file, extra = [];
   const newTemps = [];
@@ -188,6 +243,8 @@ async function open({ id, file }, { plugins, BrowserWindow, biosDir, tmpDir }) {
 async function closeWindow(id) {
   const w = windows.get(id);
   if (w && !w.isDestroyed()) { w.destroy(); await new Promise((r) => setTimeout(r, 200)); }
+  const list = [...(running.get(id) || [])];
+  await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(r, 3000); })));
 }
 
-module.exports = { respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram };
+module.exports = { respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isGo32, dosName, dosboxArgs };

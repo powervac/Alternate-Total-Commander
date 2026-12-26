@@ -16,6 +16,7 @@
    "zip",
    "hdz"
   ],
+  "format": 1,
   "license": "GPL-2.0 (PUAE, with the free AROS ROM)",
   "source": "https://github.com/EmulatorJS/libretro-uae"
  },
@@ -32,6 +33,7 @@
   "menuExt": [
    "bin"
   ],
+  "format": 1,
   "license": "GPL-2.0 (Stella, a5200, ProSystem), zlib (Handy)",
   "source": "https://github.com/EmulatorJS/stella2014-libretro https://github.com/EmulatorJS/a5200 https://github.com/EmulatorJS/prosystem-libretro https://github.com/EmulatorJS/libretro-handy"
  },
@@ -55,13 +57,14 @@
    "nib",
    "zip"
   ],
+  "format": 1,
   "license": "GPL-2.0 (VICE)",
   "source": "https://github.com/EmulatorJS/vice-libretro"
  },
  {
   "id": "dos",
   "name": "DOS (DOSBox Pure)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "ext": [],
   "menuExt": [
    "exe",
@@ -75,13 +78,39 @@
   ],
   "folders": true,
   "dosPrograms": true,
+  "format": 1,
   "license": "GPL-2.0 (DOSBox Pure)",
   "source": "https://github.com/EmulatorJS/dosbox-pure"
  },
  {
+  "id": "dosbox",
+  "name": "DOS, fast (DOSBox Staging)",
+  "version": "1.0.1",
+  "ext": [],
+  "menuExt": [
+   "exe",
+   "com",
+   "bat"
+  ],
+  "folders": true,
+  "dosPrograms": true,
+  "native": {
+   "win32-x64": {
+    "exe": "app/dosbox.exe"
+   },
+   "linux-x64": {
+    "exe": "app/dosbox"
+   }
+  },
+  "format": 2,
+  "license": "GPL-2.0 (DOSBox Staging)",
+  "source": "https://github.com/dosbox-staging/dosbox-staging/tree/v0.83.1"
+ },
+ {
   "id": "ejs",
   "name": "EmulatorJS",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "format": 1,
   "hidden": true,
   "license": "GPL-3.0",
   "source": "https://github.com/EmulatorJS/EmulatorJS"
@@ -99,6 +128,7 @@
    "zip",
    "7z"
   ],
+  "format": 1,
   "license": "GPL-2.0 (Gambatte), MPL-2.0 (mGBA)",
   "source": "https://github.com/EmulatorJS/gambatte-libretro https://github.com/EmulatorJS/mgba"
  },
@@ -110,6 +140,7 @@
   "menuExt": [
    "zip"
   ],
+  "format": 1,
   "license": "MAME license (non-commercial use only)",
   "source": "https://github.com/EmulatorJS/mame2003-plus-libretro"
  },
@@ -124,6 +155,7 @@
   "menuExt": [
    "rom"
   ],
+  "format": 1,
   "license": "GPL-2.0 (blueMSX), BSD (C-BIOS)",
   "source": "https://github.com/libretro/blueMSX-libretro http://cbios.sourceforge.net"
  },
@@ -141,6 +173,7 @@
    "zip",
    "7z"
   ],
+  "format": 1,
   "license": "GPL-2.0 (FCEUmm)",
   "source": "https://github.com/EmulatorJS/libretro-fceumm"
  },
@@ -161,6 +194,7 @@
    "scl",
    "kdi"
   ],
+  "format": 1,
   "license": "Byte Emulator by powervac",
   "source": "https://github.com/powervac/byte01"
  },
@@ -181,6 +215,7 @@
    "zip",
    "7z"
   ],
+  "format": 1,
   "license": "Genesis Plus GX license (non-commercial use only)",
   "source": "https://github.com/EmulatorJS/Genesis-Plus-GX"
  },
@@ -198,6 +233,7 @@
    "zip",
    "7z"
   ],
+  "format": 1,
   "license": "Snes9x license (non-commercial use only)",
   "source": "https://github.com/EmulatorJS/snes9x"
  }

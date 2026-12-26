@@ -114,7 +114,7 @@ test('addresses and ids', () => {
   for (const f of ['https://evil.example/a.zip', '//evil.example/a.zip', '../a.zip', 'a.exe', '', null]) assert.throws(() => fileUrl(cat, f), String(f));
   assert.throws(() => create({ dir: 'x', url: 'http://altcom.cc/plugins/catalog.json' }), /https/);
   for (const id of ['app', 'A', '..', 'a/b', '']) assert.ok(manifestProblem(manifest(id)), id);
-  assert.match(manifestProblem(manifest('ok', { format: 2 })), /newer version/);
+  assert.match(manifestProblem(manifest('ok', { format: 3 })), /newer version/);
   assert.ok(isNewer('1.0.10', '1.0.9') && !isNewer('1.0', '1.0.0'));
 });
 
@@ -155,6 +155,47 @@ test('the folder of a DOS game is packed with the program to start', async (t) =
   assert.ok(z.includes('sub/data.dat') && z.includes('AUTOBOOT.DBP') );
   assert.ok(!(await text('a long name.exe')).includes('AUTOBOOT.DBP'));
   assert.ok(!(await text('')).includes('AUTOBOOT.DBP'));
+});
+
+test('a native plugin: the file of this system, never from a zip of the user', async (t) => {
+  const s = await site(t);
+  const native = { 'win32-x64': { exe: 'app/a.exe' }, 'linux-x64': { exe: 'app/a' } };
+  const m = manifest('dosbox', { format: 2, native });
+  await s.put(m, { 'app/a.exe': 'W' });
+  const zip = path.join(s.dir, 'x.zip');
+  fs.writeFileSync(zip, await pack(m, { 'app/a.exe': 'W' }));
+  // the catalog as tools/plugins.js writes it: a file per system
+  await s.put(m, { 'app/a.exe': 'W' }, { files: { 'win32-x64': { file: 'dosbox-1.0.0.zip', size: 5, sha256: crypto.createHash('sha256').update(await pack(m, { 'app/a.exe': 'W' })).digest('hex') } }, sha256: undefined, file: undefined, size: undefined });
+  const p = s.make({ system: 'win32-x64' });
+  await assert.rejects(p.installFile(zip), /only be downloaded from the list/);
+  assert.strictEqual((await p.list({ online: true })).plugins[0].size, 5);
+  await p.install('dosbox');
+  assert.strictEqual(p.program('dosbox'), path.join(s.dir, 'dosbox', 'app', 'a.exe'));
+  // no program for this system: not in the list, not usable
+  const mac = s.make({ system: 'darwin-arm64', index: [m] });
+  assert.deepStrictEqual((await mac.list({ online: true })).plugins, []);
+  await assert.rejects(mac.install('dosbox'), /not on the site/);
+  // a system without a file in the catalog
+  await assert.rejects(s.make({ system: 'linux-x64', dir: path.join(s.dir, 'other') }).install('dosbox'), /not on the site/);
+  for (const exe of ['../a.exe', '/a.exe', 'C:/a.exe', 'app/../../a.exe', '']) assert.ok(manifestProblem({ ...m, native: { 'win32-x64': { exe } } }), exe);
+  assert.ok(manifestProblem({ ...m, format: 1 }), 'format 1 would show it to old programs');
+});
+
+test('DOSBox: names, arguments, go32 programs', async (t) => {
+  const { dosName, dosboxArgs, isGo32 } = run;
+  assert.strictEqual(dosName('quake.exe', []), 'QUAKE.EXE');
+  assert.strictEqual(dosName('A long name.exe', ['A long name.exe', 'b.txt']), 'ALONGN~1.EXE');
+  assert.strictEqual(dosName('A long name.exe', ['A long name.exe', 'a longn.txt']), '');
+  for (const n of ['игра.exe', '100%.exe', 'a&b.exe', 'a"b.exe']) assert.strictEqual(dosName(n, [n]), '', n);
+  const cmds = (a) => a.filter((x, i) => a[i - 1] === '-c');
+  assert.deepStrictEqual(cmds(dosboxArgs('RUN.BAT')).slice(-3), ['call RUN.BAT', 'pause', 'exit']);
+  for (const s of ['', 'A.EXE']) { const c = cmds(dosboxArgs(s)); assert.ok(c.indexOf('config -securemode') > c.indexOf('mount c .') && c.indexOf('config -securemode') < 4); }
+  assert.ok(!cmds(dosboxArgs('')).includes('exit'));
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'q.exe'), 'MZ....go32stub, v 2.02');
+  fs.writeFileSync(path.join(dir, 'e.exe'), 'MZ');
+  assert.deepStrictEqual([await isGo32(path.join(dir, 'q.exe')), await isGo32(path.join(dir, 'e.exe'))], [true, false]);
 });
 
 test('plugins/ and the list inside the program agree (node tools/plugins.js --index)', () => {

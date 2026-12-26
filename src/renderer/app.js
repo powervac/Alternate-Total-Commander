@@ -101,12 +101,13 @@ function openModal(box) {
 /** letter of a key by its position on the keyboard, so shortcuts also work with a Russian (or any other) layout: Ctrl+С = Ctrl+C */
 const keyLetter = (e) => (/^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : String(e.key).toLowerCase());
 
-function dialog({ title, text, input, inputType, buttons }) {
+function dialog({ title, text, note, input, inputType, buttons }) {
   return new Promise((resolve) => {
     const box = document.createElement('div');
     box.className = 'dlg';
     box.innerHTML =
       `<div class="dlg-title">${esc(title)}</div><div class="dlg-body"><div class="dlg-text">${esc(text || '')}</div>` +
+      (note ? `<div class="dlg-text dlg-note" translate="no">${esc(note)}</div>` : '') + // data (names, sizes): never translated
       (input !== undefined ? `<input class="dlg-input" spellcheck="false"${inputType === 'password' ? ' type="password" autocomplete="off"' : ''}>` : '') +
       '</div><div class="dlg-btns"></div>';
     const inp = $('.dlg-input', box);
@@ -2157,7 +2158,7 @@ const MENUS = [
     '-',
     { l: 'Check for Updates...', f: () => checkForUpdates(false) },
     { l: 'File index (fast search)...', f: () => openIndexDialog() },
-    { l: 'Plugins (emulators)...', f: () => openPlugins() },
+    { l: 'Download Additional Software...', f: () => openConfig('software') },
     { l: 'Language...', f: () => openLanguageDialog() },
     '-',
     { l: () => (themeMode() === 'on' ? '✓  ' : '    ') + 'Dark mode: On', f: () => setThemeMode('on') },

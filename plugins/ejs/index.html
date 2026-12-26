@@ -12,7 +12,24 @@
 <div id="wrap"><div id="game"></div></div>
 <script>
 // Host page of the plugins that run on EmulatorJS (GPL-3.0). It is served for every plugin that "requires" ejs; the core and the settings
-// come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads }.
+// come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads, keepZip, newerCore }.
+// Newer cores play through Web Audio themselves, the volume and mute buttons of EmulatorJS know only the OpenAL output of older ones: all sound
+// goes through one gain node, which is shown to EmulatorJS as the only OpenAL source.
+function volumeOf(emu) {
+  let gain = null;
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode) || this === gain) return connect.call(this, to, ...rest);
+    if (!gain || gain.context !== this.context) {
+      gain = this.context.createGain();
+      gain.gain.value = emu.muted ? 0 : emu.volume;
+      connect.call(gain, to);
+      if (emu.Module && emu.Module.AL) emu.Module.AL.currentCtx = { audioCtx: this.context, sources: [{ gain }] };
+    }
+    return connect.call(this, gain, ...rest);
+  };
+}
+
 window.openInEmulator = async function (launch) {
   const plugin = await (await fetch('/plugin.json')).json();
   const file = launch.files[0];
@@ -36,6 +53,22 @@ window.openInEmulator = async function (launch) {
     // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
     setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
   };
+  if (plugin.keepZip || plugin.newerCore) {
+    let emu;
+    Object.defineProperty(window, 'EJS_emulator', { configurable: true, get: () => emu, set(e) {
+      emu = e;
+      // the core was built for the next EmulatorJS and tested with this one
+      if (plugin.newerCore) { e.checkCoreCompatibility = function () {}; volumeOf(e); }
+      if (!plugin.keepZip) return;
+      // EmulatorJS unpacks every zip and starts one file of it; DOSBox Pure needs the whole zip: it becomes drive C:
+      const unpack = e.checkCompression;
+      e.checkCompression = function (data, text, onFile) {
+        if (text !== this.localization('Decompress Game Data')) return unpack.call(this, data, text, onFile); // the core itself is packed too
+        onFile('!!notCompressedData', data);
+        return Promise.resolve({ '!!notCompressedData': data });
+      };
+    } });
+  }
   const s = document.createElement('script');
   s.src = '/data/loader.js';
   document.body.appendChild(s);

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "id": "dos",
   "name": "DOS (DOSBox Pure)",
   "title": "DOSBox",
@@ -14,10 +14,12 @@
     "*": "dos"
   },
   "threads": true,
+  "keepZip": true,
+  "newerCore": true,
   "license": "GPL-2.0 (DOSBox Pure)",
   "source": "https://github.com/EmulatorJS/dosbox-pure",
   "fetch": [
-    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/dosbox_pure-thread-wasm.data", "to": "data/cores/dosbox_pure-thread-wasm.data", "sha256": "d96b657d3f2be94fec41531575e2afafd1f3cceed046b73ca34d69564aa4cc11" },
-    { "url": "https://cdn.emulatorjs.org/4.2.3/data/cores/reports/dosbox_pure.json", "to": "data/cores/reports/dosbox_pure.json", "sha256": "2ed89393fc41fcb9c551bc2dacefcd8b4b041778c7aef23636275693e7ea6b51" }
+    { "url": "https://cdn.emulatorjs.org/nightly/data/cores/dosbox_pure-thread-wasm.data", "to": "data/cores/dosbox_pure-thread-wasm.data", "sha256": "cf11e97d63bf136fce0e7c67c23a8776a8f2b5c882ee7bdabf9cfdb9436d508a" },
+    { "url": "https://cdn.emulatorjs.org/nightly/data/cores/reports/dosbox_pure.json", "to": "data/cores/reports/dosbox_pure.json", "sha256": "09c8b985e2aed56b4c9f13fc26c52f0efcb78801c520fbaa9960a3abaa0dfbd1" }
   ]
 }

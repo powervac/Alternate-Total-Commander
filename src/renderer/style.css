@@ -753,10 +753,15 @@ body.find-window .dlg.search > .dlg-body { padding: 4px 6px 2px; }
 body.find-window .dlg.search > .dlg-btns { padding: 4px 6px 6px; }
 .s-drvbox { min-width: 170px; }
 .s-drvbox .it { display: flex; align-items: center; gap: 6px; }
-.dlg.plg { width: 640px; max-width: 94vw; }
-.plg-list { max-height: 420px; overflow: auto; border: 1px solid rgba(128, 128, 128, .45); }
+.plg-list { height: 290px; overflow: auto; border: 1px solid rgba(128, 128, 128, .45); }
 .plg-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
-.plg-info { flex: 1; min-width: 0; }
-.plg-info .s-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plg-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.plg-txt { min-width: 0; }
+.plg-st { opacity: .75; white-space: nowrap; }
+.plg-state { white-space: pre-line; }
+.plg-btns { display: flex; align-items: center; gap: 6px; }
+.plg-sum { flex: 1; opacity: .75; }
+.dlg-note { font-weight: 600; margin-top: 8px; }
+.plg-info .s-hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plg-ver { opacity: .7; }
 .plg-pick { width: 100%; margin-top: 6px; }

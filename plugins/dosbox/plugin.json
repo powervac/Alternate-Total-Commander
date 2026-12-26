@@ -1,0 +1,21 @@
+{
+  "format": 2,
+  "version": "1.0.1",
+  "id": "dosbox",
+  "name": "DOS, fast (DOSBox Staging)",
+  "title": "DOSBox",
+  "ext": [],
+  "menuExt": ["exe", "com", "bat"],
+  "folders": true,
+  "dosPrograms": true,
+  "native": {
+    "win32-x64": { "exe": "app/dosbox.exe" },
+    "linux-x64": { "exe": "app/dosbox" }
+  },
+  "license": "GPL-2.0 (DOSBox Staging)",
+  "source": "https://github.com/dosbox-staging/dosbox-staging/tree/v0.83.1",
+  "fetch": [
+    { "url": "https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-windows-x64-v0.83.1.zip", "to": "app/", "sha256": "22026101687c74f6d7b5443a114a3236f419d3651b20d09aec973031e8a1aec0", "system": "win32-x64", "unzip": "dosbox-staging-v0.83.1/", "skip": ["dosbox_with_debugger.exe", "resources/docs/"] },
+    { "url": "https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-linux-x86_64-v0.83.1.tar.xz", "to": "app/", "sha256": "3c7c925e28a5c88ae9f9f1a315ad07d91176b135fbe5f6f240eeee148ed176b0", "system": "linux-x64", "unzip": "dosbox-staging-linux-x86_64-0.83.1-8888e/", "skip": ["resources/docs/"] }
+  ]
+}

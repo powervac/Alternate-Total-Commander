@@ -213,8 +213,7 @@ HELP_TEXT.uk = {
     {
       id: 'extras', t: 'Додаткові можливості',
       h: `<ul>
-<li><b>Емулятор ZX Spectrum:</b> <kbd>Enter</kbd> на файлі <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> запускає його у вбудованому емуляторі (Unreal Speccy Portable); Файли > <b>Запустити в емуляторі ZX Spectrum</b> робить те саме.</li>
-<li><b>Інші емулятори (плагіни):</b> <kbd>Enter</kbd> на файлі гри (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> та інших) або на програмі DOS (<code>.exe .com</code>) запускає її у своєму емуляторі: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. Уперше програма запропонує завантажити емулятор. Файли > <b>Запустити в емуляторі...</b> потрібен для zip-файлів (ігрові автомати, ігри DOS) і для папки з грою DOS; Конфігурація > <b>Плагіни (емулятори)...</b> встановлює, оновлює та видаляє їх.</li>
+<li><b>Інші емулятори (плагіни):</b> <kbd>Enter</kbd> на файлі гри (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> та інших) або на програмі DOS (<code>.exe .com</code>) запускає її у своєму емуляторі: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Уперше програма запропонує завантажити емулятор. Файли > <b>Запустити в емуляторі...</b> потрібен для zip-файлів (ігрові автомати, ігри DOS) і для папки з грою DOS; Конфігурація > <b>Плагіни (емулятори)...</b> встановлює, оновлює та видаляє їх.</li>
 <li><b>WSL як диск:</b> встановлені дистрибутиви Linux з’являються в списку дисків як «WSL: ім’я»; будь-який шлях <code>\\\\wsl$\\ім’я\\...</code> — звичайна тека.</li>
 <li><b>Перетягування:</b> перетягуйте файли з панелі в іншу програму (з віддалених дисків вони спершу завантажуються). Файли, кинуті на консоль SSH, завантажуються в її поточну теку.</li>
 <li><b>Панель кнопок:</b> ряд кнопок під меню можна показати або сховати в Налаштування > Показати панель інструментів.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.uk = {
 <ul>
 <li>Сайт: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; новини кожної версії: <a href="#" data-u="https://altcom.cc/changelog.html">список змін</a>.</li>
 <li>Вихідний код і звернення: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (ліцензія MIT).</li>
-<li>Створено на Electron. Сторонні компоненти: емулятор ZX Spectrum Unreal Speccy Portable (GPL-3.0), ffmpeg і 7-Zip для конвертації й архівів, xterm.js для консолі SSH, ssh2 і basic-ftp для підключень, шрифт Inter. Повний список — у README проєкту.</li>
+<li>Створено на Electron. Сторонні компоненти: ffmpeg і 7-Zip для конвертації й архівів, xterm.js для консолі SSH, ssh2 і basic-ftp для підключень, шрифт Inter. Повний список — у README проєкту.</li>
 </ul>
 <p>Вашу версію та перевірку оновлень можна знайти в <b>Про програму > Про програму Alternate Commander...</b>.</p>`,
     },

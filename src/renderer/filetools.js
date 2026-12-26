@@ -346,14 +346,6 @@ async function checkForUpdates(silent) {
   return openAbout({ result: r });
 }
 
-// ---------------------------------------------------------------- ZX Spectrum emulator (Unreal Speccy Portable)
-const SPECCY_EXT = new Set(['trd', 'scl', 'tap', 'tzx', 'z80', 'sna', 'szx', 'fdi', 'td0', 'udi', 'csw', 'hob']);
-const isSpeccyFile = (n) => SPECCY_EXT.has(splitExt(n)[1].toLowerCase());
-async function openEmulator(file) {
-  const r = await api.emuOpen({ file });
-  if (r && r.error) msg('ZX Spectrum emulator', r.error);
-}
-
 // ---------------------------------------------------------------- import of WinSCP sessions (Net > Import from WinSCP...)
 async function openWinscpImport(iniPath) {
   if (modalCount > 0) return;

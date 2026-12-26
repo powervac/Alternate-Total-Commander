@@ -213,8 +213,7 @@ HELP_TEXT.de = {
     {
       id: 'extras', t: 'Weitere Funktionen',
       h: `<ul>
-<li><b>ZX-Spectrum-Emulator:</b> <kbd>Enter</kbd> auf einer Datei <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> startet sie im eingebauten Emulator (Unreal Speccy Portable); Dateien > <b>Im ZX-Spectrum-Emulator starten</b> macht dasselbe.</li>
-<li><b>Weitere Emulatoren (Plugins):</b> <kbd>Enter</kbd> auf einer Spieldatei (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> und andere) oder auf einem DOS-Programm (<code>.exe .com</code>) startet sie im passenden Emulator: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. Beim ersten Mal bietet das Programm an, den Emulator herunterzuladen. Dateien > <b>Im Emulator starten...</b> ist für ZIP-Dateien (Spielautomaten, DOS-Spiele) und für einen Ordner mit einem DOS-Spiel; Konfiguration > <b>Plugins (Emulatoren)...</b> installiert, aktualisiert und entfernt sie.</li>
+<li><b>Weitere Emulatoren (Plugins):</b> <kbd>Enter</kbd> auf einer Spieldatei (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> und andere) oder auf einem DOS-Programm (<code>.exe .com</code>) startet sie im passenden Emulator: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Beim ersten Mal bietet das Programm an, den Emulator herunterzuladen. Dateien > <b>Im Emulator starten...</b> ist für ZIP-Dateien (Spielautomaten, DOS-Spiele) und für einen Ordner mit einem DOS-Spiel; Konfiguration > <b>Plugins (Emulatoren)...</b> installiert, aktualisiert und entfernt sie.</li>
 <li><b>WSL als Laufwerk:</b> Die installierten Linux-Distributionen erscheinen in der Laufwerksliste als „WSL: Name“; jeder Pfad <code>\\\\wsl$\\Name\\...</code> ist ein gewöhnlicher Ordner.</li>
 <li><b>Ziehen und Ablegen:</b> Ziehen Sie Dateien aus einem Panel in eine andere Anwendung (von entfernten Laufwerken werden sie zuvor geladen). Auf die SSH-Konsole gezogene Dateien werden in deren aktuellen Ordner hochgeladen.</li>
 <li><b>Symbolleiste:</b> Die Schaltflächenreihe unter dem Menü lässt sich unter Konfiguration > Symbolleiste anzeigen ein- oder ausblenden.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.de = {
 <ul>
 <li>Website: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; Neuigkeiten jeder Version: <a href="#" data-u="https://altcom.cc/changelog.html">Änderungsliste</a>.</li>
 <li>Quellcode und Issues: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (MIT-Lizenz).</li>
-<li>Gebaut mit Electron. Komponenten von Dritten: der ZX-Spectrum-Emulator Unreal Speccy Portable (GPL-3.0), ffmpeg und 7-Zip für Konvertierung und Archive, xterm.js für die SSH-Konsole, ssh2 und basic-ftp für die Verbindungen sowie die Schrift Inter. Die vollständige Liste steht in der README des Projekts.</li>
+<li>Gebaut mit Electron. Komponenten von Dritten: ffmpeg und 7-Zip für Konvertierung und Archive, xterm.js für die SSH-Konsole, ssh2 und basic-ftp für die Verbindungen sowie die Schrift Inter. Die vollständige Liste steht in der README des Projekts.</li>
 </ul>
 <p>Ihre Version und die Update-Suche finden Sie unter <b>Info > Info zu Alternate Commander...</b>.</p>`,
     },

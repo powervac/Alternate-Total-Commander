@@ -213,8 +213,7 @@ HELP_TEXT.be = {
     {
       id: 'extras', t: 'Дадатковыя магчымасці',
       h: `<ul>
-<li><b>Эмулятар ZX Spectrum:</b> <kbd>Enter</kbd> на файле <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> запускае яго ва ўбудаваным эмулятары (Unreal Speccy Portable); Файлы > <b>Запусціць у эмулятары ZX Spectrum</b> робіць тое ж.</li>
-<li><b>Іншыя эмулятары (плагіны):</b> <kbd>Enter</kbd> на файле гульні (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> і іншых) або на праграме DOS (<code>.exe .com</code>) запускае яе ў сваім эмулятары: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. Першы раз праграма прапануе спампаваць эмулятар. Файлы > <b>Запусціць у эмулятары...</b> патрэбны для zip-файлаў (гульнявыя аўтаматы, гульні DOS) і для папкі з гульнёй DOS; Канфігурацыя > <b>Плагіны (эмулятары)...</b> ставіць, абнаўляе і выдаляе іх.</li>
+<li><b>Іншыя эмулятары (плагіны):</b> <kbd>Enter</kbd> на файле гульні (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> і іншых) або на праграме DOS (<code>.exe .com</code>) запускае яе ў сваім эмулятары: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Першы раз праграма прапануе спампаваць эмулятар. Файлы > <b>Запусціць у эмулятары...</b> патрэбны для zip-файлаў (гульнявыя аўтаматы, гульні DOS) і для папкі з гульнёй DOS; Канфігурацыя > <b>Плагіны (эмулятары)...</b> ставіць, абнаўляе і выдаляе іх.</li>
 <li><b>WSL як дыск:</b> усталяваныя дыстрыбутывы Linux з’яўляюцца ў спісе дыскаў як «WSL: імя»; любы шлях <code>\\\\wsl$\\імя\\...</code> — звычайная папка.</li>
 <li><b>Перацягванне:</b> перацягвайце файлы з панэлі ў іншую праграму (з аддаленых дыскаў яны спачатку спампоўваюцца). Файлы, кінутыя на кансоль SSH, загружаюцца ў яе бягучую папку.</li>
 <li><b>Панэль кнопак:</b> шэраг кнопак пад меню можна паказаць або схаваць у Налады > Паказаць панэль інструментаў.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.be = {
 <ul>
 <li>Сайт: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; навіны кожнай версіі: <a href="#" data-u="https://altcom.cc/changelog.html">спіс змен</a>.</li>
 <li>Зыходны код і звароты: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (ліцэнзія MIT).</li>
-<li>Створана на Electron. Староннія кампаненты: эмулятар ZX Spectrum Unreal Speccy Portable (GPL-3.0), ffmpeg і 7-Zip для канвертацыі і архіваў, xterm.js для кансолі SSH, ssh2 і basic-ftp для падключэнняў, шрыфт Inter. Поўны спіс — у README праекта.</li>
+<li>Створана на Electron. Староннія кампаненты: ffmpeg і 7-Zip для канвертацыі і архіваў, xterm.js для кансолі SSH, ssh2 і basic-ftp для падключэнняў, шрыфт Inter. Поўны спіс — у README праекта.</li>
 </ul>
 <p>Вашу версію і праверку абнаўленняў можна знайсці ў <b>Пра праграму > Пра праграму Alternate Commander...</b>.</p>`,
     },

@@ -82,7 +82,6 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('catalog:progress', h);
     return () => ipcRenderer.removeListener('catalog:progress', h);
   },
-  emuOpen: inv('emu:open'),
   winscpList: inv('winscp:list'),
   ftpConnect: inv('ftp:connect'),
   davConnect: inv('dav:connect'),
@@ -93,7 +92,6 @@ contextBridge.exposeInMainWorld('api', {
   keysRead: inv('keys:read'),
   keysWrite: inv('keys:write'),
   keysInspect: inv('keys:inspect'),
-  emuAvailable: inv('emu:available'),
   pluginsList: inv('plugins:list'),
   pluginsInstall: inv('plugins:install'),
   pluginsInstallFile: inv('plugins:installFile'),

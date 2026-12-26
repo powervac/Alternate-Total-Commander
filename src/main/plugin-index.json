@@ -179,20 +179,23 @@
  },
  {
   "id": "next",
-  "name": "ZX Spectrum Next",
-  "version": "1.0.0",
+  "name": "ZX Spectrum, Byte, ZX Spectrum Next",
+  "version": "1.1.0",
   "ext": [
+   "trd",
+   "scl",
+   "tap",
+   "tzx",
+   "z80",
+   "sna",
+   "fdi",
+   "hob",
    "nex",
    "nxs"
   ],
   "menuExt": [
-   "sna",
-   "z80",
-   "tap",
-   "tzx",
-   "trd",
-   "scl",
-   "kdi"
+   "kdi",
+   "wav"
   ],
   "format": 1,
   "license": "Byte Emulator by powervac",

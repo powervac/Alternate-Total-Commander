@@ -213,8 +213,7 @@ HELP_TEXT.en = {
     {
       id: 'extras', t: 'More features',
       h: `<ul>
-<li><b>ZX Spectrum emulator:</b> <kbd>Enter</kbd> on a <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> file starts it in the built-in emulator (Unreal Speccy Portable); Files > <b>Run in ZX Spectrum Emulator</b> does the same.</li>
-<li><b>Other emulators (plugins):</b> <kbd>Enter</kbd> on a game file (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> and others) or on a DOS program (<code>.exe .com</code>) starts it in its emulator: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. When the emulator is not installed yet, the program says that the file cannot be opened and offers to download the emulator; after that the file starts at once. Files > <b>Run in Emulator...</b> is for zip files (arcade machines, DOS games) and for a folder with a DOS game; Configuration > <b>Download Additional Software...</b> has the list of all emulators: tick the ones you want and press Download; they are also updated and removed there.</li>
+<li><b>Other emulators (plugins):</b> <kbd>Enter</kbd> on a game file (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> and others) or on a DOS program (<code>.exe .com</code>) starts it in its emulator: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. When the emulator is not installed yet, the program says that the file cannot be opened and offers to download the emulator; after that the file starts at once. Files > <b>Run in Emulator...</b> is for zip files (arcade machines, DOS games) and for a folder with a DOS game; Configuration > <b>Download Additional Software...</b> has the list of all emulators: tick the ones you want and press Download; they are also updated and removed there.</li>
 <li><b>WSL as a disk:</b> the installed Linux distributions appear in the drive list as "WSL: name"; any <code>\\\\wsl$\\name\\...</code> path is an ordinary folder.</li>
 <li><b>Drag and drop:</b> drag files out of a panel into another application (from remote disks they are downloaded first). Files dropped onto the SSH console are uploaded to its current folder.</li>
 <li><b>Toolbar:</b> the row of buttons below the menu can be shown or hidden in Configuration > Show toolbar.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.en = {
 <ul>
 <li>Website: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; news of every version: <a href="#" data-u="https://altcom.cc/changelog.html">changelog</a>.</li>
 <li>Source code and issues: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (MIT license).</li>
-<li>Made with Electron. Third-party parts: the ZX Spectrum emulator Unreal Speccy Portable (GPL-3.0), ffmpeg and 7-Zip for conversion and archives, xterm.js for the SSH console, ssh2 and basic-ftp for the connections, and the font Inter. The full list is in the README of the project.</li>
+<li>Made with Electron. Third-party parts: ffmpeg and 7-Zip for conversion and archives, xterm.js for the SSH console, ssh2 and basic-ftp for the connections, and the font Inter. The full list is in the README of the project.</li>
 </ul>
 <p>Your version and the update check are in <b>About > About Alternate Commander...</b>.</p>`,
     },

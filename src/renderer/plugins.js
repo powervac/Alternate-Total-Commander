@@ -51,7 +51,8 @@ function pluginSize(p) {
 
 /** the emulator of a file is not here: offers to download it -> true when it can be used now */
 async function pluginNeed(p, name) {
-  if (p.installed && p.ready) return true;
+  const ext = splitExt(name)[1].toLowerCase(), old = (x) => (x.newExt || []).includes(ext) && !x.ext.includes(ext); // an older version that does not know this type yet
+  if (p.installed && p.ready && !old(p)) return true;
   // the size comes from the site; a slow or missing connection must not hold the question back
   await Promise.race([pluginsLoad(true), new Promise((r) => setTimeout(r, 1500))]);
   p = pluginState.find((x) => x.id === p.id) || p;
@@ -79,7 +80,7 @@ function pluginDos(go32) {
 async function pluginOpen(name, getFile, local) {
   await pluginsReady;
   const ext = splitExt(name)[1].toLowerCase();
-  let p = ext && pluginState.find((x) => !x.hidden && x.ext.includes(ext));
+  let p = ext && (pluginState.find((x) => !x.hidden && x.ext.includes(ext)) || pluginState.find((x) => !x.hidden && (x.newExt || []).includes(ext)));
   if (!p && local && (ext === 'exe' || ext === 'com')) {
     const dos = await api.pluginsIsDos({ file: local });
     if (dos) p = pluginDos(dos.go32);
@@ -172,7 +173,7 @@ function pluginsMount(host) {
   const paint = () => {
     q('.plg-list').innerHTML = shown().map((p) => {
       const have = p.installed && p.ready, want = wanted(p);
-      const exts = p.ext.length ? p.ext : p.menuExt;
+      const exts = [...p.ext, ...p.menuExt.filter((x) => !p.ext.includes(x))];
       const status = have ? (p.update ? '<span class="plg-st">Update available</span>' : '<span class="plg-st">Installed</span>') + '<button type="button">Remove</button>' : '';
       return `<div class="plg-item"><div class="plg-row${have ? ' on' : ''}" data-id="${esc(p.id)}"><label class="plg-info"><input type="checkbox"${!want || ticked.has(p.id) ? ' checked' : ''} data-fixed="${want ? 0 : 1}">` +
         `<span class="plg-txt"><b translate="no">${esc(p.name)}</b> <span class="plg-ver" translate="no">${esc(have ? p.installed : pluginMb(p.size))}</span>` +

@@ -213,8 +213,7 @@ HELP_TEXT.pt = {
     {
       id: 'extras', t: 'Mais recursos',
       h: `<ul>
-<li><b>Emulador de ZX Spectrum:</b> <kbd>Enter</kbd> em um arquivo <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> o inicia no emulador incluído (Unreal Speccy Portable); Arquivos > <b>Executar no emulador ZX Spectrum</b> faz o mesmo.</li>
-<li><b>Outros emuladores (plugins):</b> <kbd>Enter</kbd> em um arquivo de jogo (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> e outros) ou em um programa DOS (<code>.exe .com</code>) o inicia no seu emulador: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. Na primeira vez o programa oferece baixar o emulador. Arquivos > <b>Executar no emulador...</b> serve para arquivos zip (fliperamas, jogos DOS) e para uma pasta com um jogo DOS; Configuração > <b>Plugins (emuladores)...</b> os instala, atualiza e remove.</li>
+<li><b>Outros emuladores (plugins):</b> <kbd>Enter</kbd> em um arquivo de jogo (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e outros) ou em um programa DOS (<code>.exe .com</code>) o inicia no seu emulador: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Na primeira vez o programa oferece baixar o emulador. Arquivos > <b>Executar no emulador...</b> serve para arquivos zip (fliperamas, jogos DOS) e para uma pasta com um jogo DOS; Configuração > <b>Plugins (emuladores)...</b> os instala, atualiza e remove.</li>
 <li><b>WSL como disco:</b> as distribuições Linux instaladas aparecem na lista de unidades como “WSL: nome”; qualquer caminho <code>\\\\wsl$\\nome\\...</code> é uma pasta comum.</li>
 <li><b>Arrastar e soltar:</b> arraste arquivos de um painel para outro aplicativo (de discos remotos eles são baixados antes). Arquivos soltos no console SSH são enviados para a pasta atual dele.</li>
 <li><b>Barra de ferramentas:</b> a fileira de botões abaixo do menu pode ser mostrada ou ocultada em Configuração > Mostrar barra de ferramentas.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.pt = {
 <ul>
 <li>Site: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; novidades de cada versão: <a href="#" data-u="https://altcom.cc/changelog.html">histórico de alterações</a>.</li>
 <li>Código-fonte e issues: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (licença MIT).</li>
-<li>Feito com Electron. Componentes de terceiros: o emulador de ZX Spectrum Unreal Speccy Portable (GPL-3.0), ffmpeg e 7-Zip para conversão e arquivos compactados, xterm.js para o console SSH, ssh2 e basic-ftp para as conexões e a fonte Inter. A lista completa está no README do projeto.</li>
+<li>Feito com Electron. Componentes de terceiros: ffmpeg e 7-Zip para conversão e arquivos compactados, xterm.js para o console SSH, ssh2 e basic-ftp para as conexões e a fonte Inter. A lista completa está no README do projeto.</li>
 </ul>
 <p>Sua versão e a verificação de atualizações estão em <b>Sobre > Sobre o Alternate Commander...</b>.</p>`,
     },

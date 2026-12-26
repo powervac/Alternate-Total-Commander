@@ -213,8 +213,7 @@ HELP_TEXT.it = {
     {
       id: 'extras', t: 'Altre funzioni',
       h: `<ul>
-<li><b>Emulatore ZX Spectrum:</b> <kbd>Invio</kbd> su un file <code>.trd .scl .tap .tzx .z80 .sna .szx .fdi .td0 .udi .csw .hob</code> lo avvia nell'emulatore incluso (Unreal Speccy Portable); File > <b>Esegui nell'emulatore ZX Spectrum</b> fa lo stesso.</li>
-<li><b>Altri emulatori (plugin):</b> <kbd>Invio</kbd> su un file di gioco (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .nex</code> e altri) o su un programma DOS (<code>.exe .com</code>) lo avvia nel suo emulatore: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum Next, DOSBox. La prima volta il programma propone di scaricare l'emulatore. File > <b>Esegui nell'emulatore...</b> serve per i file zip (macchine arcade, giochi DOS) e per una cartella con un gioco DOS; Configurazione > <b>Plugin (emulatori)...</b> li installa, li aggiorna e li rimuove.</li>
+<li><b>Altri emulatori (plugin):</b> <kbd>Invio</kbd> su un file di gioco (<code>.nes .sfc .gb .gba .gen .sms .a26 .d64 .prg .adf .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e altri) o su un programma DOS (<code>.exe .com</code>) lo avvia nel suo emulatore: NES, SNES, Game Boy, Sega, Atari, Commodore 64, Amiga, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. La prima volta il programma propone di scaricare l'emulatore. File > <b>Esegui nell'emulatore...</b> serve per i file zip (macchine arcade, giochi DOS) e per una cartella con un gioco DOS; Configurazione > <b>Plugin (emulatori)...</b> li installa, li aggiorna e li rimuove.</li>
 <li><b>WSL come disco:</b> le distribuzioni Linux installate compaiono nell'elenco delle unità come "WSL: nome"; ogni percorso <code>\\\\wsl$\\name\\...</code> è una cartella normale.</li>
 <li><b>Trascinamento:</b> trascina i file da un pannello in un'altra applicazione (dai dischi remoti vengono prima scaricati). I file trascinati sulla console SSH vengono caricati nella sua cartella corrente.</li>
 <li><b>Barra degli strumenti:</b> la fila di pulsanti sotto il menu si mostra o si nasconde in Configurazione > Mostra barra degli strumenti.</li>
@@ -285,7 +284,7 @@ HELP_TEXT.it = {
 <ul>
 <li>Sito: <a href="#" data-u="https://altcom.cc">altcom.cc</a>; novità di ogni versione: <a href="#" data-u="https://altcom.cc/changelog.html">changelog</a>.</li>
 <li>Codice sorgente e segnalazioni: <a href="#" data-u="https://github.com/powervac/Alternate-Total-Commander">github.com/powervac/Alternate-Total-Commander</a> (licenza MIT).</li>
-<li>Realizzato con Electron. Componenti di terze parti: l'emulatore ZX Spectrum Unreal Speccy Portable (GPL-3.0), ffmpeg e 7-Zip per conversioni e archivi, xterm.js per la console SSH, ssh2 e basic-ftp per le connessioni, e il carattere Inter. L'elenco completo è nel README del progetto.</li>
+<li>Realizzato con Electron. Componenti di terze parti: ffmpeg e 7-Zip per conversioni e archivi, xterm.js per la console SSH, ssh2 e basic-ftp per le connessioni, e il carattere Inter. L'elenco completo è nel README del progetto.</li>
 </ul>
 <p>La versione e il controllo degli aggiornamenti si trovano in <b>Informazioni > Informazioni su Alternate Commander...</b>.</p>`,
     },

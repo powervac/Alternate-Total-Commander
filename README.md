@@ -70,7 +70,7 @@ Everything is also on the website: **https://altcom.cc**
 - **Updates**: the program looks for a newer version a few seconds after start and offers to install it (Configuration > Check for Updates... does it on demand). On Windows the new portable exe and on Linux the new AppImage are downloaded, verified by their SHA-256 and replace the old file; on a Mac the one-line installer runs in Terminal.
 - **Space and Insert**: Space selects the file or folder under the cursor and stays on it (a folder also gets the total size of its contents in the Size column); Insert selects and moves one line down.
 
-- **ZX Spectrum emulator**: Enter on a .trd, .scl, .tap, .tzx, .z80, .sna, .szx, .fdi, .td0, .udi, .csw or .hob file starts it in the built-in emulator (Unreal Speccy Portable compiled to WebAssembly). Also Files > Run in ZX Spectrum Emulator.
+- **ZX Spectrum**: Enter on a .trd, .scl, .tap, .tzx, .z80, .sna, .fdi, .hob, .nex or .nxs file starts it in the Byte Emulator (github.com/powervac/byte01), which is downloaded like the other emulators; tapes and disks start by themselves.
 - **Interface languages**: English, Russian, Polish, Portuguese, Spanish, German, Italian, Belarusian, Ukrainian (Configuration > Language...). Menus, dialogs, buttons and tooltips are translated; file names and some error messages with variable text stay as they are.
 - **WSL as a disk**: the installed Linux distributions and their home folders appear in the drive list (Alt+F1 / Alt+F2) as WSL: <name>; any \wsl$<name>... path works like a normal folder.
 - **Favourites on remote disks**: Ctrl+D also adds the current folder of Dropbox, Google Drive, NAS and SSH; choosing it reconnects (if needed) and goes straight there.
@@ -169,7 +169,6 @@ MIT, see [LICENSE](LICENSE).
 
 ## Third-party components
 
-- **Unreal Speccy Portable** (GPL-3.0, https://github.com/djdron/UnrealSpeccyP) compiled to WebAssembly in src/renderer/emu/ (license and source note there). It runs in its own window as a separate component. The workflow .github/workflows/build-emulator.yml rebuilds it.
 - **Inter** font (SIL Open Font License 1.1) in src/renderer/fonts/.
 
 ## Third-party code for HEIC

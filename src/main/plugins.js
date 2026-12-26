@@ -15,7 +15,7 @@ const yauzl = require('yauzl');
 const FORMAT = 2; // of plugin.json; a plugin with a higher number needs a newer program and is not shown. 2 = native plugins
 const DEFAULT_URL = 'https://altcom.cc/plugins/catalog.json';
 const ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
-const RESERVED = new Set(['app']); // emu://app/ is the built-in ZX Spectrum emulator
+const RESERVED = new Set(['app']); // emu://app/ was the built-in ZX Spectrum emulator until 0.1.952
 const MAX_ZIP = 300e6;
 const MAX_UNPACKED = 1e9;
 
@@ -143,7 +143,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
     for (const p of catalog || []) map.set(p.id, { ...map.get(p.id), ...p, latest: p.version, onSite: true });
     for (const m of allInstalled()) {
       const site = map.get(m.id) || {};
-      map.set(m.id, { ...site, ...m, latest: site.latest, installed: m.version, update: !!site.latest && isNewer(site.latest, m.version), ready: ready(m.id) });
+      map.set(m.id, { ...site, ...m, latest: site.latest, installed: m.version, update: !!site.latest && isNewer(site.latest, m.version), newExt: strings(site.ext), ready: ready(m.id) });
     }
     return { plugins: [...map.values()].map((p) => ({ ...p, ext: strings(p.ext), menuExt: strings(p.menuExt), requires: strings(p.requires) })), error };
   }

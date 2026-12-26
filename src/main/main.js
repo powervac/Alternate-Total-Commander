@@ -15,8 +15,8 @@ function cloudErr(v) {
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, fn) => handle(channel, async (...a) => cloudErr(await fn(...a)));
 }
-const emulator = require('./emulator');
-emulator.registerScheme(protocol); // emu:// for the ZX Spectrum emulator (before the app is ready)
+const pluginrun = require('./pluginrun');
+pluginrun.registerScheme(protocol); // emu:// for the windows of the emulators (before the app is ready)
 const path = require('path');
 const { throttle } = require('./progress');
 const fs = require('fs');
@@ -344,7 +344,7 @@ StartupWMClass=${app.getName()}
 
 app.whenReady().then(() => {
   integrateLinux();
-  emulator.handleProtocol(protocol, (req) => pluginrun.respond(req, plugins()));
+  pluginrun.handleProtocol(protocol, plugins);
   // running from source on a Mac: show our icon in the Dock instead of the Electron one
   if (isMac && app.dock && !app.isPackaged) {
     try { app.dock.setIcon(path.join(__dirname, '..', '..', 'build', 'icon.png')); } catch { /* no icon: fine */ }
@@ -2512,11 +2512,8 @@ ipcMain.handle('ay:render', async (_e, { file, url, ext }) => {
 ipcMain.handle('ay:exts', () => aymusic.AY_EXTS);
 app.on('before-quit', () => aymusic.shutdown());
 ipcMain.handle('winscp:list', async (_e, { iniPath }) => { try { return await require('./winscp').list(iniPath); } catch (err) { return { error: err.message }; } });
-ipcMain.handle('emu:open', async (_e, { file }) => { try { return await emulator.open(file, BrowserWindow); } catch (err) { return { error: err.message }; } });
-ipcMain.handle('emu:available', () => emulator.available());
 
 // ---------------------------------------------------------------- plugins (emulators downloaded from the site, see plugins.js)
-const pluginrun = require('./pluginrun');
 let pluginManager = null;
 function plugins() {
   if (!pluginManager) {

@@ -40,6 +40,16 @@ async function findFile(roots, pathname) {
   return null;
 }
 
+/** emu:// must be known before the app is ready */
+function registerScheme(protocol) {
+  protocol.registerSchemesAsPrivileged([{ scheme: 'emu', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+}
+
+/** getPlugins() -> plugins.create(...) */
+function handleProtocol(protocol, getPlugins) {
+  protocol.handle('emu', async (req) => { try { return await respond(req, getPlugins()); } catch { return new Response('not found', { status: 404 }); } });
+}
+
 /** answers emu://<plugin id>/...; plugins = plugins.create(...) */
 async function respond(req, plugins) {
   const u = new URL(req.url);
@@ -202,7 +212,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
     const p = await packFolder(st.isDirectory() ? file : path.dirname(file), tmpDir, st.isDirectory() ? '' : path.basename(file));
     main = p.file;
     newTemps.push(p.temp);
-  } else if (m.siblings) extra = await siblings(file);
+  } else if (m.siblings === true || (Array.isArray(m.siblings) && m.siblings.includes(ext))) extra = await siblings(file);
 
   const { name: biosName, file: bios, options } = biosFiles.pick(m, file);
   if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: 'This game needs a BIOS file, which is not part of the emulator.', bios: biosName };
@@ -246,4 +256,4 @@ async function closeWindow(id) {
   await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(r, 3000); })));
 }
 
-module.exports = { respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isGo32, dosName, dosboxArgs };

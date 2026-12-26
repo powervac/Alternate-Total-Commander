@@ -19,7 +19,17 @@ void syn(void) { error(2); }
 void fc(void) { error(5); }
 
 /* ---- output ---- */
-static void con(u8 c) { ra = c; bios(0xA2); }
+/* C-BIOS forgets in its table of continued rows (LINTTB) what happens when the screen moves up */
+static void con(u8 c) {
+  static u8 last;
+  ra = c;
+  if (CSRY >= B(0xF3B1) && (c == 10 || (c >= 32 && c != 127 && CSRX == LINLEN && !B(0xFCA7)))) {   /* no ESC sequence */
+    last = B(0xFBB1 + 24); bios(0xA2);
+    B(0xFBB1 + 23) = c == 10 ? last : 0; B(0xFBB1 + 24) = 1;
+    return;
+  }
+  bios(0xA2);
+}
 void out(u8 c) { if (!chan) con(c); else if (chan == 1) grpout(c); }
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }

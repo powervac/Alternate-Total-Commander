@@ -1,3 +1,7 @@
+/* edit.c */
+void direct(void); u8 key(void);
+void s_list(void); void s_new(void); void s_delete(void); void s_auto(void); void s_renum(void); void s_cont(void);
+void *memmove(void *to, const void *from, u16 n);
 /* what expr.c shares with stmt.c */
 struct S { u8 n; u8 *p; };
 extern u16 basesp;

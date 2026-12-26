@@ -219,6 +219,24 @@ function diskForOurs(disk) {
   return d;
 }
 
+/**
+ * C-BIOS 0.23 with a better keyboard: it takes ; : ' " and ` for the function keys F3 to F5 (it only counts the rows of the key matrix, and the counter
+ * starts again for the rows 6 to 10), and HOME, INS, DEL and SELECT have wrong codes or none. Another version stays as it is.
+ */
+function cbiosForOurs(rom) {
+  const d = rom.slice(), T = 0x279b, FREE = 0x1b00;    // the table of the rows 6 to 10, a gap
+  const find = (b) => d.findIndex((x, i) => x === b[0] && b.every((y, n) => d[i + n] === y));
+  const at = find([0x78, 0xfe, 0x05, 0x28, 0x07, 0xfe, 0x04, 0x28, 0x1c, 0xc3]);
+  if (at < 0 || d[T + 16] !== 32 || d.subarray(FREE, FREE + 24).some((x) => x)) return d;
+  const ascii = [d[at + 10], d[at + 11]];
+  // push hl, push de, ld de,T, or a, sbc hl,de, pop de, pop hl, jp c,ascii, ld a,b, cp 5, jp at + 3
+  d.set([0xe5, 0xd5, 0x11, T & 255, T >> 8, 0xb7, 0xed, 0x52, 0xd1, 0xe1, 0xda, ...ascii, 0x78, 0xfe, 0x05, 0xc3, (at + 3) & 255, (at + 3) >> 8], FREE);
+  d.set([0xc3, FREE & 255, FREE >> 8], at);
+  d.set([0x18], T + 14);
+  d.set([0x0b, 0x12, 0x7f], T + 17);
+  return d;
+}
+
 /** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
 const OUR_MACHINE = `[Video]
 version=TMS9929A
@@ -246,7 +264,7 @@ Z80 Frequency=3579545Hz
 type=MSX
 [Slots]
 0 0 0 0 84 "" ""
-0 0 0 4 66 "Machines/MSX - C-BIOS/cbios_main_msx1.rom" ""
+0 0 0 4 66 "Machines/MSX/cbios.rom" ""
 0 0 4 2 20 "Machines/MSX - C-BIOS/cbios_logo_msx1.rom" ""
 1 0 2 2 20 "Machines/MSX/basic2.rom" ""
 2 0 0 4 20 "Machines/MSX/basic1.rom" ""

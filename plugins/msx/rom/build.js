@@ -17,10 +17,10 @@ const run = (n, a) => new Promise((ok, no) => {
 });
 (async () => {
   const o = (f) => path.join(out, f + '.rel');
-  await Promise.all([run('sdasz80', ['-o', o('rom'), 'rom.s']), run('sdasz80', ['-o', o('bcd'), 'bcd.s']), run('sdasz80', ['-o', o('video'), 'video.s']), ...['expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music'].map((f) => run('sdcc', ['-mz80', f === 'gfx' ? '--opt-code-speed' : '--opt-code-size', '--max-allocs-per-node', process.env.FAST ? '1000' : '10000', '-c', f + '.c', '-o', o(f)]))]);
-  for (const m of ['stmt', 'gfx', 'num', 'math']) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _DATA /m, 'A _DATA2 '), 'latin1');
+  await Promise.all([run('sdasz80', ['-o', o('rom'), 'rom.s']), run('sdasz80', ['-o', o('bcd'), 'bcd.s']), run('sdasz80', ['-o', o('video'), 'video.s']), ...['expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map((f) => run('sdcc', ['-mz80', f === 'gfx' ? '--opt-code-speed' : '--opt-code-size', '--max-allocs-per-node', process.env.FAST ? '1000' : '10000', '-c', f + '.c', '-o', o(f)]))]);
+  for (const m of ['stmt', 'gfx', 'num', 'math', 'edit', 'tok', 'using']) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _DATA /m, 'A _DATA2 '), 'latin1');
   const size = (n) => { const m = fs.readFileSync(path.join(out, 'b.map'), 'latin1').match(new RegExp('^' + n + '\\s+([0-9A-F]{8})\\s+([0-9A-F]{8})', 'm')); return m ? [parseInt(m[1], 16), parseInt(m[2], 16)] : [0, 0]; };
-  const link = (home) => run('sdcc', ['-mz80', '--no-std-crt0', '--code-loc', '0x0080', '--data-loc', '0xF43E', '-Wl-b_DATA2=0xF975', '-Wl-b_FIX=0x4024', '-Wl-b_CODE1=0x4120', '-Wl-b_CODE2=0x14120', '-Wl-b_HOME=0x' + home.toString(16), ...['rom', 'bcd', 'video', 'expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music'].map(o), '-o', path.join(out, 'b.ihx')]);
+  const link = (home) => run('sdcc', ['-mz80', '--no-std-crt0', '--code-loc', '0x0080', '--data-loc', '0xF43E', '-Wl-b_DATA2=0xF975', '-Wl-b_FIX=0x4024', '-Wl-b_CODE1=0x4120', '-Wl-b_CODE2=0x14120', '-Wl-b_HOME=0x' + home.toString(16), ...['rom', 'bcd', 'video', 'expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map(o), '-o', path.join(out, 'b.ihx')]);
   await link(0x3000);
   await link(0x80 + size('_CODE')[1]); // the routines of the library follow the code
   if (process.env.MAP) fs.copyFileSync(path.join(out, 'b.map'), process.env.MAP);

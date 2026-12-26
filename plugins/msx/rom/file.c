@@ -1,10 +1,11 @@
 #include "basic.h"
+#include "core.h"
 /* BASIC programs and machine code from a tape or a disk (FAT12). The plugin has turned the text of programs into the short form before. */
 #pragma codeseg CODE1
 #pragma constseg CODE1
 #define PROG 0x8001
 static u8 name[11], len83, dev;
-u8 fpeek, fend;
+u8 fpeek, fend, loadr;
 #define fhead ((u8 *)0xF7DD)            /* the end of FBUFFR */
 static u16 clus, pos, datasec;
 static u16 fatsec;
@@ -45,7 +46,10 @@ static u8 tapefind(void) {
 }
 
 static void rd(u16 s, u8 *to) { if (phydio(s, to)) error(69); }
+static u8 lst;                           /* FILES: show the names */
 static u8 dirfind(void) {
+  static u8 show;
+  show = lst; lst = 0;
   static u16 s, n; static u8 i, k; static u8 *e;
   rd(0, secbuf);
   fatsec = 0;
@@ -61,12 +65,19 @@ static u8 dirfind(void) {
     for (e = secbuf, i = 0; i < 16; i++, e += 32) {
       if (!*e) return 0;
       if (*e == 0xE5 || (e[11] & 0x18)) continue;
+      if (show) {
+        if (CSRX + 12 > LINLEN) nl();
+        for (k = 0; k < 11; k++) { if (k == 8) out(e[8] == ' ' ? ' ' : '.'); out(e[k]); }
+        out(' ');
+        continue;
+      }
       for (k = 0; k < 11 && (e[k] == name[k]); k++);
       if (k == 11) { clus = W(e + 26); left = *(unsigned long *)(e + 28); pos = 0; return 1; }
     }
   }
   return 0;
 }
+void s_files(void) { if (!CFG) fc(); lst = 1; dirfind(); nl(); }
 static void nextsec(void) {
   static u16 o, s; static u8 lo;
   if (pos == B(0xEBFF)) {
@@ -149,7 +160,9 @@ u8 loadprog(void) {
     if (i == 0xEA) error(60);
     bios(0x00E1);
   }
-  p = (u8 *)PROG; base = 0;
+  loadr = 0;
+  if (have(',')) { if (ch() == 'R') { tp++; loadr = 1; } }
+  p = (u8 *)PROG; base = 0; W(p) = 0;
   for (;;) {
     if (!rdn((u8 *)w, 2)) w[0] = 0;
     if (!w[0]) break;
@@ -158,7 +171,7 @@ u8 loadprog(void) {
     if (n < 5 || n > 300) error(19);
     if (!rdn(p + 2, n - 2)) error(19);
     W(p) = (u16)(p + n);
-    p += n;
+    p += n; W(p) = 0; vartab = arytab = strend = p + 2;
   }
   W(p) = 0;
   if (!dev) bios(0x00E7);

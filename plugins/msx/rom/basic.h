@@ -42,7 +42,7 @@ void outs(const char *s);
 void text(void);
 u8 *var(u8 create);
 extern u8 vt;
-#define CFG B(0x4020)                    /* 0 = a tape is in, 1 = a disk */
+#define CFG (B(0x4020) == 1)             /* 4020h: 0 = a tape is in, 1 = a disk, 2 = nothing */
 #define SCRMOD B(0xFCAF)
 #define FORCLR B(0xF3E9)
 #define BAKCLR B(0xF3EA)
@@ -67,6 +67,18 @@ __sfr __at 0xA1 PW;
 #define fkind B(0xFD75)                  /* the open file (one): its number + 1 */
 #define grpch W(0xFD76)                  /* the numbers of files that are GRP: */
 #define nulch W(0xFD78)                  /* LPT: */
+#define contp (*(u8 **)0xFD7A)           /* edit.c: where CONT goes on */
+#define contl (*(u8 **)0xFD7C)
+#define linked B(0xFD7E)                 /* the program has addresses in place of line numbers (target) */
+#define automode B(0xFD7F)               /* AUTO */
+#define autonum W(0xFD80)
+#define autostep W(0xFD82)
+#define llo W(0xFD84)
+#define lhi W(0xFD86)
+#define climit (*(u8 **)0xFD89)          /* the end of the room for the short form of a line */
+#define tokto (*(u8 **)0xFD8B)
+#define edx (*(u8 *)0xFD8D)
+#define edy (*(u8 *)0xFD8E)
 void mreset(void); u8 mput(u8 v);        /* rom.s: preset, pput with our own memory in page 2 */
 /* gfx.c: in the second bank, called through rom.s */
 #define gx (*(int *)0xFCB7)              /* GRPACX, GRPACY */
@@ -84,4 +96,5 @@ void plinit(void); void getsprite(void);
 void openfile(void);
 u8 fget(void); extern u8 fend, fpeek;
 void s_bload(void);
-u8 loadprog(void);
+u8 loadprog(void); extern u8 loadr;      /* loadr: ,R */
+void s_files(void);

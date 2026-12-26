@@ -5,10 +5,11 @@
 #pragma constseg CODE1
 static u8 *evl[8]; static u8 trig; static u16 ivl, inext;
 void restart(void); void run(void);
-static const char msgs[] = "\1NEXT without FOR\2Syntax error\3RETURN without GOSUB\4Out of DATA\5Illegal function call\6Overflow\7Out of memory\x8Undefined line number\x9Subscript out of range\xb" "Division by zero\xdType mismatch\xeOut of string space\x13" "Device I/O error\x14Verify error\x35" "File not found\x37Input past end\x3c" "Direct statement in file\x3d" "Bad file type\x45" "Disk I/O error\0";
+/* the number + 80h, then the text */
+static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x97" "Line buffer overflow" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xbb" "File not OPEN" "\xbc" "Direct statement in file" "\xbd" "Bad file mode" "\xc4" "Disk write protected" "\xc5" "Disk I/O error";
 
 /* ---- lines ---- */
-static u8 *line(u16 n) {
+u8 *line(u16 n) {
   static u8 *p;
   for (p = (u8 *)0x8001; W(p); p = (u8 *)W(p)) if (W(p + 2) == n) return p;
   return 0;
@@ -20,12 +21,12 @@ static u8 *target(void) {
   if (c != 0x0E) syn();
   p = line(W(tp + 1));
   if (!p) { tp += 3; return 0; }
-  *tp = 0x0D; W(tp + 1) = (u16)p; tp += 3;             /* the next time without a search */
+  *tp = 0x0D; W(tp + 1) = (u16)p; tp += 3; linked = 1; /* the next time without a search */
   return p;
 }
 static u8 jump;                          /* tp is at the start of a statement */
 static void go(u8 *p) { if (!p) error(8); ln = p; tp = p + 4; jump = 1; }
-static u8 skiptok(void) {
+u8 skiptok(void) {
   u8 c = *tp++;
   switch (c) {
     case '"': while (*tp && *tp != '"') tp++; if (*tp) tp++; break;
@@ -42,8 +43,9 @@ static void skipline(void) { while (*tp) skiptok(); }
 
 /* ---- the stack of FOR and GOSUB ---- */
 static const u8 rnd0[] = { 0x40, 0x64, 0x96, 0x51, 0x37, 0x23, 0x58 };
-static void clearvars(void) {
+void clearvars(void) {
   static u8 i;
+  contp = 0;
   arytab = strend = vartab;
   strp = strtop; sst_n = 0;
   cs = (u8 *)(basesp - CSTACK);
@@ -53,7 +55,7 @@ static void clearvars(void) {
   for (i = 0; i < 26; i++) deft[i] = DBL;
   for (i = 0; i < 7; i++) B(0xF858 + i) = rnd0[i];
 }
-static void layout(void) {
+void layout(void) {
   strtop = himem; strbot = himem - strsize;
   if (strsize > 0x6000 || strbot < vartab + CSTACK + 60) error(7);
   basesp = (u16)strbot;
@@ -197,7 +199,7 @@ static u8 getline(void) {
   static u8 n, c;
   n = 0;
   for (;;) {
-    bios(0x9F); c = raf >> 8;
+    c = key();
     if (c == 13) { lbuf[n] = 0; nl(); return n; }
     if (c == 3) { lbuf[0] = 0; brk = 1; return 0; }
     if (c == 8) { if (n) { n--; out(8); out(' '); out(8); } }
@@ -429,11 +431,20 @@ static void s_locate(void) {
   if (y > 24) y = 24;
   rhl = (x << 8) | y; bios(0xC6);
 }
+static void fetch(void) { if (!loadprog()) { tp = zero; ln = 0; error(0); } vartab = strend; linked = 0; }
+/* LOAD, CLOAD: only with ,R the program starts */
+static void s_load(void) {
+  fetch(); layout();
+  tp = zero; ln = 0;
+  if (!loadr) error(0);
+  go((u8 *)0x8001);
+  restart();
+}
 static void s_run(void) {
   static u8 c;
   c = ch();
   if (c == 0x0E || c == 0x0D) { static u8 *p; p = target(); if (!p) error(8); clearvars(); go(p); restart(); }
-  if (c && c != ':') { if (!loadprog()) { tp = zero; ln = 0; error(0); } vartab = strend; }
+  if (c && c != ':') fetch();
   layout();
   go((u8 *)0x8001);
   if (!W(0x8001)) error(0);
@@ -474,7 +485,7 @@ static void s_key(void) {
     if (!n) { kon &= ~m; kpend &= ~m; } else { kon |= m; if (n == 1) kstr &= ~m; else kstr |= m; }
     return;
   }
-  if (c == 0x93) { tp++; return; }
+  if (c == 0x93) { tp++; for (n = 0; n < 160; n++) { static u8 k; k = B(0xF87F + n); if (k) out(k < ' ' ? ' ' : k); if ((n & 15) == 15) nl(); } return; }
   n = evb() - 1; need(','); evs();
   if (n > 9) fc();
   p = (u8 *)0xF87F + (n << 4);                         /* FNKSTR */
@@ -512,7 +523,13 @@ static void stmt(void) {
     case 0x8F: while (*tp) tp++; return;
     case 0x91: s_print(); return;
     case 0x92: s_clear(); return;
-    case 0x94: error(0);
+    case 0x93: s_list(); return;
+    case 0x94: s_new(); return;
+    case 0x99: s_cont(); jump = 1; return;
+    case 0xA8: s_delete(); return;
+    case 0xA9: s_auto(); return;
+    case 0xAA: s_renum(); return;
+    case 0xB7: s_files(); return;
     case 0x95: s_on(); return;
     case 0x96: { static u8 p, m, x; p = evb(); need(','); m = evb(); x = 0; if (have(',')) x = evb(); do { a.t = INT; rbc = p;
       __asm
@@ -523,7 +540,7 @@ static void stmt(void) {
       __endasm; } while (!(((u8)rbc ^ x) & m)); return; }
     case 0x97: s_def(); return;
     case 0x98: s_poke(); return;
-    case 0x9B: while (ch() && *tp != ':') skiptok(); tp--; *tp = 0; s_run(); return;
+    case 0x9B: case 0xB5: s_load(); return;
     case 0x9C: s_out(); return;
     case 0x9F: raf = 0; bios(0xC3); return;
     case 0xA0: s_width(); return;
@@ -551,8 +568,7 @@ static void stmt(void) {
       return;
     }
     case 0x9D: chan = 2; s_printc(); return;
-    case 0x93: case 0x9E: while (ch() && *tp != ':') skiptok(); return;
-    case 0xB5: s_run(); return;
+    case 0x9E: while (ch() && *tp != ':') skiptok(); return;
     case 0xB3: s_put(); return;
     case 0xBC: s_circle(); return;
     case 0xBD: s_color(); return;
@@ -620,10 +636,12 @@ void run(void) {
       continue;
     }
     if ((B(0xFC9B) || brk) && stopkey()) continue;
-    if (ev_on & 127) { static u8 *was; was = tp; events(); if (was != tp) continue; }
+    if (!ln) kpend = 0;
+    else if (ev_on & 127) { static u8 *was; was = tp; events(); if (was != tp) continue; }
     if (kpend) { static u8 *was; was = tp; keyevent(); if (was != tp) continue; }
     st = tp; sst_n = 0; jump = 0;
     stmt();
+    if (brk) { tp = st; stopkey(); continue; }          /* INPUT was broken off: CONT asks again */
     if (jump) continue;
     c = ch();
     if (c && c != ':' && c != 0xA1) syn();
@@ -634,23 +652,26 @@ void run(void) {
 void errentry(void) {
   static const char *m; static u8 *keep;
   chan = 0;
-  if (errn && errtp && !inerr) { inerr = 1; errt = st; errln = ln; W(0xF6B3) = ln ? W(ln + 2) : 0xFFFF; keep = errtp; go(keep); run(); }
+  if (ln) { contp = errn || (!*tp && !W(tp + 1)) ? 0 : tp; contl = ln; }
+  if (errn && errtp && !inerr && ln) { inerr = 1; errt = st; errln = ln; W(0xF6B3) = ln ? W(ln + 2) : 0xFFFF; keep = errtp; go(keep); run(); }
   if (errn) {
     text();
     if (CSRX > 1) nl();
-    for (m = msgs; *m && *m != errn; ) { m++; while (*m >= ' ') m++; }
-    if (*m) for (m++; *m >= ' '; m++) out(*m); else outs("Unprintable error");
+    for (m = msgs; *m && *m != (char)(errn | 128); m++);
+    if (*m) for (m++; *m && *m < 128; m++) out(*m); else outs("Unprintable error");
     if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
     nl();
   } else { text(); if (CSRX > 1) nl(); }
+  inerr = 0;
   outs("Ok\r\n");
-  for (;;) bios(0x9F);
+  direct();
 }
 
+static const char fkeys[] = "color |auto |goto |list |run\r|color 15,4,4\r|cload\"|cont\r|list.\r|\x0crun\r|";
 void main(void) {
-  static u8 i;
+  static u8 i; static const char *m;
   himem = CFG ? (u8 *)0xEB00 : (u8 *)0xF380;
-  strsize = 200;
+  strsize = 200; B(0xFC9B) = 0;
   B(0x8000) = 0; W(0x8001) = 0;
   vartab = (u8 *)0x8003;
   for (i = 0; i < 10; i++) USRTAB[i] = 0x4018;
@@ -661,12 +682,14 @@ void main(void) {
   basesp = 0xF380;
   W(0xF676) = 0x8001;                                  /* TXTTAB */
   outs("Custom open source basic by Powervac\r\n");
+  for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
+  for (i = 0, m = fkeys; *m; m++) if (*m == '|') i = (i + 16) & 0xF0; else B(0xF87F + i++) = *m;
   basesp = (u16)himem - 0x100;
   layout();
   tp = zero;
   vartab = (u8 *)0x8003;
-  if (!loadprog()) { ln = 0; error(0); }
-  vartab = strend;
+  if (B(0x4020) == 2) error(0);
+  fetch();
   layout();
   go((u8 *)0x8001);
   restart();

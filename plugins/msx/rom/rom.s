@@ -262,7 +262,6 @@ name::	ld iy, #name'_
 	bank2 _s_vpoke
 	bank2 _s_sound
 	bank2 _numstr
-	bank2 _fmtnum
 	bank2 _dsin
 	bank2 _dcos
 	bank2 _dtan
@@ -273,3 +272,5 @@ name::	ld iy, #name'_
 	bank2 _dpow
 	bank2 _drnd
 	bank2 _val
+	bank2 _crunch
+	bank2 _listline

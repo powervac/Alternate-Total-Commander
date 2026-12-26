@@ -139,3 +139,87 @@ test('whole numbers, cutting and rounding to 6 digits', () => {
     check('dsng', a, zero, a.m ? r : zero);
   }
 });
+
+// ---- the whole BASIC on a small MSX (tests/helpers/msxmachine.js): the command line ----
+const { Machine } = require('./helpers/msxmachine.js');
+const started = (o) => new Machine(o).run();
+const LINES = ['A=1.5:B=.05:C=1E10:D=1D5:E=3#:F=4!:G=123456:H=1234567:I=32767:J=32768:K=5%:L=9:M=10:N=255:O=256', 'A=32767!:B=32768!:C=99999!:E=12345!',
+  'FORI=1TO10STEP-1:NEXTI,J', 'IFA=1THEN100ELSE200', 'ON A GOTO 10,20,30:ONKEYGOSUB100,,300', 'PRINT"a;b":?"x', 'REM hello print 5', "A=1'comment goto 5",
+  'DATA a,"b:c",12:PRINTA', 'A=&HFF+&O17+&h0', 'A$=LEFT$(B$,2)+MID$(C$,1)+CHR$(65)', 'INTERVALON:ONINTERVAL=60GOSUB50', 'PUTSPRITE0,(X,Y),15,1', 'DEFFNA(X)=X*2',
+  'LINE(0,0)-(255,191),15,BF', 'VPOKE BASE(5)+1,PEEK(&HF3B0)', 'PRINTUSING"##.##";3.14159265', 'X1=5:X10=7', 'LIST10-20', 'A=1.23456789012345',
+  'B=1E-20:C=.000001:D=12345.678', 'RESTORE100:RETURN200:RESUMENEXT', 'A=B\\C MOD D XOR NOT E', 'print tab(5);spc(3)', 'A=40000:B=100000:C=999999:D=1000000', 'PLAY"CDE","EFG"'];
+
+test('command line: a typed line becomes the same short form as in basic.js, and LIST gives a text with the same meaning', () => {
+  const m = started();
+  for (const l of LINES) {
+    const want = hex(crunch(l)), got = () => hex(m.mem.subarray(0x8005, m.w(0x8001) - 1));
+    m.type('NEW', '10 ' + l);
+    assert.strictEqual(got(), want, l);
+    const text = m.type('LIST').replace(/\nOk\n$/, '');
+    m.type('NEW', text);
+    assert.strictEqual(got(), want, text);
+  }
+});
+
+test('command line: lines are put in order, replaced and deleted; LIST, DELETE, NEW', () => {
+  const m = started();
+  assert.strictEqual(m.type('30 PRINT 3', '10 PRINT 1', '20 PRINT 2', '10 PRINT "longer than before"', 'LIST'), '10 PRINT "longer than before"\n20 PRINT 2\n30 PRINT 3\nOk\n');
+  assert.strictEqual(m.type('RUN'), 'longer than before\n 2\n 3\nOk\n');
+  assert.strictEqual(m.type('LIST 20'), '20 PRINT 2\nOk\n');
+  assert.strictEqual(m.type('LIST -20'), '10 PRINT "longer than before"\n20 PRINT 2\nOk\n');
+  assert.strictEqual(m.type('LIST 25-'), '30 PRINT 3\nOk\n');
+  assert.strictEqual(m.type('20', 'LIST 11-'), '30 PRINT 3\nOk\n');
+  assert.strictEqual(m.type('99'), 'Undefined line number\nOk\n');
+  assert.strictEqual(m.type('DELETE 10', 'LIST'), '30 PRINT 3\nOk\n');
+  assert.strictEqual(m.type('DELETE 77'), 'Illegal function call\nOk\n');
+  assert.strictEqual(m.type('NEW', 'LIST'), 'Ok\n');
+  assert.strictEqual(m.type('70000 END'), 'Syntax error\nOk\n');
+});
+
+test('command line: RENUM and AUTO', () => {
+  const m = started();
+  m.type('10 FORI=1TO3:PRINTI;:NEXT:GOTO 30', '20 PRINT"no"', '30 PRINT"yes":GOSUB50', '40 END', '50 RETURN', 'RENUM 100,10,5');
+  assert.strictEqual(m.type('LIST'), '100 FORI=1TO3:PRINTI;:NEXT:GOTO 110\n105 PRINT"no"\n110 PRINT"yes":GOSUB120\n115 END\n120 RETURN\nOk\n');
+  assert.strictEqual(m.type('RUN'), ' 1  2  3 yes\nOk\n');
+  m.type('AUTO 200,20', 'PRINT 1', 'PRINT 2');
+  m.press(3);
+  assert.strictEqual(m.type('LIST 200-'), '200 PRINT 1\n220 PRINT 2\nOk\n');
+});
+
+test('command line: STOP and CONT, errors with and without a line number, variables stay', () => {
+  const m = started();
+  assert.strictEqual(m.type('10 A=5:PRINT"x":STOP:PRINT A', '20 PRINT"end"', 'RUN'), 'x\nBreak in 10\nOk\n');
+  assert.strictEqual(m.type('A=7', 'CONT'), ' 7\nend\nOk\n');
+  assert.strictEqual(m.type('CONT'), "Can't CONTINUE\nOk\n");
+  assert.strictEqual(m.type('PRINT 1/0'), 'Division by zero\nOk\n');
+  assert.strictEqual(m.type('NEXT'), 'NEXT without FOR\nOk\n');
+  assert.strictEqual(m.type('10 GOTO 30', 'RUN'), 'Undefined line number in 10\nOk\n');
+  assert.strictEqual(m.type('10 ON ERROR GOTO 30:PRINT 1/0', '20 END', '30 PRINT ERR;ERL:RESUME 20', 'RUN'), ' 11  10\nOk\n');
+  assert.strictEqual(m.type('PRINT 1/0'), 'Division by zero\nOk\n'); // the trap of the program is not for commands
+  assert.strictEqual(m.type('A$="ab"+"cd":PRINT A$;LEN(A$)'), 'abcd 4\nOk\n');
+  assert.strictEqual(m.type('PRINT A$'), 'abcd\nOk\n');
+  assert.strictEqual(m.type('PRINT "' + 'x'.repeat(230) + '"'), 'Line buffer overflow\nOk\n');
+  m.type('NEW', '10 INPUT A', '20 PRINT A*2', 'RUN');
+  assert.strictEqual(m.type('21'), ' 42\nOk\n');
+  assert.strictEqual(m.type('KEY LIST'), 'color\nauto\ngoto\nlist\nrun\ncolor 15,4,4\ncload"\ncont\nlist.\n run\nOk\n');
+});
+
+test('command line: a listed line is changed on the screen; insert, delete, long lines, also when the screen moves up', () => {
+  const m = started();
+  const [RIGHT, UP, INS, DEL, BS] = [28, 30, 18, 127, 8];
+  m.type('10 PRINT 123', 'LIST');
+  m.press(UP, UP, ...Array(9).fill(RIGHT), DEL, INS, 57, 57, 13); // 123 -> 23 -> 9923
+  assert.strictEqual(m.type('', 'LIST'), '10 PRINT 9923\nOk\n');
+  m.press(...Buffer.from('PRINT 78'), BS, 53);
+  assert.strictEqual(m.type(''), ' 75\nOk\n');
+  const long = '20 PRINT "' + 'abcdefghij'.repeat(9) + '"';
+  for (let i = 0; i < 12; i++) assert.strictEqual(m.type(long, 'LIST 20'), long + '\nOk\n', 'pass ' + i);
+  assert.strictEqual(m.type('RUN 20'), 'abcdefghij'.repeat(9) + '\nOk\n');
+});
+
+test('a cassette starts by itself, then its program can be listed; BASIC without a program only waits', () => {
+  const m = started({ kind: 0, tape: tapeForOurs(basicTape(latin('10 PRINT "HI"\r\n'))) });
+  assert.deepStrictEqual(m.screen().slice(0, 3), ['Custom open source basic by Powervac', 'HI', 'Ok']);
+  assert.strictEqual(m.type('LIST'), '10 PRINT "HI"\nOk\n');
+  assert.deepStrictEqual(started().screen().slice(0, 3), ['Custom open source basic by Powervac', 'Ok', '']);
+});

@@ -176,5 +176,5 @@ async function main() {
   if (flags.has('--upload')) upload(catalog);
 }
 
-module.exports = { indexText, INDEX, ids, read, build, OUT };
+module.exports = { indexText, INDEX, ids, read, build, upload, OUT };
 if (require.main === module) main().catch((e) => { console.error('[plugins] ' + e.message); process.exit(1); });

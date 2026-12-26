@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.1.953",
+    "date": "2026-12-26",
+    "items": [
+      "New: MSX cassettes (.cas), disks (.dsk) and BASIC programs start with Enter or Files > Run in Emulator, with our own open source MSX BASIC, no BIOS file is needed",
+      "Fast DOSBox as a program of its own for Windows, macOS and Linux",
+      "Configuration > Download additional software: all emulators, BIOS files and Amiga models on one page",
+      "ZX Spectrum: one emulator for all files",
+      "Amiga and C64: the keyboard reaches the computer, faster start",
+      "Command line: commands with & | > and quotes work, PowerShell commands are recognised"
+    ]
+  },
+  {
     "version": "0.1.952",
     "date": "2026-12-26",
     "items": [

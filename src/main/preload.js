@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('api', {
   pluginsRun: inv('plugins:run'),
   pluginsIsDos: inv('plugins:isDos'),
   pluginsBios: inv('plugins:bios'),
+  pluginsMachine: inv('plugins:machine'),
   onPluginProgress: (cb) => {
     const h = (_e, p) => cb(p);
     ipcRenderer.on('plugins:progress', h);

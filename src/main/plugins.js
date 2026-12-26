@@ -203,6 +203,9 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
       const had = fs.existsSync(to);
       if (had) await fsp.rename(to, old);
       try { await fsp.rename(fresh, to); } catch (e) { if (had) await fsp.rename(old, to); throw e; }
+      // what belongs to the user (BIOS files, the chosen model: pluginbios.js) stays
+      const mine = path.join(old, 'user');
+      if (had && fs.existsSync(mine)) { await fsp.rm(path.join(to, 'user'), { recursive: true, force: true }); await fsp.rename(mine, path.join(to, 'user')); }
       log(`installed ${m.id} ${m.version}`);
       return m;
     } finally {
@@ -258,7 +261,7 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
   /** the program of an installed native plugin, '' for the others */
   const program = (id) => { const m = installed(id); return m && m.native ? path.join(folderOf(id), m.native[system].exe) : ''; };
 
-  return { list, install, installFile, remove, installed, ready, folders, program, dir };
+  return { list, install, installFile, remove, installed, ready, folders, folderOf, program, dir };
 }
 
 module.exports = { create, manifestProblem, isNewer, fileUrl, validId, DEFAULT_URL, FORMAT };

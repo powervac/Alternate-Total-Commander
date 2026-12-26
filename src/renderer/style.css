@@ -755,6 +755,9 @@ body.find-window .dlg.search > .dlg-btns { padding: 4px 6px 6px; }
 .s-drvbox .it { display: flex; align-items: center; gap: 6px; }
 .plg-list { height: 290px; overflow: auto; border: 1px solid rgba(128, 128, 128, .45); }
 .plg-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+.plg-bios { display: flex; align-items: center; gap: 6px; padding: 4px 8px 5px 34px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+.plg-bm { width: 130px; } .plg-br { width: 100px; }
+.plg-bf { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
 .plg-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .plg-txt { min-width: 0; }
 .plg-st { opacity: .75; white-space: nowrap; }

@@ -2,7 +2,7 @@
 // Windows of the emulator plugins (plugins.js). The page of a plugin runs from emu://<plugin id>/ : every plugin is an origin of its own, so
 // it has its own saved games. The page has no access to the program or to the network: it sees the files of its plugin (and of the plugins
 // it needs) and the files that were given to it (emu://<id>/files/<n>/<name>). Contract with the page: window.openInEmulator(launch), and
-// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null }.
+// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null, options (of the core) }.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -186,8 +186,8 @@ async function waitReady(w) {
   return false;
 }
 
-/** o: { id, file } ; env: { plugins, BrowserWindow, biosDir, tmpDir } */
-async function open({ id, file }, { plugins, BrowserWindow, biosDir, tmpDir }) {
+/** o: { id, file } ; env: { plugins, BrowserWindow, bios (pluginbios.create), tmpDir } */
+async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmpDir }) {
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
@@ -204,13 +204,12 @@ async function open({ id, file }, { plugins, BrowserWindow, biosDir, tmpDir }) {
     newTemps.push(p.temp);
   } else if (m.siblings) extra = await siblings(file);
 
-  const biosName = m.bios && (m.bios[ext] || m.bios['*']);
-  const bios = biosName && fs.existsSync(path.join(biosDir, path.basename(biosName))) ? path.join(biosDir, path.basename(biosName)) : null;
-  if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: `This file needs the BIOS "${biosName}". Put it into the BIOS folder (Configuration > Plugins > BIOS folder).`, bios: biosName };
+  const { name: biosName, file: bios, options } = biosFiles.pick(m, file);
+  if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: 'This game needs a BIOS file, which is not part of the emulator.', bios: biosName };
 
   const map = new Map();
-  const give = (f) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name: path.basename(f), url: `emu://${id}/files/${n}/${encodeURIComponent(path.basename(f))}` }; };
-  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map(give), bios: bios ? give(bios).url : null };
+  const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
+  const launch = { name: path.basename(st.isDirectory() ? file : main), files: [main, ...extra].map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, options };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {

@@ -2521,7 +2521,7 @@ let pluginManager = null;
 function plugins() {
   if (!pluginManager) {
     pluginManager = require('./plugins').create({
-      dir: path.join(app.getPath('userData'), 'plugins'),
+      dir: path.join(app.getPath('userData'), 'plugins'), // everything of the program is in its one data folder
       index: require('./plugin-index.json'),
       url: process.env.COMMANDER_PLUGINS_URL || undefined,
       appVersion: app.getVersion(),
@@ -2531,18 +2531,24 @@ function plugins() {
   }
   return pluginManager;
 }
-const biosDir = () => path.join(app.getPath('userData'), 'plugin-bios');
+let biosFiles = null;
+const bios = () => (biosFiles = biosFiles || require('./pluginbios').create({ folder: (id) => plugins().folderOf(id), legacy: path.join(app.getPath('userData'), 'plugin-bios') }));
+const pluginOf = (id) => { const m = plugins().installed(id); if (!m) throw new Error('The plugin is not installed'); return m; };
 const pluginCall = (fn) => async (...a) => { try { return await fn(...a); } catch (err) { dlog('plugins', 'ERROR ' + (err.stack || err)); return { error: err.message === 'fetch failed' ? 'No connection to the plugin server' : err.message }; } };
-ipcMain.handle('plugins:list', pluginCall((_e, o) => plugins().list(o || {})));
+ipcMain.handle('plugins:list', pluginCall(async (_e, o) => {
+  const r = await plugins().list(o || {});
+  return { ...r, plugins: r.plugins.map((p) => (p.installed ? { ...p, biosFiles: bios().slots(p), machine: bios().machine(p) } : p)) };
+}));
 ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
   let last = 0;
   return plugins().install(id, (p) => { if (Date.now() - last > 150 && !e.sender.isDestroyed()) { last = Date.now(); e.sender.send('plugins:progress', p); } });
 }));
 ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
-ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, biosDir: biosDir(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, bios: bios(), tmpDir: os.tmpdir() })));
 ipcMain.handle('plugins:isDos', async (_e, { file }) => { try { return (await pluginrun.isDosProgram(file)) && { go32: await pluginrun.isGo32(file) }; } catch { return false; } });
-ipcMain.handle('plugins:bios', pluginCall(async () => { await fsp.mkdir(biosDir(), { recursive: true }); return { error: await shell.openPath(biosDir()) }; }));
+ipcMain.handle('plugins:bios', pluginCall((_e, { id, name, file }) => { bios().set(pluginOf(id), String(name), file || ''); return { ok: true }; }));
+ipcMain.handle('plugins:machine', pluginCall((_e, { id, machine }) => { bios().setMachine(pluginOf(id), String(machine)); return { ok: true }; }));
 
 // ---------------------------------------------------------------- updates
 // latest.json on the download site: { version, notes, win: { url, sha256 }, mac: { command } }. COMMANDER_UPDATE_URL overrides the address (tests).

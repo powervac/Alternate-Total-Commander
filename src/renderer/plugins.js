@@ -25,7 +25,22 @@ async function pluginInstall(p) {
 
 async function pluginRun(p, file) {
   const r = await api.pluginsRun({ id: p.id, file });
-  if (r && r.error) msg(p.name, r.error);
+  if (!r || !r.error) return;
+  const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
+  if (!slot) { msg(p.name, r.error); return; }
+  const d = await dialog({ title: p.name, text: r.error, note: slot.machine + ': ' + slot.rom, buttons: [{ label: 'Select the file...', value: 'yes', primary: true }, { label: 'Cancel', value: 'no', cancel: true }] });
+  if (d.value === 'yes' && (await biosChoose(p.id, slot))) await pluginRun(p, file);
+}
+
+/** asks for the BIOS file -> true when one was chosen */
+async function biosChoose(id, slot) {
+  const title = slot.machine + ': ' + slot.rom;
+  const f = await api.openFileDialog({ title, defaultPath: A().dir || api.home });
+  if (!f) return false;
+  const r = await api.pluginsBios({ id, name: slot.name, file: f });
+  await pluginsLoad(false);
+  if (r.error) { await msg(title, r.error); return false; }
+  return true;
 }
 
 /** the size of the download: the plugin and the parts it needs that are not here yet */
@@ -119,7 +134,7 @@ function pluginPick(list, name) {
 // ---------------------------------------------------------------- Configuration > Download additional software
 const PLG_BODY = '<div class="plg"><div class="dlg-text">Tick the emulators you want and press Download. They come from altcom.cc and are not part of the program. Games are not included.</div>' +
   '<div class="plg-list"></div><div class="plg-state dlg-text">&nbsp;</div><div class="bar" style="visibility:hidden"><i></i></div>' +
-  '<div class="ft-line plg-btns"><button type="button" class="plg-get">Download</button><span class="plg-sum" translate="no"></span><button type="button" class="plg-all">Select all</button><button type="button" class="plg-file">Install from file...</button><button type="button" class="plg-bios">BIOS folder</button></div></div>';
+  '<div class="ft-line plg-btns"><button type="button" class="plg-get">Download</button><span class="plg-sum" translate="no"></span><button type="button" class="plg-all">Select all</button><button type="button" class="plg-file">Install from file...</button></div></div>';
 
 /** fills the page; a download goes on when the window is closed meanwhile */
 function pluginsMount(host) {
@@ -142,17 +157,26 @@ function pluginsMount(host) {
     q('.plg-get').disabled = busy || !list.length;
     q('.plg-all').disabled = busy || !shown().some(wanted);
     q('.plg-file').disabled = busy;
-    for (const b of host.querySelectorAll('.plg-row button')) b.disabled = busy;
+    for (const b of host.querySelectorAll('.plg-list button')) b.disabled = busy;
     for (const c of host.querySelectorAll('.plg-row input')) c.disabled = busy || c.dataset.fixed === '1';
+  };
+  // the firmware of the emulator: every one has its own file, chosen by the user
+  const biosRow = (p) => (b) => `<div class="plg-bios" data-id="${esc(p.id)}" data-bios="${esc(b.name)}"><span class="plg-bm" translate="no">${esc(b.machine)}</span><span class="plg-br" translate="no">${esc(b.rom)}</span>` +
+    `<span class="plg-bf"${b.file ? ` translate="no" title="${esc(b.file)}"` : ''}>${b.file ? '\u2713 ' + esc(b.original) : p.machines ? 'free AROS instead' : b.needed ? 'not selected: some games need it' : 'not selected'}</span>` +
+    `<button type="button" class="plg-bsel">Select...</button><button type="button" class="plg-bclr"${b.file ? '' : ' style="visibility:hidden"'}>Clear</button></div>`;
+  const biosPart = (p) => {
+    const model = p.machines ? `<div class="plg-bios" data-id="${esc(p.id)}"><span class="plg-bm">Model</span><select class="plg-model"><option value="auto">Automatic (by the name of the game)</option>` +
+      p.machines.list.map((x) => `<option translate="no" value="${esc(x.id)}"${p.machine === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('') + '</select></div>' : '';
+    return model + (p.biosFiles || []).map(biosRow(p)).join('');
   };
   const paint = () => {
     q('.plg-list').innerHTML = shown().map((p) => {
       const have = p.installed && p.ready, want = wanted(p);
       const exts = p.ext.length ? p.ext : p.menuExt;
       const status = have ? (p.update ? '<span class="plg-st">Update available</span>' : '<span class="plg-st">Installed</span>') + '<button type="button">Remove</button>' : '';
-      return `<div class="plg-row${have ? ' on' : ''}" data-id="${esc(p.id)}"><label class="plg-info"><input type="checkbox"${!want || ticked.has(p.id) ? ' checked' : ''} data-fixed="${want ? 0 : 1}">` +
+      return `<div class="plg-item"><div class="plg-row${have ? ' on' : ''}" data-id="${esc(p.id)}"><label class="plg-info"><input type="checkbox"${!want || ticked.has(p.id) ? ' checked' : ''} data-fixed="${want ? 0 : 1}">` +
         `<span class="plg-txt"><b translate="no">${esc(p.name)}</b> <span class="plg-ver" translate="no">${esc(have ? p.installed : pluginMb(p.size))}</span>` +
-        `<span class="s-hint" translate="no" title="${esc((p.license || '') + '\n' + (p.source || ''))}">${esc(exts.map((x) => '.' + x).join(' ') + (p.dosPrograms ? ' .exe .com (DOS)' : ''))}</span></span></label>${status}</div>`;
+        `<span class="s-hint" translate="no" title="${esc((p.license || '') + '\n' + (p.source || ''))}">${esc(exts.map((x) => '.' + x).join(' ') + (p.dosPrograms ? ' .exe .com (DOS)' : ''))}</span></span></label>${status}</div>${have ? biosPart(p) : ''}</div>`;
     }).join('');
     buttons();
   };
@@ -176,13 +200,18 @@ function pluginsMount(host) {
     paint();
   };
   q('.plg-list').onchange = (e) => {
+    if (e.target.classList.contains('plg-model')) { api.pluginsMachine({ id: e.target.closest('.plg-bios').dataset.id, machine: e.target.value }).then((r) => { state(r.error); return pluginsLoad(false); }); return; }
     const id = e.target.closest('.plg-row').dataset.id;
     if (e.target.checked) ticked.add(id); else ticked.delete(id);
     buttons();
   };
   q('.plg-list').onclick = (e) => {
-    const b = e.target.closest('button');
-    if (b) work(() => api.pluginsRemove({ id: b.closest('.plg-row').dataset.id }));
+    const b = e.target.closest('button'), line = b && b.closest('.plg-bios');
+    if (line) {
+      const id = line.dataset.id, slot = pluginState.find((p) => p.id === id).biosFiles.find((x) => x.name === line.dataset.bios);
+      const next = b.classList.contains('plg-bclr') ? api.pluginsBios({ id, name: slot.name, file: '' }).then(() => pluginsLoad(false)) : biosChoose(id, slot);
+      next.then(paint);
+    } else if (b) work(() => api.pluginsRemove({ id: b.closest('.plg-row').dataset.id }));
   };
   q('.plg-all').onclick = () => {
     const all = shown().filter(wanted), on = all.some((p) => !ticked.has(p.id));
@@ -203,7 +232,6 @@ function pluginsMount(host) {
     const r = await api.pluginsInstallFile({ file: f });
     return r.missing && r.missing.length ? { error: 'The plugin is installed, but it also needs: ' + r.missing.join(', ') } : r;
   });
-  q('.plg-bios').onclick = async () => { const r = await api.pluginsBios(); state(r.error); };
   paint();
   pluginsLoad(true).then((r) => { if (busy) return; state(r.error); paint(); });
   return { paint };

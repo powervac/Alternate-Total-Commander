@@ -65,8 +65,16 @@ window.openInEmulator = async function (launch) {
   window.EJS_color = '#3a7bd5';
   window.EJS_defaultOptions = { webgl2Enabled: 'enabled' }; // only the WebGL2 cores are in the plugins (Electron always has WebGL2)
   const free = !launch.bios && plugin.noBios;
-  if (free) Object.assign(window.EJS_defaultOptions, free.options);
-  window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads'];
+  const fixed = { ...launch.options, ...(free ? free.options : {}) };
+  Object.assign(window.EJS_defaultOptions, fixed);
+  // the settings EmulatorJS has saved for this game must not bring back another model than the one chosen in the program
+  for (const key of Object.keys(localStorage)) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (key.startsWith('ejs-') && saved.settings) { Object.assign(saved.settings, fixed); localStorage.setItem(key, JSON.stringify(saved)); }
+    } catch (e) { /* not ours */ }
+  }
+  window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads', ...Object.keys(fixed)];
   window.EJS_Buttons = { netplay: false };
   window.EJS_onGameStart = function () {
     window.__emuStarted = true;

@@ -1,0 +1,77 @@
+'use strict';
+// BIOS files (firmware) of the emulator plugins and the model of the machine that an emulator plays. The user chooses a file for every machine;
+// it is copied into the folder of the emulator: <plugins>/<id>/user/bios/<name the emulator knows it by>. The folder "user" survives an update of
+// the plugin (plugins.js) and goes away with it. plugin.json: bios { extension or "*": name } for one machine per file type, or
+// machines { option, bios option, list: [{ id, name, bios, rom }], words: { "<id>": ["aga", ...] }, first } for models of one computer.
+const fs = require('fs');
+const path = require('path');
+
+const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lynx', 'Boot ROM'], 'disksys.rom': ['Famicom Disk System', 'BIOS'] };
+const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+const MAX = 16e6;
+
+/** folder(id) = where a plugin is installed; legacy = the folder of version 0.1.952, files with the right names in it still work */
+function create({ folder, legacy = '' }) {
+  const userDir = (id) => path.join(folder(id), 'user');
+  const biosFile = (id, name) => path.join(userDir(id), 'bios', path.basename(name));
+  const settingsFile = (id) => path.join(userDir(id), 'settings.json');
+  const read = (id) => { try { const j = JSON.parse(fs.readFileSync(settingsFile(id), 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } };
+  const write = (id, s) => { fs.mkdirSync(userDir(id), { recursive: true }); fs.writeFileSync(settingsFile(id), JSON.stringify(s, null, 1)); };
+
+  function find(id, name) {
+    const own = biosFile(id, name);
+    const old = legacy && (read(id).files || {})[name] !== null && path.join(legacy, path.basename(name)); // null = taken away by the user
+    return isFile(own) ? own : old && isFile(old) ? old : null;
+  }
+  const names = (m) => (m.machines ? m.machines.list.map((x) => x.bios) : [...new Set(Object.values(m.bios || {}))]);
+  /** what the settings show: a line per machine, original = the name of the file the user has chosen */
+  function slots(m) {
+    const from = read(m.id).files || {};
+    const line = (name, machine, rom, needed) => { const file = find(m.id, name); return { name, machine, rom, needed, file: file || '', original: file ? from[name] || path.basename(file) : '' }; };
+    if (m.machines) return m.machines.list.map((x) => line(x.bios, x.name, x.rom, false));
+    return names(m).map((name) => {
+      const [machine, rom] = LABELS[name] || [m.name, name];
+      return line(name, machine, rom, Object.keys(m.bios).some((x) => m.bios[x] === name && (m.biosNeeded || []).includes(x)));
+    });
+  }
+  /** file = '' takes the BIOS away */
+  function set(m, name, file) {
+    if (!names(m).includes(name)) throw new Error('Unknown BIOS: ' + name);
+    const s = read(m.id);
+    s.files = { ...s.files };
+    if (file) {
+      if (!isFile(file)) throw new Error('The file was not found: ' + file);
+      const size = fs.statSync(file).size;
+      if (!size || size > MAX) throw new Error('This is not a BIOS file: ' + file);
+      fs.mkdirSync(path.dirname(biosFile(m.id, name)), { recursive: true });
+      if (path.resolve(file) !== path.resolve(biosFile(m.id, name))) fs.copyFileSync(file, biosFile(m.id, name));
+      s.files[name] = path.basename(file);
+    } else {
+      fs.rmSync(biosFile(m.id, name), { force: true });
+      s.files[name] = null; // a file in the old folder is the user's own: it stays there, unused
+    }
+    write(m.id, s);
+  }
+  /** the model the user has set, 'auto' = by the name of the game */
+  const machine = (m) => { const x = read(m.id).machine; return m.machines && m.machines.list.some((y) => y.id === x) ? x : 'auto'; };
+  function setMachine(m, id) {
+    if (!m.machines || (id !== 'auto' && !m.machines.list.some((x) => x.id === id))) throw new Error('Unknown model: ' + id);
+    write(m.id, { ...read(m.id), machine: id });
+  }
+  /** for a game: the BIOS file (null = none), the name the emulator wants, the options of the core */
+  function pick(m, game) {
+    const ext = path.extname(game).slice(1).toLowerCase();
+    if (!m.machines) { const name = m.bios && (m.bios[ext] || m.bios['*']); return { name: name || '', file: name ? find(m.id, name) : null, options: {} }; }
+    let id = machine(m);
+    if (id === 'auto') {
+      const words = path.basename(game).toLowerCase().split(/[^a-z0-9+]+/);
+      id = Object.keys(m.machines.words || {}).find((x) => m.machines.words[x].some((w) => words.includes(w))) || m.machines.first;
+    }
+    const x = m.machines.list.find((y) => y.id === id) || m.machines.list[0];
+    const file = find(m.id, x.bios);
+    return { name: x.bios, file, options: { [m.machines.option]: x.id, ...(file && m.machines.biosOption ? { [m.machines.biosOption]: x.bios } : {}) } };
+  }
+  return { find, slots, set, machine, setMachine, pick };
+}
+
+module.exports = { create };

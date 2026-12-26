@@ -345,6 +345,7 @@ body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 .dlg.search .s-fs { border-top: 1px solid #4e4e4e; }
 .plg-list { border: 1px solid rgba(107, 107, 107, .45); }
 .plg-row { border-bottom: 1px solid rgba(107, 107, 107, .25); }
+.plg-bios { border-bottom: 1px solid rgba(107, 107, 107, .25); }
 #toolbar svg, .toolbar svg { filter: brightness(1.55) saturate(.9); }
 .list img.ic, .th-img img { filter: none; }
 }

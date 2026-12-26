@@ -64,8 +64,11 @@ test('only a newer version is downloaded again; the old files go away', async (t
   await s.put(manifest('game', { version: '1.0.10' }), { 'new.js': '2' });
   const row = (await p.list({ online: true })).plugins.find((x) => x.id === 'game');
   assert.deepStrictEqual([row.installed, row.latest, row.update], ['1.0.0', '1.0.10', true]);
+  fs.mkdirSync(path.join(s.dir, 'game', 'user', 'bios'), { recursive: true });
+  fs.writeFileSync(path.join(s.dir, 'game', 'user', 'bios', 'a.rom'), 'mine');
   await p.install('game');
-  assert.deepStrictEqual(fs.readdirSync(path.join(s.dir, 'game')).sort(), ['new.js', 'plugin.json']);
+  assert.deepStrictEqual(fs.readdirSync(path.join(s.dir, 'game')).sort(), ['new.js', 'plugin.json', 'user']);
+  assert.strictEqual(fs.readFileSync(path.join(s.dir, 'game', 'user', 'bios', 'a.rom'), 'utf8'), 'mine');
 });
 
 test('a damaged download is refused and the installed version stays', async (t) => {

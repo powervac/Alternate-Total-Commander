@@ -5,7 +5,7 @@ Parts of Alternate Commander that are downloaded from the site when they are nee
     altcom.cc/plugins/catalog.json          the list: id, version, size, SHA-256, file name
     altcom.cc/plugins/<id>-<version>.zip    plugin.json + the files of the plugin
     <userData>/plugins/<id>/                an installed plugin
-    <userData>/plugin-bios/                 BIOS files of the user (never downloaded)
+    <plugin>/user/                          BIOS files and the model the user has chosen (src/main/pluginbios.js); an update of the plugin keeps it
 
 `node tools/plugins.js` builds everything into `dist-plugins/`; `--upload` also puts it on the site (server settings as for `npm run release`).
 The emulators are not in this repository: `fetch` in `plugin.json` says where every file comes from, with its checksum.
@@ -24,7 +24,8 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `hidden` | a common part, not shown in the list, removed with the last plugin that needs it |
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |
 | `threads` | the core needs SharedArrayBuffer |
-| `bios`, `biosNeeded` | extension -> name of a file in the BIOS folder; extensions that do not start without it |
+| `bios`, `biosNeeded` | extension -> the name the emulator knows the BIOS file by (the user chooses any file for it in Configuration > Download additional software and it is copied to user/bios; its label is in pluginbios.js); extensions that do not start without it |
+| `machines` | models of one computer, each with its own BIOS (`option`, `biosOption` of the core, `list`); `words` in the name of a game choose one, else `first` |
 | `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
@@ -40,7 +41,7 @@ and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the fi
 
 The core then uses AROS, a free replacement. It needs about 1000 frames to start, so they run at full speed (`noBios`), and the messages of the core are
 hidden. AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
-core of July 2026. Not tried with a real Kickstart 1.3 (`kick34005.A500` in the BIOS folder).
+core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (December 2026).
 
 ## Native plugins (`dosbox`)
 

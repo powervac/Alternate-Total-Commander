@@ -84,6 +84,7 @@ window.openInEmulator = async function (launch) {
     setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
   };
   let more = '';
+  if (plugin.maxSkew) more += `\naudio_max_timing_skew = "${plugin.maxSkew}"\n`; // how much faster or slower a game may run so that every picture of it is one picture of the screen
   if (free) more += '\nvideo_font_enable = false\n'; // the core complains about the missing BIOS on the screen although the free one works
   // F1, P, Space, Esc ... are keys of the computer, not commands of RetroArch
   if (plugin.keyboard) more += '\n' + HOTKEYS.map((k) => `input_${k} = "nul"\n`).join('');

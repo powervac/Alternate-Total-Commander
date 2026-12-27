@@ -343,6 +343,7 @@ body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 .dlg.search .s-tabs button { border-color: #4b4b4b; background: transparent; }
 .dlg.search .s-tabs button.on { background: #1c1c1c; border-bottom-color: #383838; }
 .dlg.search .s-fs { border-top: 1px solid #4e4e4e; }
+.plg-keys kbd { background: #212225; border: 1px solid #494b4f; }
 .plg-list { border: 1px solid rgba(107, 107, 107, .45); }
 .plg-row { border-bottom: 1px solid rgba(107, 107, 107, .25); }
 .plg-bios { border-bottom: 1px solid rgba(107, 107, 107, .25); }

@@ -753,6 +753,11 @@ body.find-window .dlg.search > .dlg-body { padding: 4px 6px 2px; }
 body.find-window .dlg.search > .dlg-btns { padding: 4px 6px 6px; }
 .s-drvbox { min-width: 170px; }
 .s-drvbox .it { display: flex; align-items: center; gap: 6px; }
+.plg-keys { max-width: 460px; }
+.plg-keys table { margin: 8px 0 10px; border-spacing: 0 5px; }
+.plg-keys td:first-child { padding-right: 18px; white-space: nowrap; }
+.plg-keys kbd { background: #f1f2f4; border: 1px solid #c9ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: 12.5px ui-monospace, Consolas, monospace; }
+.plg-keys .plg-hide { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .plg-list { height: 290px; overflow: auto; border: 1px solid rgba(128, 128, 128, .45); }
 .plg-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
 .plg-bios { display: flex; align-items: center; gap: 6px; padding: 4px 8px 5px 34px; border-bottom: 1px solid rgba(128, 128, 128, .25); }

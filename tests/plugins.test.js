@@ -218,6 +218,15 @@ test('computers with the same extension: the start of the file tells which one i
   assert.deepStrictEqual(await run.byContent([{ id: 'x', magic: { cas: ['', 'zz'] } }], file('f.cas', 'abc')), ['x']);
 });
 
+test('every emulator has a list of its keys', () => {
+  const ctx = require('node:vm').createContext({});
+  require('node:vm').runInContext(fs.readFileSync(path.join(__dirname, '../src/renderer/pluginkeys.js'), 'utf8') + ';this.K = PLUGIN_KEYS;', ctx);
+  for (const m of require('../src/main/plugin-index.json').filter((x) => !x.hidden)) {
+    assert.ok(ctx.K[m.id], m.id);
+    for (const ext of [...(m.ext || []), ...(m.menuExt || []), '']) for (const r of ctx.K[m.id](ext)) assert.ok(typeof r === 'string' ? r : r.length === 2 && r[0] && r[1], m.id);
+  }
+});
+
 test('plugins/ and the list inside the program agree (node tools/plugins.js --index)', () => {
   assert.strictEqual(fs.readFileSync(tool.INDEX, 'utf8').replace(/\r\n/g, '\n'), tool.indexText());
   const seen = new Map();

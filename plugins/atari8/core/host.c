@@ -1,6 +1,7 @@
 /* The smallest frontend for the libretro core of Atari800 (GPL-2.0): one call per frame, the page (../index.html) draws, plays and gives the keys. */
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <emscripten.h>
 #include "libretro.h"
@@ -107,3 +108,10 @@ EMSCRIPTEN_KEEPALIVE int a8_height(void) { return height; }
 /* a program is being read: 1 to 100 = from a cassette, how much of the tape has passed; -1 = from a disk; 0 = no */
 EMSCRIPTEN_KEEPALIVE int a8_loading(void) { unsigned n = CASSETTE_GetSize(); return CASSETTE_readable ? 1 + (n ? CASSETTE_GetPosition() * 99 / n : 0) : SIO_last_op_time > 0 ? -1 : 0; }
 EMSCRIPTEN_KEEPALIVE double a8_fps(void) { return fps; }
+/* the state of the whole computer. a8_save() -> its size, 0 = it did not work; it lies in a8_state(). a8_room() makes a place there for a8_load() */
+static uint8_t *state;
+static int nstate;
+EMSCRIPTEN_KEEPALIVE uint8_t *a8_state(void) { return state; }
+EMSCRIPTEN_KEEPALIVE int a8_room(int n) { free(state); state = calloc(n, 1); nstate = state ? n : 0; return nstate; }
+EMSCRIPTEN_KEEPALIVE int a8_save(void) { int n = (int)retro_serialize_size(); return n > 0 && a8_room(n) && retro_serialize(state, n) ? n : 0; }
+EMSCRIPTEN_KEEPALIVE int a8_load(void) { return nstate && retro_unserialize(state, nstate); }

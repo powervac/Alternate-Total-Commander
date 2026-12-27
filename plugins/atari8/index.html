@@ -25,7 +25,7 @@ const KEYS = {
 };
 for (let i = 0; i < 26; i++) KEYS['Key' + String.fromCharCode(65 + i)] = 97 + i;
 for (let i = 0; i < 10; i++) KEYS['Digit' + i] = 48 + i;
-for (let i = 2; i <= 9; i++) KEYS['F' + i] = 281 + i; // F2 Option, F3 Select, F4 Start, F5 Reset, F6 Help
+for (let i = 2; i <= 6; i++) KEYS['F' + i] = 281 + i; // F2 Option, F3 Select, F4 Start, F5 Reset, F6 Help
 const PAD = { ArrowUp: 1 << 4, ArrowDown: 1 << 5, ArrowLeft: 1 << 6, ArrowRight: 1 << 7, ControlLeft: 1, ControlRight: 1, AltLeft: 1, AltRight: 1 }; // the joystick
 const down = new Set();
 const joystick = () => { let b = 0; for (const c of down) b |= PAD[c] || 0; return b; };
@@ -51,6 +51,7 @@ function key(e, on) {
   if (e.code === 'F11' || e.code === 'F12' || e.metaKey) return;
   e.preventDefault();
   if (e.code === 'F10') { if (on && !e.repeat) otherTv(); return; }
+  if (e.code === 'F7' || e.code === 'F8') { if (on && !e.repeat) (e.code === 'F7' ? askSave : loadState)(); return; }
   if (on === down.has(e.code)) return;
   if (on) down.add(e.code); else down.delete(e.code);
   const n = KEYS[e.code];
@@ -92,6 +93,7 @@ function start() {
     fps = Module._a8_fps();
     // a cassette takes ten minutes and more, a disk one or two: while the motor runs, the computer works as fast as it can
     const t = Module._a8_loading();
+    if (saveAsked && t >= 0) saveState();
     if (t) { for (const end = performance.now() + 14; performance.now() < end && Module._a8_loading();) frame(null); clock = performance.now(); }
     if (t !== tape && (t > 0 || tape > 0)) say(t > 0 ? 'Loading the cassette: ' + t + ' %' : HELP, t <= 0);
     tape = t;
@@ -108,13 +110,54 @@ function start() {
 }
 function fit() { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; }
 
-const HELP = 'Arrows: joystick, Ctrl or Alt: fire. F2 Option, F3 Select, F4 Start, F5 Reset, F10 PAL / NTSC';
+const HELP = 'Arrows: joystick, Ctrl or Alt: fire. F2 Option, F3 Select, F4 Start, F5 Reset, F7 save, F8 load, F10 PAL / NTSC';
 let hide = 0;
 function say(text, away) { clearTimeout(hide); msg.textContent = text; msg.style.opacity = 1; if (away) hide = setTimeout(() => { msg.style.opacity = 0; }, 8000); }
 const option = (k, v) => Module.ccall('a8_option', null, ['string', 'string'], [k, v]);
 let tv = 'PAL', tvKey = '';
 /** European games are made for 50 pictures per second, American ones for 60: the user can change it, the page remembers it for the game */
 function otherTv() { tv = tv === 'PAL' ? 'NTSC' : 'PAL'; option('atari800_ntscpal', tv); try { localStorage.setItem(tvKey, tv); } catch { /* not kept */ } say(tv === 'PAL' ? 'PAL, 50 Hz' : 'NTSC, 60 Hz', true); }
+
+// The state of the computer: F7 keeps it, F8 brings it back, also after the window was closed. One for each game, known by its contents.
+let game = { path: '', data: null, id: 'basic' }, saveAsked = false;
+function sum(d) { let a = 2166136261, b = 5381; for (const x of d) { a = Math.imul(a ^ x, 16777619); b = (Math.imul(b, 33) + x) | 0; } return d.length + '-' + (a >>> 0).toString(16) + (b >>> 0).toString(16); }
+const store = (mode, work) => new Promise((ok, no) => {
+  const o = indexedDB.open('states', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('states');
+  o.onerror = () => no(o.error);
+  o.onsuccess = () => {
+    const t = o.result.transaction('states', mode), r = work(t.objectStore('states'));
+    t.oncomplete = () => { o.result.close(); ok(r.result); };
+    t.onerror = t.onabort = () => { o.result.close(); no(t.error); };
+  };
+});
+/** the state does not hold a transfer from the disk that is under way: it waits for the end of it (step) */
+function askSave() { saveAsked = true; if (Module._a8_loading() < 0) say('The state is saved as soon as the disk stops'); }
+async function saveState() {
+  saveAsked = false;
+  try {
+    const n = Module._a8_save();
+    if (!n) throw new Error('the emulator gave nothing');
+    const at = Module._a8_state(), s = { version: 1, state: Module.HEAPU8.slice(at, at + n), tv, disk: null, time: Date.now() };
+    if (game.path) { const now = Module.FS.readFile(game.path); if (now.length !== game.data.length || now.some((x, i) => x !== game.data[i])) s.disk = now; } // the game wrote on its disk
+    await store('readwrite', (o) => o.put(s, game.id));
+    say('The state is saved. F8 brings it back', true);
+  } catch (e) { console.error(e); say('The state was not saved: ' + (e && e.message ? e.message : e), true); }
+}
+async function loadState() {
+  saveAsked = false;
+  try {
+    const s = await store('readonly', (o) => o.get(game.id));
+    if (!s) { say('There is no saved state of this game yet. F7 saves it', true); return; }
+    if (s.version !== 1 || !Module._a8_room(s.state.length)) throw new Error('it is from another version');
+    release();
+    if (s.tv !== tv) { tv = s.tv; option('atari800_ntscpal', tv); Module._a8_frame(); } // the core takes it over with the next picture
+    if (game.path) Module.FS.writeFile(game.path, s.disk || game.data); // the disk is put in again when the state is read
+    Module.HEAPU8.set(s.state, Module._a8_state());
+    if (!Module._a8_load()) throw new Error('it is damaged');
+    say('The state of ' + new Date(s.time).toLocaleString() + ' is back', true);
+  } catch (e) { console.error(e); say('The state was not loaded: ' + (e && e.message ? e.message : e), true); }
+}
 
 window.openInEmulator = async function (launch) {
   try {
@@ -126,6 +169,7 @@ window.openInEmulator = async function (launch) {
       path = '/system/game' + (/\.[a-z0-9]+$/i.exec(f.name) || [''])[0].toLowerCase();
       if (path.endsWith('.cas') && String.fromCharCode(...d.subarray(0, 4)) !== 'FUJI') throw new Error('this is not a cassette of the Atari');
       FS.writeFile(path, d);
+      game = { path, data: d, id: sum(d) };
     }
     tvKey = 'tv:' + launch.name;
     let kept = null;

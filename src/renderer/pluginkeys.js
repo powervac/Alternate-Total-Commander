@@ -13,7 +13,7 @@ const PLUGIN_KEYS = {
   atari: (ext) => (/^(a52|a78|lnx)$/.test(ext)
     ? [['Arrows', 'Joystick'], ['X  Z', 'Fire buttons'], ['Enter', 'Start'], ['V', 'Select'], PAD_NOTE]
     : [['Arrows', 'Joystick'], ['X', 'Fire'], ['Enter', 'Reset: starts the game'], ['V', 'Select: another variant of the game'], PAD_NOTE]),
-  atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
+  atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F7', 'Save the state'], ['F8', 'Load the state'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
   c64: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
   amiga: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['Mouse', 'Mouse of the Amiga'], 'All other keys are the keyboard of the Amiga.'],
   msx: () => [['Arrows', 'Direction'], ['Space', 'Fire'], ['Enter', 'Return'], 'All other keys are the keyboard of the MSX.'],

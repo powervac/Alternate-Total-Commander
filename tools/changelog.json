@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.954",
+    "date": "2026-12-27",
+    "items": [
+      "New: Atari 800, XL and XE games start with Enter (.atr .atx .xfd .xex disks and programs, .cas cassettes), no BIOS file is needed",
+      "Cassettes of the MSX and the Atari are told apart by themselves",
+      "Installed emulators are updated by themselves",
+      "Download additional software: a button starts MSX BASIC or Atari BASIC without a file"
+    ]
+  },
+  {
     "version": "0.1.953",
     "date": "2026-12-26",
     "items": [

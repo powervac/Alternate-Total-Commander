@@ -30,7 +30,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `machines` | models of one computer, each with its own BIOS (`option`, `biosOption` of the core, `list`); `words` in the name of a game choose one, else `first`; `options` of a model are settings of the core for it (Amiga 500: exact timing of the processor, demos need it) |
 | `keyboard` | a home computer: every key goes to it, without the hotkeys of RetroArch; arrows, Ctrl and Alt are the joystick too (page `ejs`) |
 | `maxSkew` | how much faster or slower (0.12 = 12 %) a game may run so that each of its pictures is one picture of the screen: arcade machines with 55 Hz jerk on 60 Hz otherwise |
-| `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
+| `noBios` | what changes without the BIOS file: `options` of the core, `models` { model: the model that is used instead }, `frames` that run at full speed at the start |
 | `cores` | page `ejs`: the cores that are tried one after another; the page reads in the log of the core whether the game started and says what is missing |
 | `near` | the page gets the addresses of the other .zip files of the folder (`launch.near`): arcade games may need `neogeo.zip` or the zip of their first version; a list of extensions (`["cas"]`): the other files of the folder with the same extension as the opened one (the next cassettes of a game) |
 | `disks` | page `ejs`: the extensions of disks that can be changed while the computer runs, see "Changing disks"; `disksByState`: the core cannot do it itself, the state is loaded with another disk in the drive (Amiga) |
@@ -88,7 +88,7 @@ While a computer reads a disk or a tape it runs as fast as this one can, then at
 ## Amiga without a Kickstart ROM
 
 The core then uses AROS, a free replacement. It needs about 1000 frames to start, so they run at full speed (`noBios`), and the messages of the core are
-hidden. AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
+hidden. It runs on an Amiga 600 instead of the 500 (`noBios.models`): with the 500 Flashback stays black, with the 500+ it stops after the intro of the crackers, with the 600 it starts (December 2026). AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
 core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (December 2026).
 
 ## MSX without the BIOS of an MSX

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "id": "amiga",
   "name": "Commodore Amiga",
   "title": "Amiga",
@@ -28,7 +28,7 @@
       { "id": "A4040", "name": "Amiga 4000", "bios": "kick40068.A4000", "rom": "Kickstart 3.1" }
     ]
   },
-  "noBios": { "options": { "puae_kickstart": "aros" }, "frames": 1000 },
+  "noBios": { "options": { "puae_kickstart": "aros" }, "models": { "A500": "A600" }, "frames": 1000 },
   "ejs": {
     "*": "amiga"
   },

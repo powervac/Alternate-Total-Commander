@@ -2,7 +2,7 @@
  {
   "id": "amiga",
   "name": "Commodore Amiga",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "ext": [
    "adf",
    "adz",
@@ -205,7 +205,7 @@
  {
   "id": "ejs",
   "name": "EmulatorJS",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "format": 1,
   "hidden": true,
   "license": "GPL-3.0",

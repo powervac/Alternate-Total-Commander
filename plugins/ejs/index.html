@@ -207,6 +207,10 @@ window.openInEmulator = async function (launch, again) {
   window.EJS_color = '#3a7bd5';
   window.EJS_defaultOptions = { webgl2Enabled: 'enabled' }; // only the WebGL2 cores are in the plugins (Electron always has WebGL2)
   const free = !launch.bios && plugin.noBios;
+  if (free && free.models) { // the free ROM needs another model (more memory) than the one that the real ROM belongs to
+    const key = plugin.machines.option, other = free.models[(launch.options || {})[key]];
+    if (other) launch.options = { ...launch.options, [key]: other };
+  }
   const model = plugin.machines && plugin.machines.list.find((m) => m.id === (launch.options || {})[plugin.machines.option]); // a model may need settings of its own
   const fixed = { ...(plugin.keyboard ? { keyboardInput: 'enabled' } : {}), ...(plugin.options && (plugin.options[file.name.split('.').pop().toLowerCase()] || plugin.options['*'])), ...launch.options, ...(model && model.options), ...(free ? free.options : {}) };
   Object.assign(window.EJS_defaultOptions, fixed);

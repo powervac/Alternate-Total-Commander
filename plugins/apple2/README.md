@@ -11,7 +11,7 @@ An Apple II Plus with 64 KB, or an Apple IIe with 128 KB, from parts of apple2js
 ## With and without a ROM file
 
 Without a ROM file, disks run that start by themselves and do not need BASIC. DOS 3.3 and ProDOS need the Applesoft BASIC in the ROM: the screen
-then says so. The user chooses one file: 12 KB = Apple II Plus, 16 KB = Apple IIe. The letters and the ROM of the disk controller are always our own.
+then says so. With our own ROM the machine is always an Apple IIe with 128 KB, because many games ask for it. The user chooses one file: 12 KB = Apple II Plus, 16 KB = Apple IIe. The letters and the ROM of the disk controller are always our own.
 
 ## Disks
 

@@ -467,7 +467,8 @@ const I18N_ROWS = [
   ['Passphrase:', 'Парольная фраза:', 'Парольна фраза:', 'Парольная фраза:', 'Fraza hasła:', 'Frase secreta:', 'Frase de contraseña:', 'Passphrase:'],
   ['Sync now', 'Синхронизировать', 'Синхронізувати', 'Сінхранізаваць', 'Synchronizuj teraz', 'Sincronizar agora', 'Sincronizar ahora', 'Jetzt synchronisieren'],
   // ---- plugins (emulators)
-  ['Plugins (emulators)...', 'Плагины (эмуляторы)...', 'Плагіни (емулятори)...', 'Плагіны (эмулятары)...', 'Wtyczki (emulatory)...', 'Plugins (emuladores)...', 'Complementos (emuladores)...', 'Plugins (Emulatoren)...'],
+  ['Emulators...', 'Эмуляторы...', 'Емулятори...', 'Эмулятары...', 'Emulatory...', 'Emuladores...', 'Emuladores...', 'Emulatoren...'],
+  ['Emulators', 'Эмуляторы', 'Емулятори', 'Эмулятары', 'Emulatory', 'Emuladores', 'Emuladores', 'Emulatoren'],
   ['Plugins', 'Плагины', 'Плагіни', 'Плагіны', 'Wtyczki', 'Plugins', 'Complementos', 'Plugins'],
   ['Run in Emulator...', 'Запустить в эмуляторе...', 'Запустити в емуляторі...', 'Запусціць у эмулятары...', 'Uruchom w emulatorze...', 'Executar no emulador...', 'Ejecutar en el emulador...', 'Im Emulator starten...'],
   ['Run in Emulator', 'Запуск в эмуляторе', 'Запуск в емуляторі', 'Запуск у эмулятары', 'Uruchamianie w emulatorze', 'Executar no emulador', 'Ejecutar en el emulador', 'Im Emulator starten'],

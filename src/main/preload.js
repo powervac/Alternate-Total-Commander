@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('api', {
   pluginsIsMsxBasic: inv('plugins:isMsxBasic'),
   pluginsMsxArchive: inv('plugins:msxArchive'),
   pluginsIsMsxRom: inv('plugins:isMsxRom'),
+  pluginsIsSegaRom: inv('plugins:isSegaRom'),
   pluginsBios: inv('plugins:bios'),
   pluginsMachine: inv('plugins:machine'),
   onPluginProgress: (cb) => {

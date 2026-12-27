@@ -1035,6 +1035,7 @@ class Panel {
       return;
     }
     if (this.list && it.arc) {
+      if (isArc(it.entry) && !isAudioFile(it.entry)) return openInnerArchive(this, it);
       // a file inside a zip archive: a temporary copy is opened (the archive itself is not changed)
       const t = await api.zipTemp({ archive: it.arc.file, inner: it.arc.inner, name: it.entry });
       if (t.error) return msg('Archive', t.error);
@@ -1330,11 +1331,13 @@ async function openRemoteArchive(p, it) {
 
 /** an archive inside an archive: a temporary copy opens like a folder (read-only); up goes back into the outer one. A game in it can start in its emulator */
 async function openInnerArchive(p, it) {
-  const { file, inner } = p.arc, outer = { ...p.arc }, where = P.join(p.dir, it.name);
-  const t = await api.zipTemp({ archive: file, inner, name: it.name });
+  const found = p.list && it.arc; // a line of the search results
+  const outer = { ...(found ? it.arc : p.arc) }, { file, inner } = outer, name = found ? it.entry : it.name;
+  const where = found ? P.join(file, ...(inner || '').split('/').filter(Boolean), name) : P.join(p.dir, name);
+  const t = await api.zipTemp({ archive: file, inner, name });
   if (t.error) return msg('Archive', t.error);
-  if (isZip(it.name) && (await arcadeOpen(it.name, t.file))) return;
-  if (await msxOpen(it.name, t.file)) return;
+  if (isZip(name) && (await arcadeOpen(name, t.file))) return;
+  if (await msxOpen(name, t.file)) return;
   return p.loadArc(t.file, '', { remote: { outer, path: where } });
 }
 
@@ -2182,7 +2185,7 @@ const MENUS = [
     '-',
     { l: 'Check for Updates...', f: () => checkForUpdates(false) },
     { l: 'File index (fast search)...', f: () => openIndexDialog() },
-    { l: 'Download Additional Software...', f: () => openConfig('software') },
+    { l: 'Emulators...', f: () => openConfig('software') },
     { l: 'Language...', f: () => openLanguageDialog() },
     '-',
     { l: () => (themeMode() === 'on' ? '✓  ' : '    ') + 'Dark mode: On', f: () => setThemeMode('on') },

@@ -23,7 +23,7 @@
  {
   "id": "apple2",
   "name": "Apple II",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "ext": [
    "nib",
    "woz",
@@ -97,6 +97,21 @@
   "format": 1,
   "license": "GPL-2.0 (Atari800), all-permissive (AltirraOS, Altirra BASIC)",
   "source": "https://github.com/libretro/libretro-atari800 https://atari800.github.io"
+ },
+ {
+  "id": "atarist",
+  "name": "Atari ST / STE",
+  "version": "1.0.0",
+  "ext": [
+   "st",
+   "msa",
+   "stx",
+   "dim"
+  ],
+  "menuExt": [],
+  "format": 1,
+  "license": "GPL-2.0 (Hatari, hatariB, EmuTOS), zlib",
+  "source": "https://github.com/bbbradsmith/hatariB https://www.hatari-emu.org https://emutos.sourceforge.io"
  },
  {
   "id": "bbc",

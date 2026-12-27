@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "share": ["state.js"],
+  "id": "atarist",
+  "name": "Atari ST / STE",
+  "title": "Atari ST",
+  "startLabel": "Start the desktop",
+  "ext": ["st", "msa", "stx", "dim"],
+  "menuExt": [],
+  "near": ["st", "msa", "stx", "dim"],
+  "bios": { "*": "tos.img" },
+  "license": "GPL-2.0 (Hatari, hatariB, EmuTOS), zlib",
+  "source": "https://github.com/bbbradsmith/hatariB https://www.hatari-emu.org https://emutos.sourceforge.io"
+}

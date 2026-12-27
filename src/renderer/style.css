@@ -266,6 +266,8 @@ body.no-toolbar #toolbar { display: none; }
 
 /* ---------- dialogs ---------- */
 #modal-root { display: none; }
+#dlg-shade { position: fixed; inset: 0; z-index: 99998; background: rgba(0,0,0,.38); animation: dlg-shade .15s ease-out .12s backwards; } /* a dialog in a window of its own is open (dlgwin.js) */
+@keyframes dlg-shade { from { background: rgba(0,0,0,0); } }
 #modal-root.open { display: flex; position: fixed; inset: 0; align-items: flex-start; justify-content: center; padding-top: 140px; background: rgba(0,0,0,.08); z-index: 100; }
 .dlg { background: var(--face); border: 1px solid #707070; box-shadow: 0 4px 18px rgba(0,0,0,.35); min-width: 420px; max-width: 80vw; }
 .dlg-title { background: #fff; padding: 6px 10px; border-bottom: 1px solid #ddd; }

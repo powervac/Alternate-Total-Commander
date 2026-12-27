@@ -18,7 +18,7 @@ const CFG_TREE = [
   ['index', 1, 'File index'],
   ['sync', 1, 'Settings sync'],
   ['updates', 1, 'Updates'],
-  ['software', 0, 'Download additional software'],
+  ['software', 0, 'Emulators'],
 ];
 
 function openConfig(page) {

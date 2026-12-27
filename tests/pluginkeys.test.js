@@ -20,7 +20,7 @@ test('every emulator has a list of its keys', () => {
 });
 
 test('a computer with a drive says how to change the disk: F9, or drag and drop', () => {
-  for (const [id, ext] of [['c64', 'd64'], ['amiga', 'adf'], ['atari8', 'atr'], ['msx', 'dsk'], ['apple2', 'dsk'], ['bbc', 'ssd'], ['next', 'trd']]) {
+  for (const [id, ext] of [['c64', 'd64'], ['amiga', 'adf'], ['atari8', 'atr'], ['msx', 'dsk'], ['apple2', 'dsk'], ['atarist', 'st'], ['bbc', 'ssd'], ['next', 'trd']]) {
     assert.match(tip(id, ext), /another disk.*drag and drop/, id);
     assert.ok(has(id, ext, 'F9'), id);
   }

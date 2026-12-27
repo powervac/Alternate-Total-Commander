@@ -726,6 +726,8 @@ cout: jmp [csw]
 cout1: jmp cout1_
  .org 0xFDF6
  jmp coutz_
+ .org 0xFE1F
+ rts ; programs ask here whether it is an Apple IIgs: carry stays set = no
  .org 0xFE2C
  jmp move_
  .org 0xFE80

@@ -127,6 +127,16 @@ async function isMsxBasic(file) {
     return lines.length > 0 && lines.every((x) => /^\s*\d+/.test(x));
   } finally { await h.close(); }
 }
+/** .md, .bin: a cartridge of the Mega Drive? (.md is also a text, Markdown.) "SEGA" stands at 100h; the disc of a Mega CD has it there too, but begins with SEGADISC */
+async function isSegaRom(file) {
+  const h = await fsp.open(file, 'r');
+  try {
+    if ((await h.stat()).size > 0x1000000) return false;
+    const { buffer: b, bytesRead: n } = await h.read(Buffer.alloc(0x110), 0, 0x110, 0);
+    return n === 0x110 && /^ ?SEGA/.test(b.toString('latin1', 0x100, 0x105)) && b.toString('latin1', 0, 8) !== 'SEGADISC';
+  } finally { await h.close(); }
+}
+
 /**
  * .rom: a cartridge of the MSX? "AB" and the addresses of its parts are at its start, or at 4000h when it fills the memory from 0 on.
  * (Such files are also the ROMs of other computers and the BIOS files of the emulators.)
@@ -358,4 +368,4 @@ async function closeWindow(id) {
   await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(() => p.kill('SIGKILL'), 2000); setTimeout(r, 4000); })));
 }
 
-module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, nearZips, nearSame, packFolder, isDosProgram, isMsxBasic, isMsxRom, byContent, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, nearZips, nearSame, packFolder, isDosProgram, isMsxBasic, isMsxRom, isSegaRom, byContent, isGo32, dosName, dosboxArgs };

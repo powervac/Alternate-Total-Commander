@@ -1,5 +1,5 @@
 'use strict';
-// Plugins (src/main/plugins.js): the page Configuration > Download additional software, Enter on a file of an emulator plugin or on an arcade game (.zip), Files > Run in Emulator.
+// Plugins (src/main/plugins.js): the page Configuration > Emulators, Enter on a file of an emulator plugin or on an arcade game (.zip), Files > Run in Emulator.
 let pluginsAsked = false; // the site was asked for newer versions since the program started
 const pluginsTried = new Set(); // plugins that were updated (or could not be) since then
 let pluginState = []; // what api.pluginsList returned last; the built-in list is enough to know the extensions
@@ -154,6 +154,15 @@ async function pluginOpen(name, getFile, local) {
     }
     if (msx && (await api.pluginsIsMsxRom({ file: local || got.file }))) p = msx;
   }
+  // .md is also a text (Markdown), .bin can be anything (and is looked at only on a disk: it can be the picture of a whole disc)
+  if (!p && (ext === 'md' || (ext === 'bin' && local))) {
+    const sega = pluginState.find((x) => x.id === 'sega');
+    if (sega && !local) {
+      got = await getFile();
+      if (got.error) { msg(name, got.error); return true; }
+    }
+    if (sega && (await api.pluginsIsSegaRom({ file: local || got.file }))) p = sega;
+  }
   if (!p) return false;
   if (!(await pluginNeed(p, name))) return true;
   const t = got || (await getFile());
@@ -231,7 +240,7 @@ function pluginPick(list, name) {
   });
 }
 
-// ---------------------------------------------------------------- Configuration > Download additional software
+// ---------------------------------------------------------------- Configuration > Emulators
 const PLG_BODY = '<div class="plg"><div class="dlg-text">Tick the emulators you want and press Download. They come from altcom.cc and are not part of the program. Games are not included.</div>' +
   '<div class="plg-list"></div><div class="plg-state dlg-text">&nbsp;</div><div class="bar" style="visibility:hidden"><i></i></div>' +
   '<div class="ft-line plg-btns"><button type="button" class="plg-get">Download</button><span class="plg-sum" translate="no"></span><button type="button" class="plg-all">Select all</button><button type="button" class="plg-file">Install from file...</button></div></div>';

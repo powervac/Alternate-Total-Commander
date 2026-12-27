@@ -18,7 +18,7 @@
 <script src="apple2.js"></script>
 <script>
 'use strict';
-// Page of our own for the parts of apple2js (MIT). Without a ROM file of an Apple II the small replacement of rom/monitor.s runs: enough for games
+// Page of our own for the parts of apple2js (MIT). Without a ROM file of an Apple II the small replacement of rom/monitor.s runs as an Apple IIe with 128 KB: enough for games
 // that start by themselves, not for programs in BASIC. A ROM of 12 KB makes an Apple II Plus, one of 16 KB an Apple IIe with 128 KB.
 const msg = document.getElementById('msg'), canvas = document.getElementById('canvas');
 const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('Cannot read ' + u); return new Uint8Array(await r.arrayBuffer()); };
@@ -122,26 +122,6 @@ function romOfE(own) {
   rom[0x3bc0] = 0xea;
   return rom;
 }
-/** a game that says somewhere on its disk "128K", "//e" or "IIe" (letters mostly have bit 7 set) gets the IIe */
-function wantsE(d) {
-  let t = '';
-  for (let i = 0; i < d.length; i += 8192) t += String.fromCharCode(...d.subarray(i, i + 8192).map((x) => x & 0x7f));
-  return /128 ?K\b|\/\/ ?[ce]\b|\bII ?[ce]\b/i.test(t);
-}
-/** it may also say so only on the screen: then the computer starts again as an IIe. The lines of the text page are 40 letters at 400 + 80h * (n % 8) + 28h * (n / 8) */
-function watchScreen(launch) {
-  let left = 60;
-  const t = setInterval(() => {
-    let text = '';
-    for (let n = 0; n < 24; n++) { for (let i = 0; i < 40; i++) text += String.fromCharCode(apple.cpu.read(0x400 + 0x80 * (n % 8) + 0x28 * (n >> 3) + i) & 0x7f); text += ' '; }
-    if (/128 ?K/i.test(text) || (/\/\/ ?[ce]\b|\bII ?[ce]\b/i.test(text) && /requir|need|must/i.test(text))) {
-      sessionStorage.setItem('again', JSON.stringify(launch));
-      location.reload();
-    }
-    if (!--left) clearInterval(t);
-  }, 500);
-}
-
 async function sound() {
   const ctx = new AudioContext();
   await ctx.audioWorklet.addModule('sound.js');
@@ -193,11 +173,11 @@ async function loadState(s) {
   try { apple.machine.setState(s.machine); } finally { if (run) apple.machine.run(); }
 }
 
-window.openInEmulator = async function (launch, again) {
+window.openInEmulator = async function (launch) {
   try {
     const file = launch.files[0], own = window.APPLE2_ROM;
     const user = launch.bios ? checkRom(await get(launch.bios)) : null;
-    const data = await get(file.url), big = !user && (again || wantsE(data));
+    const data = await get(file.url), big = !user;
     const { rom, e, enhanced } = user || { rom: big ? romOfE(own) : bytes(own.system), e: big, enhanced: false };
     apple = await window.createApple2({ canvas, system: rom, font: letters(bytes(own.font), e, enhanced), disk: bytes(own.disk), diskMore: bytes(own.diskMore), e, enhanced, onWrite: () => {} });
     await insert(file, data);
@@ -212,7 +192,6 @@ window.openInEmulator = async function (launch, again) {
     window.__apple = apple;
     emuStates({ id: emuStates.sum(data) + (user ? '-' + emuStates.sum(rom) : big ? '-e' : ''), save: saveState, load: loadState, disks: { ext: ['dsk', 'do', 'po', 'nib', 'woz', '2mg', 'hdv'], name: file.name, data, near: launch.near, read: written, put: (d) => insert(d, d.now || d.data, inside) } });
     if (inside === apple.drive) await secondDrive();
-    if (!e && !user) watchScreen(launch);
     window.__emuStarted = true;
     say('Joystick: keypad 2 4 6 8, buttons: left and right Alt. Ctrl+F12: Reset');
   } catch (e) {
@@ -229,9 +208,6 @@ async function written() {
 }
 /** see plugins/README.md */
 window.emuChanges = () => emuStates.changes();
-const again = sessionStorage.getItem('again');
-sessionStorage.removeItem('again');
-if (again) window.openInEmulator(JSON.parse(again), true);
 window.__emuReady = true;
 </script>
 </body>

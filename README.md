@@ -6,7 +6,7 @@
 [![Website](https://img.shields.io/badge/website-altcom.cc-2563eb.svg)](https://altcom.cc)
 
 **A free, open-source two-panel file manager for Windows, macOS and Linux, in the style of Total Commander.**
-Keyboard first, archives open like folders, and Google Drive, Dropbox, Synology NAS and SSH servers work as ordinary disks.
+Keyboard first, archives open like folders, and Google Drive, Dropbox, Synology NAS and SSH servers work as ordinary disks. Enter on an old game starts it in its emulator.
 
 ![Alternate Commander in action](docs/img/demo.gif)
 
@@ -34,6 +34,7 @@ Everything is also on the website: **https://altcom.cc**
 - **Find Files** (Alt+F7) in its own window: masks, regular expressions, text inside files and archives, "Feed to listbox".
 - **Viewer and editor:** text with encoding detection, hex, images, PDF, video, audio, Office documents; editor with find/replace.
 - **Everyday tools:** compare and synchronize folders, multi-rename, split and combine large files (with .crc like Total Commander), checksums, thumbnails, music player, queue for copy/move jobs.
+- **Retro games with Enter:** 16 emulators of home computers, consoles, arcade machines and DOS, downloaded when they are needed ([list](#emulators)).
 - **Settings sync** through Dropbox, Google Drive or a folder (connections, favourites, language and view settings).
 - **Built-in help** (About > Help or F1) with a table of contents and search, written in all nine languages: every feature, the keyboard shortcuts (generated from the current key settings), the connection types and troubleshooting.
 - **Drive and favorites bar** (Show menu): buttons for the disks and your own folders with short labels such as UD or NM; **Dark mode:** On, Off or System.
@@ -55,6 +56,33 @@ Everything is also on the website: **https://altcom.cc**
 
 *Кратко по-русски:* двухпанельный файловый менеджер в духе Total Commander для Windows, macOS и Linux: архивы как папки (zip, 7z, tar, rar), Google Drive, Dropbox, Synology NAS (QuickConnect), SSH-консоль + SFTP, просмотр (текст, hex, картинки, PDF, видео, аудио, документы Office), редактор, музыкальный плеер, поиск, синхронизация папок, вкладки, групповое переименование. Скачать: https://altcom.cc. Запуск из исходников: `npm install`, затем `npm start` (Windows: `start.bat`, macOS: `./start-mac.command`).
 
+## Emulators
+
+Enter on a disk, cassette or cartridge file starts it. When its emulator is not installed, the program offers to download it from altcom.cc and then starts the file. Configuration > Emulators has the whole list.
+
+| System | Files |
+|---|---|
+| Commodore 64 | d64, d71, d81, g64, t64, prg, p00, crt |
+| Commodore Amiga | adf, adz, dms, ipf, hdf |
+| Atari ST / STE | st, msa, stx, dim |
+| Atari 800 / XL / XE | atr, atx, xfd, xex, com, cas |
+| Apple II | dsk, do, po, nib, woz, 2mg |
+| BBC Micro | ssd, dsd, uef |
+| MSX / MSX2 / MSX2+ | rom, mx1, mx2, dsk, cas, bas |
+| ZX Spectrum, Byte, ZX Spectrum Next ([Byte Emulator](https://github.com/powervac/byte01)) | tap, tzx, trd, scl, fdi, hob, z80, sna, nex, nxs |
+| DOS (DOSBox Pure, DOSBox Staging) | exe, com, a folder with a game |
+| NES / Famicom, Super Nintendo | nes, unf, fds, sfc, smc |
+| Game Boy / Color / Advance | gb, gbc, gba |
+| Mega Drive / Master System / Game Gear | md, gen, smd, sms, gg |
+| Atari 2600 / 5200 / 7800 / Lynx | a26, a52, a78, lnx |
+| Arcade machines (FinalBurn Neo, MAME 2003-Plus) | zip |
+
+- **F7** saves the state and **F8** loads it, in every emulator except DOSBox Staging.
+- **F9**, or a file dragged from a panel onto the window, changes the disk or cassette of a home computer while it runs.
+- Disks and cassettes load at full speed where the emulator allows it. The keys are shown before a game starts.
+- Atari ST, Atari 800, MSX, Apple II and Amiga run with free system ROMs; you can choose original ROM files of your own for more games. The BBC Micro and Famicom disks (.fds) need them.
+- Games and original ROM files are not included.
+
 ## More features
 
 - **Built-in document viewer** (F3 or Enter): docx, xlsx, pptx, OpenDocument (odt, ods, odp) and the old Word .doc and .rtf (as plain text) are shown by the program itself, with headings, bold/italic, lists, tables and pictures. No Word or Office is needed and it works the same on Windows and macOS. Files > Open With Default Application still opens the system program.
@@ -70,7 +98,6 @@ Everything is also on the website: **https://altcom.cc**
 - **Updates**: the program looks for a newer version a few seconds after start and offers to install it (Configuration > Check for Updates... does it on demand). On Windows the new portable exe and on Linux the new AppImage are downloaded, verified by their SHA-256 and replace the old file; on a Mac the one-line installer runs in Terminal.
 - **Space and Insert**: Space selects the file or folder under the cursor and stays on it (a folder also gets the total size of its contents in the Size column); Insert selects and moves one line down.
 
-- **ZX Spectrum**: Enter on a .trd, .scl, .tap, .tzx, .z80, .sna, .fdi, .hob, .nex or .nxs file starts it in the Byte Emulator (github.com/powervac/byte01), which is downloaded like the other emulators; tapes and disks start by themselves.
 - **Interface languages**: English, Russian, Polish, Portuguese, Spanish, German, Italian, Belarusian, Ukrainian (Configuration > Language...). Menus, dialogs, buttons and tooltips are translated; file names and some error messages with variable text stay as they are.
 - **WSL as a disk**: the installed Linux distributions and their home folders appear in the drive list (Alt+F1 / Alt+F2) as WSL: <name>; any \wsl$<name>... path works like a normal folder.
 - **Favourites on remote disks**: Ctrl+D also adds the current folder of Dropbox, Google Drive, NAS and SSH; choosing it reconnects (if needed) and goes straight there.

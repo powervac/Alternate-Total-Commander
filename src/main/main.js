@@ -106,14 +106,16 @@ function createWindow() {
 }
 
 // ---------------------------------------------------------------- dialogs in windows of their own (renderer/dlgwin.js opens them with window.open)
-// A dialog window is modal for the window it was opened from, has no menu and can be moved anywhere on the screen (also out of the program window).
+// A dialog window belongs to the window it was opened from (it always lies above it), has no menu and can be moved anywhere on the screen (also out of the program window).
+// Without `parent` a click on the program window hid the dialog behind it, and the program, which waits for the dialog, seemed to ignore every key.
+// Not `modal`: the program window could not be minimized while files are copied; keys and clicks go to the dialog instead (renderer/dlgwin.js).
 app.on('web-contents-created', (_e, contents) => {
   contents.setWindowOpenHandler(({ frameName }) => {
     if (!String(frameName).startsWith('cmdr-dialog')) return { action: 'deny' };
     return {
       action: 'allow',
       overrideBrowserWindowOptions: {
-        modal: true,
+        parent: BrowserWindow.fromWebContents(contents) || undefined,
         resizable: true,
         show: true,
         minimizable: false,
@@ -2554,6 +2556,7 @@ ipcMain.handle('plugins:msxArchive', async (_e, { file }) => {
   return r;
 });
 ipcMain.handle('plugins:isMsxRom', async (_e, { file }) => { try { return await pluginrun.isMsxRom(file); } catch { return false; } });
+ipcMain.handle('plugins:isSegaRom', async (_e, { file }) => { try { return await pluginrun.isSegaRom(file); } catch { return false; } });
 ipcMain.handle('plugins:isMsxBasic', async (_e, { file }) => { try { return await pluginrun.isMsxBasic(file); } catch { return false; } });
 ipcMain.handle('plugins:byContent', async (_e, { list, file }) => { try { return await pluginrun.byContent(list, file); } catch { return list.map((x) => x.id); } });
 ipcMain.handle('plugins:isArcade', async (_e, { file }) => { try { return await require('./arcade').isArcade(file); } catch { return false; } });

@@ -14,6 +14,7 @@ const PLUGIN_KEYS = {
     ? [['Arrows', 'Joystick'], ['X  Z', 'Fire buttons'], ['Enter', 'Start'], ['V', 'Select'], PAD_NOTE]
     : [['Arrows', 'Joystick'], ['X', 'Fire'], ['Enter', 'Reset: starts the game'], ['V', 'Select: another variant of the game'], PAD_NOTE]),
   atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
+  atarist: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Mouse', 'Mouse of the Atari: a click gives it to the computer, Esc brings it back'], ['Insert  Home', 'Insert and Clr/Home'], ['PageUp  End', 'Help and Undo'], ['F12', 'Reset'], ['Shift+F12', 'Colour / monochrome monitor'], 'All other keys are the keyboard of the Atari ST. A game pad works too, a second one is the other player. A program on the desktop starts with a double click.'],
   c64: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Alt', 'C= (the Commodore key)'], ['Esc', 'Run/Stop'], ['Tab', 'Ctrl of the C64'], ['PageUp', 'Restore'], ['Home', 'Clr/Home'], ['F12', 'All keys of the C64 on the screen'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
   amiga: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['Mouse', 'Mouse of the Amiga'], 'All other keys are the keyboard of the Amiga.'],
   msx: (ext) => [['Arrows', 'Direction'], ['Space', 'Fire'], ['Enter', 'Return'], ...(ext === 'cas' ? [['Ctrl+End', 'Another cassette'], ['Ctrl+Home', 'The cassette to its start']] : []), 'All other keys are the keyboard of the MSX.'],
@@ -29,6 +30,7 @@ const PLUGIN_MEDIA = {
   c64: { disk: /^(d64|d71|d81|g64|zip)$/ },
   amiga: { disk: /^(adf|adz|dms|ipf|zip)$/ },
   atari8: { disk: /^(atr|atx|xfd)$/ },
+  atarist: { disk: /./ },
   msx: { disk: /^(dsk|bas|)$/, tape: /^cas$/ },
   apple2: { disk: /./ },
   bbc: { disk: /^(ssd|dsd|)$/, tape: /^uef$/ },
@@ -43,10 +45,10 @@ function pluginMedia(id, ext) { const m = PLUGIN_MEDIA[id] || {}; return m.disk 
 for (const [id, list] of Object.entries(PLUGIN_KEYS)) {
   if (id === 'dosbox') continue;               // the program has no saved states
   PLUGIN_KEYS[id] = (ext) => {
-    const rows = list(ext), media = pluginMedia(id, ext), nine = media && /^(amiga|bbc)$/.test(id);
+    const rows = list(ext), media = pluginMedia(id, ext), nine = media && /^(amiga|atarist|bbc)$/.test(id);
     const state = [['F7', 'Save the state'], ['F8', 'Load the state'],
       ...(media ? [['F9', media === 'disk' ? 'Next disk of the game' : 'Next cassette of the game']] : []),
-      ...(/^(c64|amiga|bbc|dos)$/.test(id) ? [['Alt+F7  Alt+F8' + (nine ? '  Alt+F9' : ''), nine ? 'The keys F7, F8 and F9 of the computer' : 'The keys F7 and F8 of the computer']] : [])];
+      ...(/^(c64|amiga|atarist|bbc|dos)$/.test(id) ? [['Alt+F7  Alt+F8' + (nine ? '  Alt+F9' : ''), nine ? 'The keys F7, F8 and F9 of the computer' : 'The keys F7 and F8 of the computer']] : [])];
     return [...rows.filter(Array.isArray), ...state, ...rows.filter((r) => !Array.isArray(r)), ...(media ? [{ tip: MEDIA_NOTE[media] }] : [])];
   };
 }

@@ -6,6 +6,26 @@
 let dlgSeq = 0;
 const dlgStack = []; // the popups that are open now (the newest is the last): a dialog opened from a dialog belongs to it
 
+// a key or a click in the program window while a dialog is open: the program waits for the dialog, so the dialog comes to the front and gets the keys
+for (const type of ['keydown', 'mousedown']) {
+  window.addEventListener(type, (e) => {
+    const top = dlgStack[dlgStack.length - 1];
+    if (!top || top.win.closed) return;
+    if (type === 'keydown') { e.preventDefault(); e.stopImmediatePropagation(); }
+    try { top.win.focus(); } catch { /* the window is gone */ }
+  }, true);
+}
+
+/** the program window is dark while it waits for a dialog (after a moment: a question that is answered at once does not make it flicker) */
+function dlgShade() {
+  let el = document.getElementById('dlg-shade');
+  if (!dlgStack.length) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div');
+  el.id = 'dlg-shade';
+  document.body.appendChild(el);
+}
+
 /** -> the function that closes the dialog, or null when a window could not be opened (the dialog then stays in the page) */
 function dlgPopup(box) {
   if (window.FIND_WINDOW) return null;
@@ -38,6 +58,7 @@ function dlgPopup(box) {
 
   const entry = { win: pw };
   dlgStack.push(entry);
+  dlgShade();
   // the window takes the size of the dialog (and follows it when the dialog grows or shrinks)
   let lastFit = null, tries = 0;
   var userSized = false;
@@ -95,6 +116,7 @@ function dlgPopup(box) {
     clearInterval(poll);
     const i = dlgStack.indexOf(entry);
     if (i >= 0) dlgStack.splice(i, 1);
+    dlgShade();
     try { if (ro) ro.disconnect(); } catch { /* ignore */ }
     try { box.remove(); } catch { /* ignore */ }
     try { pw.close(); } catch { /* ignore */ }

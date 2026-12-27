@@ -19,14 +19,14 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | Field | Meaning |
 |---|---|
 | `ext` | Enter on such a file starts the plugin (one plugin per extension) |
-| `menuExt` | only through Files > Run in Emulator, for extensions that mean many things (zip, bin, exe) |
+| `menuExt` | only through Files > Run in Emulator, for extensions that mean many things (zip, bin, exe); Enter takes some of them when the contents are right (`.md` of the Mega Drive, `.rom` and `.bas` of the MSX: `pluginOpen` in src/renderer/plugins.js) |
 | `magic` | how a file starts when other computers use the same extension: `{ "cas": ["46554a49"] }` (hex); a plugin that says nothing gets the rest |
 | `sizes` | the same by the length of the file, when nothing at its start tells: `{ "dsk": [143360] }`; a `.po` of another length is no disk and opens as before; needs `format: 3` |
 | `requires` | other plugins it needs; their files are served under the same address, its own files win |
 | `hidden` | a common part, not shown in the list, removed with the last plugin that needs it |
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |
 | `threads` | the core needs SharedArrayBuffer |
-| `bios`, `biosNeeded` | extension -> the name the emulator knows the BIOS file by, a list of names when it needs several files: the page gets the others in `launch.moreBios` (the user chooses any file for it in Configuration > Download additional software and it is copied to user/bios; its label is in pluginbios.js); extensions that do not start without it |
+| `bios`, `biosNeeded` | extension -> the name the emulator knows the BIOS file by, a list of names when it needs several files: the page gets the others in `launch.moreBios` (the user chooses any file for it in Configuration > Emulators and it is copied to user/bios; its label is in pluginbios.js); extensions that do not start without it |
 | `machines` | models of one computer, each with its own BIOS (`option`, `biosOption` of the core, `list`); `words` in the name of a game choose one, else `first`; `options` of a model are settings of the core for it (Amiga 500: exact timing of the processor, demos need it) |
 | `keyboard` | a home computer: every key goes to it, without the hotkeys of RetroArch; arrows, Ctrl and Alt are the joystick too (page `ejs`) |
 | `maxSkew` | how much faster or slower (0.12 = 12 %) a game may run so that each of its pictures is one picture of the screen: arcade machines with 55 Hz jerk on 60 Hz otherwise |
@@ -60,7 +60,7 @@ are offered for saving at the end (`emuStates.changes()`). A saved state knows w
 `src/renderer/pluginkeys.js`: the window with the keys tells it.
 
 - `ejs` (C64, Amiga): only when a disk was opened, not with a program or a cartridge. The Amiga core stops when a disk is taken out, so the disk is changed through a state.
-- `msx`, `bbc`, `next`: disks and cassettes. `atari8`: disks, through a state. `apple2`: disks; the last disk of a set also lies in the second drive, only to be read.
+- `msx`, `bbc`, `next`: disks and cassettes. `atari8`: disks, through a state. `atarist`: disks, the second one of a set also lies in the drive B. `apple2`: disks; the last disk of a set also lies in the second drive, only to be read.
 - Consoles, MAME and the two DOSBox have nothing to change.
 
 ## Saved states: F7 and F8
@@ -79,7 +79,7 @@ A computer that has the keys F7 and F8 itself gets them with Alt. `src/renderer/
 
 While a computer reads a disk or a tape it runs as fast as this one can, then at its own speed. The drives stay exact, so protected disks work as before.
 
-- `atari8`, `bbc`, `apple2`, `next`: the page sees that the program talks to the drive. `msx`: its disks and tapes have no waiting in this emulator.
+- `atari8`, `atarist`, `bbc`, `apple2`, `next`: the page sees that the program talks to the drive. `msx`: its disks and tapes have no waiting in this emulator.
 - `c64`: the core does it (`vice_autoloadwarp`), but only without the noise of the drive and, for disks, only while no music plays.
 - `amiga`: the core does not tell. `drive.head` in `plugin.json` is the address of the position of the head in its memory, `drive.sound` the one of DMACON: when music
   plays, the program keeps its speed (demos load while they run). Both are valid for the pinned core only. For a new core compare the memory with a saved state
@@ -95,6 +95,10 @@ core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (
 
 Cassettes, disks and BASIC programs run with the free C-BIOS and our own BASIC (`msx/basic.rom`, sources, limits and tests in `msx/rom/README.md`). With a BIOS
 chosen by the user the original BASIC is used instead.
+
+## Atari ST (`atarist`)
+
+Hatari with EmuTOS, compiled here. Build, limits and our change of EmuTOS: `atarist/README.md`.
 
 ## BBC Micro (`bbc`)
 

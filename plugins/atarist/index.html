@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Atari ST</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { outline: 0; background: #000; image-rendering: pixelated; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="1" width="384" height="248"></canvas></div>
+<div id="msg">Loading...</div>
+<script src="state.js"></script>
+<script src="disk.js"></script>
+<script src="hatari.js"></script>
+<script>
+// Atari ST and STE (Hatari as the libretro core hatariB, GPL-2.0) with the free EmuTOS inside: no ROM files are needed. core/front.c is the other side of the calls.
+const msg = document.getElementById('msg'), canvas = document.getElementById('canvas');
+let st = null;
+Hatari({ print: (t) => console.log(t), printErr: (t) => console.warn(t) }).then((m) => {
+  st = m;
+  for (const d of ['/system', '/save']) st.FS.mkdir(d);
+  window.__emuReady = true;
+}, (e) => { console.error(e); say('The emulator does not start: ' + (e && e.message ? e.message : e)); });
+
+// keys of the PC by their place -> numbers of libretro (letters and digits are their ASCII codes)
+const KEYS = {
+  Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93,
+  Backquote: 96, Delete: 127, NumpadDecimal: 266, NumpadDivide: 267, NumpadMultiply: 268, NumpadSubtract: 269, NumpadAdd: 270, NumpadEnter: 271, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275,
+  ArrowLeft: 276, Insert: 277, Home: 278, End: 279, PageUp: 315, CapsLock: 301, ShiftRight: 303, ShiftLeft: 304, ControlRight: 305, ControlLeft: 306, AltRight: 307, AltLeft: 308, IntlBackslash: 323
+};
+for (let i = 0; i < 26; i++) KEYS['Key' + String.fromCharCode(65 + i)] = 97 + i;
+for (let i = 0; i < 10; i++) { KEYS['Digit' + i] = 48 + i; KEYS['Numpad' + i] = 256 + i; }
+for (let i = 1; i <= 10; i++) KEYS['F' + i] = 281 + i;
+const PAD = { ArrowUp: 1 << 4, ArrowDown: 1 << 5, ArrowLeft: 1 << 6, ArrowRight: 1 << 7, ControlLeft: 1, ControlRight: 1 }; // the joystick, together with the keys
+const down = new Set();
+/** gamepads: the first one shares the joystick with the arrows, the second one is the other player */
+function pads() {
+  const all = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean).slice(0, 2);
+  for (let i = 0; i < 2; i++) {
+    const g = all[i], on = (n) => g.buttons[n] && g.buttons[n].pressed;
+    let b = 0;
+    if (!i) for (const c of down) b |= PAD[c] || 0;
+    if (g) {
+      if (on(12) || g.axes[1] < -0.5) b |= 1 << 4;
+      if (on(13) || g.axes[1] > 0.5) b |= 1 << 5;
+      if (on(14) || g.axes[0] < -0.5) b |= 1 << 6;
+      if (on(15) || g.axes[0] > 0.5) b |= 1 << 7;
+      if (on(0) || on(1) || on(2) || on(3)) b |= 1;
+    }
+    st._st_pad(i, b);
+  }
+}
+function key(e, on) {
+  if (e.code === 'F11' || e.metaKey) return;
+  e.preventDefault();
+  if (e.code === 'F12') { if (on && !e.repeat) { if (e.shiftKey) otherMonitor(); else { st._st_reset(); booting(); say('Reset', true); } } return; }
+  if (on === down.has(e.code)) return;
+  if (on) down.add(e.code); else down.delete(e.code);
+  if (KEYS[e.code]) st._st_key(on ? 1 : 0, KEYS[e.code]);
+}
+function release() { for (const c of [...down]) { down.delete(c); if (KEYS[c]) st._st_key(0, KEYS[c]); } }
+
+// the mouse: a click gives it to the computer, Esc brings it back
+let buttons = 0;
+const held = () => document.pointerLockElement === canvas;
+function mouse() {
+  canvas.addEventListener('mousedown', (e) => {
+    canvas.focus();
+    e.preventDefault();
+    if (!held()) { Promise.resolve(canvas.requestPointerLock()).then(() => say('The mouse is in the Atari. Esc gives it back', true), () => {}); return; }
+    buttons |= e.button === 2 ? 2 : 1;
+    st._st_mouse(0, 0, buttons);
+  });
+  addEventListener('mouseup', (e) => { buttons &= e.button === 2 ? 1 : 2; st._st_mouse(0, 0, buttons); });
+  addEventListener('mousemove', (e) => { if (held()) st._st_mouse(e.movementX, e.movementY, buttons); });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('pointerlockchange', () => { if (!held()) { buttons = 0; st._st_mouse(0, 0, 0); } });
+}
+
+function fit() {
+  const w = st._st_width(), h = st._st_height();
+  if (!w || !h) return;
+  const a = st._st_aspect() || w / h, k = Math.min(innerWidth / a, innerHeight);
+  canvas.style.width = Math.floor(k * a) + 'px';
+  canvas.style.height = Math.floor(k) + 'px';
+}
+/** pictures of the start that nobody has to wait for: without a disk EmuTOS looks for one for 24 seconds */
+let boot = 0;
+const booting = () => { boot = shown ? 250 : 1250; };
+function start() {
+  const g = canvas.getContext('2d'), RATE = 48000;
+  let image = null, aspect = 0, level = 0, silent = 0;
+  const frame = (sound) => {
+    pads();
+    st._st_run();
+    if (boot) boot--;
+    const n = st._st_samples(), from = st._st_audio() >> 1;
+    let moved = false;
+    for (let i = 0; i < n * 2; i += 16) { const v = st.HEAP16[from + i]; if (Math.abs(v - level) > 200) moved = true; level = v; }
+    silent = moved ? 0 : silent + 1;
+    if (sound && n) sound(n, from);
+    return n;
+  };
+  const draw = () => {
+    const w = st._st_width(), h = st._st_height(), row = st._st_pitch() >> 2;
+    if (!w || !h) return;
+    if (!image || image.width !== w || image.height !== h) { canvas.width = w; canvas.height = h; image = g.createImageData(w, h); aspect = 0; }
+    if (aspect !== st._st_aspect()) { aspect = st._st_aspect(); fit(); }
+    const to = new Uint32Array(image.data.buffer), at = st._st_video() >> 2, u = st.HEAPU32;
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0, p = at + y * row; x < w; x++) { const c = u[p++]; to[o++] = 0xff000000 | (c & 0xff) << 16 | c & 0xff00 | c >>> 16 & 0xff; }
+    g.putImageData(image, 0, 0);
+  };
+  const audio = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
+  let at = 0, clock = performance.now();
+  const play = (n, from) => {
+    const b = audio.createBuffer(2, n, RATE), s = st.HEAP16;
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[from + i * 2 + c] / 32768; }
+    const q = audio.createBufferSource();
+    q.buffer = b;
+    q.connect(audio.destination);
+    if (at < audio.currentTime + 0.005) at = audio.currentTime + 0.03; // it was late: a new start
+    q.start(at);
+    at += n / RATE;
+  };
+  // while the program reads a disk the computer works as fast as it can, but not when music plays
+  const quick = () => silent > 15 && (boot > 0 || st._st_quiet() < 25);
+  // the sound gives the speed; without a sound device the clock does
+  setInterval(() => {
+    if (quick()) { for (const end = performance.now() + 14; performance.now() < end && quick();) frame(null); clock = performance.now(); draw(); return; }
+    let drawn = false;
+    if (audio.state === 'running') { for (let i = 0; i < 4 && at < audio.currentTime + 0.06; i++) { drawn = true; if (!frame(play)) break; } clock = performance.now(); } else {
+      const now = performance.now();
+      if (now - clock > 200) clock = now - 20;
+      while (clock < now) { drawn = true; frame(null); clock += 1000 / st._st_fps(); }
+    }
+    if (drawn) draw();
+  }, 8);
+  addEventListener('keydown', () => { if (audio.state !== 'running') audio.resume(); });
+  addEventListener('mousedown', () => { if (audio.state !== 'running') audio.resume(); });
+}
+
+const HELP = 'Arrows: joystick and cursor keys, Ctrl: fire. A click gives the mouse to the Atari, Esc brings it back. F7 save, F8 load, F9 next disk, F12 reset';
+let hide = 0;
+function say(text, away) { clearTimeout(hide); msg.textContent = text; msg.style.opacity = 1; if (away) hide = setTimeout(() => { msg.style.opacity = 0; }, 8000); }
+const option = (k, v) => st.ccall('st_option', null, ['string', 'string'], ['hatarib_' + k, String(v)]);
+/** bytes for the time of one call */
+function lend(data, work) { const p = st._malloc(data.length); try { st.HEAPU8.set(data, p); return work(p, data.length); } finally { st._free(p); } }
+let monitor = '1', monitorKey = '';
+/** some programs only run on the monochrome monitor; the page remembers it for the game */
+function otherMonitor() { monitor = monitor === '1' ? '0' : '1'; try { localStorage.setItem(monitorKey, monitor); } catch { /* not kept */ } option('monitor', monitor); st._st_run(); st._st_reset(); booting(); say(monitor === '1' ? 'Colour monitor' : 'Monochrome monitor', true); }
+
+// The state of the computer (state.js: F7, F8). It holds the disks, too; the rest of its 8 MB is empty
+function saveState() {
+  const n = st._st_state_size(), p = st._malloc(n);
+  try {
+    if (!st._st_save(p, n)) return null;
+    let end = n;
+    while (end && !st.HEAPU8[p + end - 1]) end--;
+    return { version: 1, state: st.HEAPU8.slice(p, p + end), monitor };
+  } finally { st._free(p); }
+}
+function loadState(s) {
+  const n = st._st_state_size();
+  if (s.version !== 1 || s.state.length > n) throw new Error('it is from another version');
+  release();
+  boot = 0;
+  if (s.monitor !== monitor) { otherMonitor(); boot = 0; }
+  const all = new Uint8Array(n);
+  all.set(s.state);
+  if (!lend(all, (p) => st._st_restore(p, n))) throw new Error('it is damaged');
+}
+/** the disk in the drive A as a file, null when it cannot be one (.stx, .dim) */
+let shown = null;
+function readDisk() {
+  if (!shown || /\.(stx|dim)$/i.test(shown.name)) return null;
+  const how = st._st_written();
+  if (how === 1) { const p = st._st_disk(); return st.HEAPU8.slice(p, p + st._st_disk_size()); }
+  if (how === 2) return Uint8Array.from(st.FS.readFile('/save/written.msa'));
+  return how ? null : Uint8Array.from(shown.data);
+}
+/** the name of a disk in the emulator: short, without anything strange, and different for every disk */
+const fileName = (name) => `d${emuStates.sum(new TextEncoder().encode(name))}.${/\.([a-z]+)$/i.exec(name)[1].toLowerCase()}`; // the same one tomorrow: a state knows its disks by it
+function put(drive, d, name) {
+  if (!lend(d, (p, n) => st.ccall('st_put', 'number', ['number', 'string', 'number', 'number'], [drive, name, p, n]))) throw new Error('it is not a disk of the Atari ST');
+}
+function putDisk(d) {
+  const data = d.now || d.data;
+  d.file = d.file || fileName(d.name);
+  put(0, data, d.file);
+  shown = { name: d.name, file: d.file, data };
+}
+
+window.openInEmulator = async function (launch) {
+  try {
+    const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('the file cannot be read'); return new Uint8Array(await r.arrayBuffer()); };
+    const file = launch.files[0], data = file ? await get(file.url) : null;
+    monitorKey = 'monitor:' + launch.name;
+    try { monitor = localStorage.getItem(monitorKey) || '1'; } catch { /* nothing is kept */ }
+    let machine = /\bSTE\b/i.test(launch.name) ? '2' : '0', tos = '<etos1024k>';
+    if (launch.bios) {
+      const rom = await get(launch.bios), version = rom[2] << 8 | rom[3];
+      if (![192, 256, 512].includes(rom.length / 1024) || version < 0x100 || version > 0x206) throw new Error('the selected BIOS is not the TOS of an Atari ST or STE (1.0 to 2.06)');
+      if (version === 0x106 || version === 0x162) machine = '2';   // these two were made for the STE only
+      st.FS.writeFile('/system/tos.img', rom);
+      tos = '<tos.img>';
+    }
+    for (const [k, v] of Object.entries({ tos, machine, memory: machine === '2' ? 4096 : 1024, monitor, emutos_region: 3, emutos_framerate: 1, res2x: 0, borders: 2, aspect: 1, statusbar: 0, show_welcome: 0,
+      boot_alert: 0, save_floppy: 0, savestate_floppy_modify: 0, crashtime: 0, soft_reset: 0, pad1_a: 1, pad2_a: 1, ...launch.options })) option(k, v);
+    st._st_start(0);
+    const set = file ? diskSet(file.name, (launch.near || []).map((f) => f.name)) : [], own = file ? fileName(file.name) : null;
+    const program = data && stProgram(data);
+    if (program) st.ccall('st_auto', null, ['string'], [program]);
+    const ok = data ? lend(data, (p, n) => st.ccall('st_load', 'number', ['string', 'number', 'number'], [own, p, n])) : st.ccall('st_load', 'number', ['string', 'number', 'number'], [null, 0, 0]);
+    if (!ok) throw new Error(data ? 'this is not a disk of the Atari ST' : 'the emulator does not start');
+    if (data) shown = { name: file.name, file: own, data };
+    // the second disk of a set lies in the drive B: many games look for it there
+    const second = set[1] && launch.near.find((f) => f.name === set[1]);
+    if (second) try { put(1, await get(second.url), 'b' + fileName(second.name)); } catch (e) { console.warn(second.name, e); }
+    addEventListener('resize', fit);
+    addEventListener('keydown', (e) => key(e, true));
+    addEventListener('keyup', (e) => key(e, false));
+    addEventListener('blur', release);
+    mouse();
+    booting();
+    start();
+    emuStates({ id: data ? emuStates.sum(data) : 'desktop', save: saveState, load: loadState,
+      disks: { ext: ['st', 'msa', 'stx', 'dim'], name: file ? file.name : '', data, near: launch.near, read: readDisk, put: putDisk } });
+    if (data) emuStates.disks()[0].disk.file = own;
+    canvas.focus();
+    window.__emuStarted = true;
+    say(HELP, true);
+  } catch (e) {
+    console.error(e);
+    say('The game cannot be started: ' + (e && e.message ? e.message : e));
+  }
+};
+/** see plugins/README.md: the disks that a program has written to */
+window.emuChanges = () => emuStates.changes();
+</script>
+</body>
+</html>

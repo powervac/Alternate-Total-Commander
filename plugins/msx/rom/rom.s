@@ -701,6 +701,11 @@ name::	ld iy, #name'_
 	.area _FIX
 	bank5 _dos
 	bank5 _boot
+	bank3 _dski
+	bank2 _stamp
+	.area _CODE2		; only sprite.c calls it
+	bank3 _rawsec
+	.area _FIX
 ; under a loader (boot.s)
 dosgo::	ld a, #4
 	call bankto

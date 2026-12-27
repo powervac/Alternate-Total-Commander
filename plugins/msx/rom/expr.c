@@ -343,7 +343,8 @@ void prim2(u8 c) {
   if (c >= '0' && c <= '9') { u8 *e = tp; while (*e >= '0' && *e <= '9') e++; tp = val(tp - 1, e); return; } /* SET PAGE1,1: behind a name digits stay digits */
   switch (c) {
     case 0: case ':': tp--; error(24);
-    case 0xE9: case 0xEA: fc();                       /* ATTR$, DSKI$ */
+    case 0xE9: fc();                                  /* ATTR$ */
+    case 0xEA: dski(0); return;
     case 0x0B: case 0x0C: seti(*(int *)tp); tp += 2; return;
     case 0x0E: setu(*(u16 *)tp); tp += 2; return;
     case 0x1D: load(tp, SNG); tp += 4; return;

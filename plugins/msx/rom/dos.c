@@ -6,7 +6,7 @@
 #pragma constseg CODE6
 u16 dta; static u16 sfcb, sidx;              /* the address for data; the search: its FCB, the next entry */
 u8 dphy(u16 s, u8 *to);
-void dossync(u8 after);                  /* file.c */
+void dossync(u8 after); /* file.c */
 void bootgo(u8 dos);
 
 /* bytes from or to the memory of the caller: under a loader it may lie in pages 0 and 1, too (boot.s) */
@@ -112,7 +112,7 @@ static u8 closed(void) {
   if (d.fcb[24] & 0x40) return 0;
   if ((i = find(0)) == NONE) return 0xFF;
   e = entry(i);
-  __builtin_memcpy(e + 28, d.fcb + 16, 4); W(e + 26) = FW(26); W(e + 24) = FW(20); W(e + 22) = FW(22);
+  __builtin_memcpy(e + 28, d.fcb + 16, 4); W(e + 26) = FW(26); stamp(e + 22);
   wr(d.dir + (i >> 4));
   return 0;
 }
@@ -124,7 +124,7 @@ static u8 create(void) {
     for (i = 0; ; i++) { if (i == (u16)d.dn << 4 || d.bad) return 0xFF; e = entry(i); if (!*e || *e == 0xE5) break; }
   }
   e = entry(i);
-  __builtin_memset(e, 0, 32); __builtin_memcpy(e, d.fcb + 1, 11); W(e + 24) = 0x0821;
+  __builtin_memset(e, 0, 32); __builtin_memcpy(e, d.fcb + 1, 11); stamp(e + 22);
   wr(d.dir + (i >> 4));
   opened_(i);
   return 0;
@@ -179,8 +179,12 @@ static void plain(u8 fn) {
   case 0x0E: r = 2; break;
   case 0x18: r = 3; break;
   case 0x1A: dta = rde; break;
-  case 0x2A: rhl = 1984; rde = 0x0101; ra = 0; return;
-  case 0x2C: rhl = rde = 0; break;
+  case 0x2A: case 0x2C: {
+    u16 t[2];
+    stamp((u8 *)t); ra = 0; n = fn;
+    if (n == 0x2A) { rhl = 1980 + (t[1] >> 9); rde = (t[1] & 0x1E0) << 3 | (t[1] & 31); }
+    else { rhl = (t[0] >> 3 & 0x1F00) | (t[0] >> 5 & 63); rde = (t[0] & 31) << 9; }
+    return; }
   }
   ra = r; rhl = r;
 }

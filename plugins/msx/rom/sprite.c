@@ -83,7 +83,7 @@ void instr_(void) {
 }
 void inputs_(void) {
   u8 n, i, f;
-  need('$'); need('('); n = evb(); f = 0; if (have(',')) { have('#'); f = evb() + 1; finsel(f - 1); } need(')');
+  need('$'); need('('); n = evb(); f = 0; if (have(',')) { have('#'); f = evb() + 1; finsel((f - 1) | 128); } need(')');
   if (!n) fc();
   for (i = 0; i < n; i++) { if (f) { if (fend) error(55); lbuf[i] = fgetc_(); } else { bios(0x9F); lbuf[i] = raf >> 8; if (B(0xFC9B) == 3) break; } }
   newstr(n); __builtin_memcpy(a.u.s.p, lbuf, n);
@@ -158,12 +158,44 @@ void entry_(u16 at) {
 #define PROCNM ((u8 *)0xFD89)
 u8 callext(u8 slot, u16 addr);           /* below: 0 = not known there */
 static u8 rds(u8 slot, u16 ad) { ra = slot; rhl = ad; bios(0x0C); return raf >> 8; }
+/* CALL FORMAT: an empty file system. The disk is not magnetized anew: it is an image, or was formatted before */
+static u8 choice(u8 from) {                            /* one of two keys; 0xFF = CTRL+STOP */
+  u8 c;
+  for (;;) {
+    bios(0x9F); c = raf >> 8;
+    if (B(0xFC9B) == 3) return 0xFF;
+    if (!from) return 0;
+    if (c >= 'a') c -= 32;
+    if ((u8)(c - from) < 2) { out(c); return c - from; }
+  }
+}
+static void s_format(void) {
+  static const u8 head[] = { 0xEB, 0xFE, 0x90, 'A', 'L', 'T', 'C', 'O', 'M', ' ', ' ', 0, 2, 2, 1, 0, 2, 112, 0 };
+  u8 n, two, k; u16 s;
+  if (opend) error(64);
+  outs("Drive name? (A,B) "); if ((n = choice('A')) == 0xFF) return;
+  outs("\r\n1 - One side, 360 KB\r\n2 - Two sides, 720 KB\r\n? "); if ((two = choice('1')) == 0xFF) return;
+  outs("\r\nAll files will be lost.\r\nStrike a key when ready "); if (choice(0)) return;
+  rawsec(n, two ? 1439 : 719);                         /* is the disk large enough? */
+  k = 2 + two;
+  for (s = 8 + 2 * k; s--;) {
+    __builtin_memset(secbuf, 0, 512);
+    if (s == 1 || s == 1 + k) { secbuf[0] = 0xF8 + two; secbuf[1] = secbuf[2] = 0xFF; }
+    if (!s) {
+      __builtin_memcpy(secbuf, head, sizeof head);
+      W(secbuf + 19) = two ? 1440 : 720; secbuf[21] = 0xF8 + two; secbuf[22] = k; secbuf[24] = 9; secbuf[26] = 1 + two; secbuf[30] = 0xC9;
+    }
+    rawsec(n | 128, s);
+  }
+  outs("\r\nFormat complete\r\n");
+}
 void s_call_(void) {
   u8 i, p, s, c, id; u16 ad;
   ch();
   for (i = 0; (c = *tp) && c != '(' && c != ':' && c != ' '; tp++) { if (c >= 0x80) syn(); if (c >= 'a' && c <= 'z') c -= 32; if (i < 15) PROCNM[i++] = c; }
   PROCNM[i] = 0;
   if (!i) syn();
+  if (disk) for (i = 0; PROCNM[i] == (u8)"FORMAT"[i]; i++) if (i == 6) { if (ch() && *tp != ':') syn(); s_format(); return; }
   for (p = 0; p < 4; p++) for (s = 0; s < 4; s++) {
     id = p;
     if (B(0xFCC1 + p) & 0x80) id |= 0x80 | s << 2; else if (s) break;

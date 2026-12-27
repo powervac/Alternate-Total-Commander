@@ -54,11 +54,10 @@ command line, 3 = the command line on a machine with a disk.
 
 ## What differs from the original
 
-- One drive at a time while files are open. Files have no real date (1984-01-01). No folders of MSX-DOS 2.
+- Files may be open on two drives at the same time, but not on a third one, and not beside a disk whose FAT has more than 6 sectors. On an MSX, which has no clock, files get the date 1984-01-01. No folders of MSX-DOS 2.
 - A file for output is on the disk after CLOSE, END or a new program, as on the original.
-- CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM and no CALL FORMAT of our own.
-- DSKI$, DSKO$ and IPL are missing. CMD belongs to programs that set the hook H.CMD, as on the original. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
-- The numbers of the disk errors (50 to 71) were written down from memory of the manuals and not checked against an original.
+- CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM. CALL FORMAT writes an empty file system on a disk image (360 or 720 KB), it does not magnetize a new disk.
+- CMD belongs to programs that set the hook H.CMD, as on the original. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
   542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
 - Machine code finds the disk functions at F37Dh when the page gives the disk: reading and writing in sequence, at random and by blocks, search, delete, rename,

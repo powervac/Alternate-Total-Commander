@@ -565,6 +565,7 @@ void stmt2(u8 c) {
       return;
     }
     case 0xA6: c = evb(); if (!c) fc(); error(c);
+    case 0xD1: dski(1); return;
     case 0xD7: if (B(0xFE0D) != 0xC9) { ch(); hook(0xFE0D); if (!ra) return; }  /* CMD belongs to the program that has set the hook H.CMD */
     case 0xD5: fc();                                   /* IPL */
     case 0xA7: s_resume(); return;
@@ -693,6 +694,7 @@ void main(void) {
     i = pram[0] & 3;
     if (B(0xFCC1 + i) & 0x80) i |= 0x80 | (pram[1] & 0x0C);
     W(0xF341) = W(0xF343) = i * 0x101;
+    W(0xF351) = (u16)himem;                            /* the buffer of DSKI$ */
   }
   secbuf = himem; maxf = 1;
   strsize = 200; B(0xFC9B) = 0; LPTPOS = 0;

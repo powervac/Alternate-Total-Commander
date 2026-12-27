@@ -283,10 +283,72 @@ test('disk: several open files, PRINT # and INPUT #, APPEND, EOF, LOF, INPUT$', 
   assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #4'), 'Bad file number\n' + OK);
   assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #1', 'INPUT #1,A'), 'Input past end\n' + OK);
   assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #1'), 'File already open\n' + OK);
-  assert.strictEqual(m.type('PRINT #1,"x"'), 'Bad file mode\n' + OK);
+  assert.strictEqual(m.type('PRINT #1,"x"'), 'Bad file number\n' + OK);
   assert.strictEqual(m.type('KILL "B.TXT"'), 'File still open\n' + OK);
   assert.strictEqual(m.type('CLOSE', 'PRINT #1,"x"'), 'File not OPEN\n' + OK);
   f();
+});
+
+test('disk: two drives with open files, COPY from one to the other', () => {
+  const b = emptyDisk(), m = onDisk({ diskB: b });
+  m.type('10 MAXFILES=4:OPEN"A:ONE"FOR OUTPUT AS#1:OPEN"B:ONE"FOR OUTPUT AS#2:OPEN"TWO"FOR OUTPUT AS#3:OPEN"B:TWO"FOR OUTPUT AS#4', '20 FOR I=1 TO 900:PRINT#1,I:PRINT#2,-I:IF I MOD 3=0 THEN PRINT#3,I*2:PRINT#4,I*3', '30 NEXT:CLOSE',
+    '40 OPEN"ONE"FOR INPUT AS#1:OPEN"B:ONE"FOR INPUT AS#2:S=0:FOR I=1 TO 900:INPUT#1,A:INPUT#2,B:IF A<>-B THEN STOP', '50 S=S+A:NEXT:PRINT S:CLOSE');
+  assert.strictEqual(m.type('RUN'), ' 405450\n' + OK);
+  const text = (n, k) => [...Array(n)].map((_, i) => { const v = (i + 1) * k; return (v < 0 ? '' : ' ') + v + ' \r\n'; }).join('') + '\x1a';
+  let one = checkDisk(m.disk), two = checkDisk(b);
+  assert.deepStrictEqual([one.ONE, one.TWO, two.ONE, two.TWO].map((x) => x.toString('latin1')), [text(900, 1), text(300, 6), text(900, -1), text(300, 9)]);
+  assert.strictEqual(m.type('COPY"ONE"TO"B:X.DAT":COPY"B:TWO"TO"A:Y.DAT":COPY"TWO"TO"B:"'), OK);
+  one = checkDisk(m.disk); two = checkDisk(b);
+  assert.ok(two['X.DAT'].equals(one.ONE) && one['Y.DAT'].toString('latin1') === text(300, 9) && two.TWO.equals(one.TWO));
+  // a disk with a large FAT needs the room of both
+  const big = new Uint8Array(4096 * 1024);
+  big.set([0xeb, 0xfe, 0x90, ...Buffer.from('TESTDISK'), 0, 2, 4, 1, 0, 2, 112, 0, 0, 0x20, 0xf8, 7, 0]);
+  big[19] = 0; big[20] = 0x20; for (const s of [1, 8]) big.set([0xf8, 255, 255], s * 512);
+  m.diskB = big;
+  assert.strictEqual(m.type('CLOSE:OPEN"ONE"FOR INPUT AS#1:PRINT DSKF(2)'), 'File still open\n' + OK);
+  assert.strictEqual(m.type('CLOSE:PRINT DSKF(2);DSKF(1)'), ` 2042  ${713 - 7 - 3 - 3}\n` + OK);
+  assert.strictEqual(m.type('OPEN"B:Q"FOR OUTPUT AS#1:PRINT#1,"x":FILES'), 'File still open\n' + OK);
+  assert.strictEqual(m.type('CLOSE:OPEN"C:Q"FOR INPUT AS#1'), 'Bad drive name\n' + OK);
+  checkDisk(m.disk);
+});
+
+test('disk: DSKI$ and DSKO$ at the address in F351h, CALL FORMAT', () => {
+  const m = onDisk({ diskB: new Uint8Array(368640).fill(0xe5) }), old = m.disk;
+  assert.strictEqual(m.type('A=PEEK(&HF351)+256*PEEK(&HF352):A$=DSKI$(0,0):PRINT LEN(A$);PEEK(A);PEEK(A+13);PEEK(A+21)'), ' 0  235  2  249\n' + OK);
+  m.type('FOR I=0 TO 511:POKE A+I,I AND 255:NEXT:DSKO$ 1,1000');
+  assert.deepStrictEqual([...m.disk.subarray(512000, 512512)], [...Array(512)].map((_, i) => i & 255));
+  assert.strictEqual(m.type('POKE &HF351,0:POKE &HF352,&HC0:A$="Q"+DSKI$(1,1000)+"R":PRINT A$;PEEK(&HC1FF):POKE &HC000,77:DSKO$ 0,1001'), 'QR 255\n' + OK);
+  assert.deepStrictEqual([...m.disk.subarray(512512, 512514)], [77, 1]);
+  for (const [s, e] of [['A$=DSKI$(3,0)', 'Bad drive name'], ['A$=DSKI$(0,1440)', 'Disk I/O error'], ['DSKO$(0,1)', 'Syntax error'], ['PRINT DSKI$', 'Syntax error'], ['A=DSKI$(0,0)', 'Type mismatch'], ['CALL FORMAT(1)', 'Syntax error'], ['CALL FORMATS', 'Syntax error']]) assert.strictEqual(m.type(s), e + '\n' + OK, s);
+  assert.strictEqual(m.type('SAVE"X"'), OK);
+  const ask = (keys) => { m.type('CALL FORMAT'); m.press(...Buffer.from(keys)); return m.log; };
+  assert.match(ask('xb1 '), /Drive name\? \(A,B\) B[^]*\? 1[^]*Format complete/i);
+  assert.deepStrictEqual([m.diskB[21], m.diskB[22], m.diskB[26], m.diskB[512], m.diskB[1536], m.diskB[12 * 512], m.diskB[5 * 512]], [0xf8, 2, 1, 0xf8, 0xf8, 0xe5, 0]);
+  assert.strictEqual(m.type('PRINT DSKF(2)'), ' 354\n' + OK);
+  assert.match(ask('b2 '), /Disk I\/O error/);
+  assert.match(ask('a2 '), /Format complete/);
+  assert.deepStrictEqual(checkDisk(old), {});
+  assert.strictEqual(m.type('SAVE"X"'), OK);
+  assert.deepStrictEqual(Object.keys(checkDisk(old)), ['X']);
+});
+
+test('disk: the errors of the original, LOC, the date of files', () => {
+  const m = onDisk({ msx2: true });
+  const e = (s, want) => { m.type('CLOSE'); assert.strictEqual(m.type(s), want + '\n' + OK, s); };
+  m.type('SET DATE"24/12/26":SET TIME"10:20:30":OPEN"T"FOR OUTPUT AS#1:FOR I=1 TO 60:PRINT#1,"HELLOHELLO";:NEXT:CLOSE:SET TIME"15:00:00"');
+  const date = (n) => { for (let p = 7 * 512; ; p += 32) if (Buffer.from(m.disk.subarray(p, p + 11)).toString('latin1').trim() === n) { const t = m.disk[p + 22] | m.disk[p + 23] << 8, d = m.disk[p + 24] | m.disk[p + 25] << 8; return [1980 + (d >> 9), d >> 5 & 15, d & 31, t >> 11, t >> 5 & 63, (t & 31) * 2].join(' '); } };
+  assert.strictEqual(date('T'), '2026 12 24 10 20 30');
+  m.type('COPY"T"TO"C":NAME"T"AS"N":NAME"N"AS"T":OPEN"T"AS#1:GET#1,1:CLOSE:OPEN"R"AS#1:PUT#1,1:SET TIME"16:00:00":CLOSE');
+  assert.deepStrictEqual(['T', 'C', 'R'].map(date), ['2026 12 24 10 20 30', '2026 12 24 10 20 30', '2026 12 24 16 0 0']);
+  e('NAME"NO"AS"T"', 'File not found'); e('NAME"T"AS"T"', 'File already exists'); e('COPY"T"TO"T"', 'Illegal function call'); e('COPY"NO"TO"X"', 'File not found');
+  e('OPEN"T"FOR INPUT AS#1:COPY"T"TO"X"', 'File still open'); e('OPEN"T"FOR INPUT AS#1:COPY"NO"TO"T"', 'File still open');
+  e('OPEN"T"FOR INPUT AS#1:PRINT#1,"X"', 'Bad file number'); e('OPEN"Q"FOR OUTPUT AS#1:LINE INPUT#1,A$', 'Bad file number'); e('OPEN"Q"FOR OUTPUT AS#1:A$=INPUT$(1,1)', 'Input past end');
+  e('OPEN"T"AS#1:PRINT#1,"X"', 'Bad file mode'); e('OPEN"T"AS#1:GET#1,0', 'Illegal function call'); e('OPEN"T"FOR INPUT AS#1:GET#1', 'Bad file mode');
+  e('OPEN"CAS:X"AS#1', 'Bad file name'); e('OPEN"LPT:"FOR APPEND AS#1', 'Bad file name'); e('OPEN"C:T"FOR INPUT AS#1', 'Bad drive name');
+  m.type('CLEAR 1000');
+  e('OPEN"T"FOR INPUT AS#1:PRINT LOC(1);:A$=INPUT$(200,1):PRINT LOC(1);:A$=INPUT$(57,1):PRINT LOC(1);:A$=INPUT$(255,1):PRINT LOC(1);:A$=INPUT$(1,1):PRINT LOC(1)', ' 256  256  512  512  601');
+  e('OPEN"T"FOR APPEND AS#1:PRINT LOC(1);LOF(1)', ' 512  601');
+  checkDisk(m.disk);
 });
 
 test('disk: records with FIELD, LSET, RSET, GET, PUT; strings of a record that were assigned stay', () => {
@@ -299,7 +361,7 @@ test('disk: records with FIELD, LSET, RSET, GET, PUT; strings of a record that w
   assert.strictEqual(d.length, 2000);
   assert.strictEqual(d.subarray(40, 50).toString(), 'new       ');
   assert.strictEqual(d.subarray(36 * 40, 36 * 40 + 10).toString(), 'rec 37    ');
-  assert.strictEqual(m.type('OPEN "R.DAT" FOR INPUT AS #1', 'GET #1,1'), 'Sequential I/O only\n' + OK);
+  assert.strictEqual(m.type('OPEN "R.DAT" FOR INPUT AS #1', 'GET #1,1'), 'Bad file mode\n' + OK);
 });
 
 test('disk: BSAVE and BLOAD, also of the video memory; a full disk, a protected one, none at all', () => {

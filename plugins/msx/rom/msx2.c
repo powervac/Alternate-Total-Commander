@@ -145,3 +145,14 @@ u8 color2_(void) {
   }
   return 0;
 }
+/* the time and the date of now for an entry; an MSX without a clock: 1 January 1984 */
+static u8 clock(u8 r, u8 m) { return (rtc(r) & m) * 10 + rtc(r - 1); }
+void stamp_(u8 *p) {
+  u16 t = 0, k = 0x0821;
+  if (slot0(0x2D)) {
+    rtw(13, 8);
+    t = (u16)clock(5, 3) << 11 | (u16)clock(3, 7) << 5 | clock(1, 7) >> 1;
+    k = (u16)clock(12, 15) << 9 | (u16)clock(10, 1) << 5 | clock(8, 3);
+  }
+  W(p) = t; W(p + 2) = k;
+}

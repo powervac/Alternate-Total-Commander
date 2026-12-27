@@ -18,9 +18,9 @@ class Machine {
    * through the BIOS (H.PHYD); its workspace in the RAM is guarded. first: the BIOS has put the other memory into page 2, as C-BIOS does it.
    * msx2: with the video processor V9938 (its commands are done at once) and a clock
    */
-  constructor({ kind = 2, disk = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, msx2 = false, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
+  constructor({ kind = 2, disk = null, diskB = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, msx2 = false, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
     const r = fs.readFileSync(rom);
-    this.disk = disk; this.tape = tape; this.at = 0; this.readOnly = readOnly;
+    this.disk = disk; this.diskB = diskB; this.tape = tape; this.at = 0; this.readOnly = readOnly;
     this.printed = '';
     this.msx2 = msx2; this.vram = new Uint8Array(msx2 ? 131072 : 16384); this.reg = new Uint8Array(64); this.stat = new Uint8Array(16); this.pal = new Uint16Array(16); this.clock = [new Uint8Array(16), new Uint8Array(16), new Uint8Array(16), new Uint8Array(16)];
     this.keys = [];
@@ -224,10 +224,11 @@ class Machine {
     const z = this.z, wr = z.f & 1, at = z.de * 512, len = z.b * 512;
     const fail = (n) => { z.a = n; z.f |= 1; };
     if (z.hl < 0x8000) throw new Error('sectors into a ROM');
-    if (!this.disk || z.a) return fail(2);
-    if (at + len > this.disk.length) return fail(8);
+    const disk = [this.disk, this.diskB][z.a];
+    if (!disk) return fail(2);
+    if (at + len > disk.length) return fail(8);
     if (wr && this.readOnly) return fail(0);
-    if (wr) this.disk.set(this.flat.subarray(z.hl, z.hl + len), at); else this.flat.set(this.disk.subarray(at, at + len), z.hl);
+    if (wr) disk.set(this.flat.subarray(z.hl, z.hl + len), at); else this.flat.set(disk.subarray(at, at + len), z.hl);
     z.f &= 0xfe;
   }
   bios(ad) {

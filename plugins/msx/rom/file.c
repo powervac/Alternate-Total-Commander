@@ -13,18 +13,20 @@ struct F {
   unsigned long size, pos;
   u16 bsec;                              /* the sector in the buffer, FFFFh = none */
   u8 dirty, changed;                     /* the buffer, the entry in the directory */
-  u16 dsec; u8 dent;                     /* the place of the entry */
+  u16 dsec; u8 dent, drv;                /* the place of the entry, the drive */
   u8 col;
   u16 len, rec;                          /* of records */
 };
 /* the file in use. The others wait with their buffers in our own memory, together with the FAT; 16 = the directory and the FAT */
 static struct F f; static u8 cur;
 #define SYS 16
-#define OFAT 0x8320
+#define OFAT 0x8320                      /* the FATs of two drives, or a large one of up to 12 sectors */
+#define FATAT (OFAT + (mslot ? 0xC00 : 0))
+#define OGEO(n) ((u8 *)0xBF40 + ((n) << 4)) /* what is known of the disk in the place n for a FAT, while the other one is in use: from fat0 on, the drive */
 #define OFILE(n) (0x9B20 + (u16)(n) * 544)
 #define BUFSIZE (disk ? 512 : 256)
 #define NONE 0xFFFF
-static u8 name[11], len83, dev, drive, mdrive;
+static u8 name[11], len83, dev, drive, mdrive, mslot; static u16 fw;
 u8 fpeek, fend, loadr, onlytext, pcol, pfile;
 u8 phydio(u16 sector, u8 *to);           /* rom.s; the drive in rbc, 100h = write */
 
@@ -50,25 +52,27 @@ static void sel(u8 n) {
 static u16 bit(u8 n) { return (u16)1 << n; }
 
 /* ---- sectors, FAT ---- */
-static void sector(u16 s, u8 write) {
+/* d: the drive, + 128 = write */
+static void raw(u8 d, u16 s) {
   u8 e;
-  rbc = mdrive | (write ? 0x100 : 0);
+  rbc = d & 128 ? 0x100 | (d & 127) : d;
   e = phydio(s, secbuf);
   if (e) { f.bsec = NONE; error(e == 1 ? 68 : e == 3 ? 70 : 69); }
 }
+static void sector(u16 s, u8 write) { raw(write ? mdrive | 128 : mdrive, s); }
+void rawsec_(u8 d, u16 s) { sel(SYS); f.bsec = NONE; raw(d, s); } /* for DSKI$, DSKO$ and FORMAT */
 /* the sector s of the directory in the buffer */
 static void dsk(u16 s) { sel(SYS); if (f.bsec != s) { sector(s, 0); f.bsec = s; } }
 static u16 fatget(u16 c) {
-  static u16 w;
-  oc(&w, (void *)(OFAT + c + (c >> 1)), 2);
-  return c & 1 ? w >> 4 : w & 0xFFF;
+  oc(&fw, (void *)(FATAT + c + (c >> 1)), 2);
+  return c & 1 ? fw >> 4 : fw & 0xFFF;
 }
 static void fatset(u16 c, u16 v) {
-  static u16 w, o;
+  u16 o;
   o = c + (c >> 1);
-  oc(&w, (void *)(OFAT + o), 2);
-  w = c & 1 ? (w & 15) | v << 4 : (w & 0xF000) | v;
-  oc((void *)(OFAT + o), &w, 2);
+  oc(&fw, (void *)(FATAT + o), 2);
+  fw = c & 1 ? (fw & 15) | v << 4 : (fw & 0xF000) | v;
+  oc((void *)(FATAT + o), &fw, 2);
   fatdirty |= bit(o >> 9) | bit((o + 1) >> 9);
 }
 static void flushfat(void) {
@@ -77,18 +81,45 @@ static void flushfat(void) {
   sel(SYS);
   for (i = 0; i < fatn; i++) if (fatdirty & bit(i)) {
     f.bsec = NONE;
-    oc(secbuf, (void *)(OFAT + ((u16)i << 9)), 512);
+    oc(secbuf, (void *)(FATAT + ((u16)i << 9)), 512);
     for (k = 0; k < nfats; k++) sector(fat0 + i + k * fatn, 1);
   }
   fatdirty = 0;
 }
 /* disks of 1985 without numbers in their first sector: FAT byte F8h-FFh -> sectors / 8, sectors of a FAT, of a cluster, of the directory */
 static const u8 media[] = { 90, 2, 2, 7, 180, 3, 2, 7, 80, 1, 2, 7, 160, 2, 2, 7, 45, 2, 1, 4, 90, 2, 2, 7, 40, 1, 1, 4, 80, 1, 2, 7 };
-/* reads the FAT, unless files are open: the disk may be another one */
+static void readfat(void) { u8 i; for (i = 0; i < fatn; i++) { sector(fat0 + i, 0); oc((void *)(FATAT + ((u16)i << 9)), secbuf, 512); } }
+/* the other place for a FAT with what is known of its disk. The buffer is that of the directory then */
+static void other(void) {
+  flushfat();
+  sel(SYS); f.bsec = NONE;
+  oc(OGEO(mslot), (u8 *)0xFF90, 13); oc(OGEO(mslot) + 13, &mdrive, 1);
+  mslot ^= 1;
+  oc((u8 *)0xFF90, OGEO(mslot), 13); oc(&mdrive, OGEO(mslot) + 13, 1);
+}
+/* is a file of the disk mdrive open? entry: that with the entry (ds, di - 1) */
+static u16 ds; static u8 di, dk;                       /* sector, entry, sectors that are left */
+static u8 isopen(u8 entry) {
+  u8 i; static struct { u16 dsec; u8 dent, drv; } g;   /* not on the stack: that may lie in page 2 */
+  sel(SYS);
+  for (i = 0; i < SYS; i++) if (opend & bit(i)) {
+    oc(&g, (u8 *)OFILE(i) + ((u8 *)&f.dsec - (u8 *)&f), 4);
+    if (g.drv == mdrive && (!entry || (g.dsec == ds && g.dent == di - 1))) return 1;
+  }
+  return 0;
+}
+#define inuse() isopen(1)
+/* the disk of the file in use */
+static void ownfat(void) { if (f.drv != mdrive) { u8 n = cur; other(); sel(n); } }
+/* reads the FAT, unless files of the disk are open: it may be another one */
 static void mount(void) {
   u8 i; u16 n;
   if (!disk) fc();
-  if (opend) { if (drive != mdrive) error(64); return; }
+  if (drive != mdrive) { if (fatn > 6 && isopen(0)) error(64); other(); }
+  if (isopen(0)) {
+    if (drive == mdrive) return;
+    other(); if (isopen(0)) error(64);                 /* files of two other drives are open */
+  }
   sel(SYS); f.bsec = NONE; mdrive = drive; fatdirty = 0; hint = 2;
   sector(0, 0);
   cls = secbuf[13]; nfats = secbuf[16]; fatn = secbuf[22]; fat0 = secbuf[14]; dirn = W(secbuf + 17) >> 4; n = W(secbuf + 19);
@@ -103,7 +134,8 @@ static void mount(void) {
   nclus = (n - dat0) / cls + 2;
   n = ((u16)fatn << 10) / 3;                           /* no more than the FAT has room for */
   if (nclus > n) nclus = n;
-  for (i = 0; i < fatn; i++) { sector(fat0 + i, 0); oc((void *)(OFAT + ((u16)i << 9)), secbuf, 512); }
+  if (fatn > 6) { if (opend) error(64); mslot = 0; fw = 0xFFFF; oc(OGEO(1) + 13, &fw, 1); } /* it needs both places */
+  readfat();
 }
 /* hint -> a free cluster; 0 = there is none */
 static u8 free(void) {
@@ -126,7 +158,6 @@ static void freechain(u16 c) {
 }
 
 /* ---- the directory ---- */
-static u16 ds; static u8 di, dk;                       /* sector, entry, sectors that are left */
 static void dirstart(void) { mount(); ds = dir0; dk = dirn; di = 0; }
 /* the next entry -> its place in the buffer; 0 = the end. all: also free places */
 static u8 *dirnext(u8 all) {
@@ -149,20 +180,14 @@ static u8 *dirfind(void) {
   while ((e = dirnext(0))) if (fits(e)) return e;
   return 0;
 }
-/* is the file of the entry (ds, di - 1) open? */
-static u8 inuse(void) {
-  u8 i; static struct { u16 dsec; u8 dent; } g; /* not on the stack: that may lie in page 2 */
-  sel(SYS);
-  for (i = 0; i < SYS; i++) if (opend & bit(i)) { oc(&g, (u8 *)OFILE(i) + ((u8 *)&f.dsec - (u8 *)&f), 3); if (g.dsec == ds && g.dent == di - 1) return 1; }
-  return 0;
-}
 
 /* ---- one file: bytes at its position ---- */
 static void flushbuf(void) { if (f.dirty) { f.dirty = 0; sector(f.bsec, 1); } }
 /* the sector with the position is in the buffer; write: the file may grow */
 static void at(u8 write) {
-  u16 s, want, n; u8 fresh;
-  s = f.pos >> 9; want = s / cls; fresh = 0;
+  u16 s, want, n;
+  ownfat();
+  s = f.pos >> 9; want = s / cls;
   if (!f.first) { if (!write) error(55); f.first = newclus(); f.changed = 1; f.clus = 0; }
   if (!f.clus || want < f.cidx) { f.clus = f.first; f.cidx = 0; }
   while (f.cidx < want) {
@@ -189,8 +214,8 @@ static void putb(u8 c) {
   }
   if (!((u16)f.pos & 511) || f.bsec == NONE) at(1);
   secbuf[(u16)f.pos & 511] = c;
-  f.dirty = 1; f.pos++;
-  if (f.pos > f.size) { f.size = f.pos; f.changed = 1; }
+  f.dirty = f.changed = 1; f.pos++;
+  if (f.pos > f.size) f.size = f.pos;
 }
 static void look(void) {
   fend = 0;
@@ -231,12 +256,13 @@ static void wrn(const u8 *p, u16 n) {
     o = (u16)f.pos & 511; k = 512 - o;
     if (k > n) k = n;
     __builtin_memcpy(secbuf + o, p, k);
-    f.dirty = 1; p += k; f.pos += k; n -= k;
-    if (f.pos > f.size) { f.size = f.pos; f.changed = 1; }
+    f.dirty = f.changed = 1; p += k; f.pos += k; n -= k;
+    if (f.pos > f.size) f.size = f.pos;
   }
 }
 
 /* ---- names ---- */
+#define DRIVES (disk == 1 ? 2 : 8)
 /* the next expression: "CAS:NAME", "A:NAME.EXT", "GRP:" or "NAME" -> dev, name */
 static void getname(void) {
   u8 i, j, c; u8 *p; u8 n;
@@ -249,7 +275,7 @@ static void getname(void) {
     p += 4; n -= 4;
   } else if (n >= 2 && p[1] == ':') {
     drive = (p[0] & 0xDF) - 'A'; dev = DSK; p += 2; n -= 2;
-    if (drive > 7) error(62);
+    if (drive >= DRIVES) error(62);
   }
   len83 = n;
   for (i = 0; i < 11; i++) name[i] = ' ';
@@ -271,7 +297,7 @@ static void onename(void) { u8 i; getname(); if (dev == DSK) { if (!len83) error
 static void clean(void) { __builtin_memset(&f, 0, sizeof f); f.bsec = NONE; }
 void finit_(void) {
   u8 i;
-  cur = SYS; clean();
+  cur = SYS; clean(); mslot = mdrive = fatn = fatdirty = 0; fw = 0xFFFF; oc(OGEO(1) + 13, &fw, 1);
   for (i = 0; i < SYS; i++) oc((void *)OFILE(i), &f, sizeof f);
 }
 #define fhead ((u8 *)0xF7DD)             /* the end of FBUFFR */
@@ -305,7 +331,6 @@ static void open(u8 n, u8 mode, u8 add) {
   u8 *e; u16 c, s; unsigned long z; u8 k;
   if (opened & bit(n)) error(54);
   if (dev == CAS) {
-    if (mode & RND) error(61);
     if (!secbuf) error(7);
     if (mode & INP) { while (tapefind() != 0xEA) if (len83) error(61); } else tapehead(0xEA);
     sel(n); clean();
@@ -326,13 +351,13 @@ static void open(u8 n, u8 mode, u8 add) {
       } else if (c) { freechain(c); c = 0; }
       z = 0;
       __builtin_memset(e + 22, 0, 10);
-      W(e + 24) = 0x0821;                              /* 1 January 1984: an MSX without a clock */
+      stamp(e + 22);
       sector(ds, 1);
       flushfat();
     }
     s = ds; k = di - 1;
     sel(n); clean();
-    f.first = c; f.size = z; f.dsec = s; f.dent = k;
+    f.first = c; f.size = z; f.dsec = s; f.dent = k; f.drv = mdrive;
     opend |= bit(n);
   } else { sel(n); clean(); }
   f.mode = mode; f.dev = dev; f.len = 256;
@@ -353,6 +378,7 @@ static void close(u8 n) {
     else if (m & OUT) { putb(0x1A); while ((u8)f.pos) putb(0x1A); } else bios(0xE7);
   }
   if (f.dev == DSK && m & OUT) {
+    ownfat();
     opend &= ~bit(n);                                  /* an error below: the file counts as closed */
     if (!(m & (RND | RAW)) && ((u16)f.pos & (((u16)cls << 9) - 1) || free())) putb(0x1A); /* a full disk: without the mark of the end */
     flushbuf();
@@ -361,7 +387,7 @@ static void close(u8 n) {
     if (m) {
       dsk(s);
       e = secbuf + ((u16)k << 5);
-      W(e + 26) = c; *(unsigned long *)(e + 28) = z;
+      W(e + 26) = c; *(unsigned long *)(e + 28) = z; stamp(e + 22);
       sector(s, 1);
     }
     flushfat();
@@ -376,7 +402,7 @@ void dossync_(u8 after) {
   u8 i;
   if (W(0xF37E) != 0xFEBC) return;                     /* a loader runs, not BASIC */
   if (!after) { sel(SYS); flushfat(); f.bsec = NONE; return; }
-  if (opend && !mdrive) for (i = 0; i < fatn; i++) { sector(fat0 + i, 0); oc((void *)(OFAT + ((u16)i << 9)), secbuf, 512); }
+  for (i = 0; i < 2; i++) { if (isopen(0)) readfat(); other(); }
 }
 
 static u8 number(void) { u8 n; have('#'); n = evb(); if (n > maxf) error(52); return n; }
@@ -401,6 +427,7 @@ void s_open_(void) {
     len83 = l; dev = d; drive = r;
   }
   if (dev == DSK && !len83) error(56);
+  if (dev != DSK && (add || (dev == CAS && mode & RND))) error(56);
   if (dev >= GRP) { if (mode == INP) error(56); mode = OUT; }
   open(n, mode, add);
   f.len = len;
@@ -420,7 +447,8 @@ void s_maxfiles_(void) {
 
 /* ---- reading and writing by the statements ---- */
 static void choose(u8 n) { if (n > maxf) error(52); if (!(opened & bit(n))) error(59); sel(n); }
-void finsel_(u8 n) { choose(n); if (!(f.mode & INP) || f.mode & RND) error(61); look(); }
+/* n + 128: INPUT$ */
+void finsel_(u8 n) { choose(n & 127); if (f.mode & RND) error(61); if (!(f.mode & INP)) error(n & 128 ? 55 : 52); look(); }
 /* the byte that was looked at; then the next one is looked at */
 u8 fgetc__(void) {
   u8 c;
@@ -431,7 +459,8 @@ u8 fgetc__(void) {
 }
 u8 fchan_(u8 n) {
   choose(n);
-  if (!(f.mode & OUT) || f.mode & RND) error(61);
+  if (f.mode & RND) error(61);
+  if (!(f.mode & OUT)) error(52);
   pfile = n; pcol = f.col;
   return f.dev == GRP ? 1 : f.dev == LPT ? 2 : f.dev == CRT ? 0 : 3;
 }
@@ -453,7 +482,7 @@ void fnum_(u8 op) {
   toint(); n = a.u.i;
   if (a.u.i & 0xFF00) fc();
   if (op == 0xA6) {
-    if (n > 8) error(62);
+    if (n > DRIVES) error(62);
     drive = n ? n - 1 : 0; mount();
     for (k = 0, c = 2; c < nclus; c++) if (!fatget(c)) k++;
     seti(k);
@@ -461,12 +490,16 @@ void fnum_(u8 op) {
   }
   choose(n);
   if (op == 0xAB) { if (f.mode & RND) fend = f.pos >= f.size; else { if (!(f.mode & INP)) error(61); look(); } seti(fend ? -1 : 0); }
-  else if (op == 0xAC) setl(f.mode & RND ? f.rec : f.pos >> 8);
+  else if (op == 0xAC) {                               /* a file with records: the last one; writing: the blocks of 256 bytes that are full; reading: the end of this block */
+    unsigned long v = f.mode & RND ? f.rec : f.pos & ~255UL;
+    if (!(f.mode & OUT)) { if (!f.pos || (u8)f.pos) v += 256; if (v > f.size) v = f.size; }
+    setl(v);
+  }
   else setl(f.size);
 }
 
 /* ---- files with records ---- */
-static void random(u8 n) { choose(n); if (!(f.mode & RND)) error(58); }
+static void random(u8 n) { choose(n); if (!(f.mode & RND)) error(61); }
 void s_field_(void) {
   u8 n, w; u16 o; u8 *p;
   n = number(); random(n);
@@ -486,7 +519,7 @@ static void record(void) {
   u16 r;
   rn = number(); random(rn);
   r = f.rec + 1;
-  if (have(',')) { r = evu(); if (!r) error(63); sel(rn); }
+  if (have(',')) { r = evu(); if (!r) fc(); sel(rn); }
   f.rec = r; f.pos = (unsigned long)(r - 1) * f.len;
 }
 void s_get_(void) {
@@ -643,7 +676,7 @@ void s_files_(void) {
   any = 0;
   dirstart();
   while ((e = dirnext(0))) if (fits(e)) {
-    if (!chan && CSRX + 12 > LINLEN) nl();
+    if (!chan && (any ? CSRX + 12 > LINLEN : CSRX > 1)) nl();
     for (k = 0; k < 11; k++) { if (k == 8) out(e[8] == ' ' ? ' ' : '.'); out(e[k]); }
     out(' '); any = 1;
   }
@@ -665,6 +698,7 @@ void s_kill_(void) {
   if (!any) error(53);
   flushfat();
 }
+static void swapname(u8 *q) { u8 i, c; for (i = 0; i < 11; i++) { c = name[i]; name[i] = q[i]; q[i] = c; } }
 /* NAME "old" AS "new" */
 void s_name_(void) {
   u8 old[11], d, i; u8 *e;
@@ -674,11 +708,13 @@ void s_name_(void) {
   need('A'); need('S'); onename();
   if (dev != DSK) error(62);
   if (drive != d) error(71);
-  if (dirfind()) error(65);
-  for (i = 0; i < 11; i++) { u8 c = name[i]; name[i] = old[i]; old[i] = c; }
-  e = dirfind();
-  if (!e) error(53);
+  swapname(old);
+  if (!dirfind()) error(53);
   if (inuse()) error(64);
+  swapname(old);
+  if (dirfind()) error(65);
+  swapname(old);
+  e = dirfind();
   for (i = 0; i < 11; i++) e[i] = old[i];
   sector(ds, 1);
 }
@@ -709,7 +745,7 @@ static void picload(u8 dir) {
   close(0);
 }
 void s_copy_(void) {
-  u8 to[11], d, i, l; u16 n;
+  u8 to[11], d, i, l, t; u16 n, date[2]; u8 *e;
   if (maxf == 15) error(67);
   onename(); d = dev; l = len83;
   i = 0; if (have(',')) i = evb() | 0x80;
@@ -719,13 +755,23 @@ void s_copy_(void) {
   }
   if (i) syn();
   for (i = 0; i < 11; i++) to[i] = name[i];
-  need(0xD9); onename();
-  for (i = 0; i < 11; i++) { u8 c = name[i]; name[i] = to[i]; to[i] = c; }
+  t = drive;
+  need(0xD9); getname();
   if (d != DSK || dev != DSK) error(62);
+  if (!len83) swapname(to), __builtin_memcpy(to, name, 11);   /* "B:" */
+  for (i = 0; i < 11; i++) if (name[i] == '?') error(56);
+  for (i = 0; i < 11 && name[i] == to[i]; i++);
+  if (i == 11 && t == drive) fc();
+  if (dirfind() && inuse()) error(64);
+  swapname(to); d = drive; drive = t;
+  e = dirfind(); if (!e) error(53);
+  if (inuse()) error(64);
+  date[0] = W(e + 22); date[1] = W(e + 24);
   room(600);
   close(0); close(15);
   open(0, INP | RAW, 0);
   for (i = 0; i < 11; i++) name[i] = to[i];
+  drive = d;
   open(15, OUT | RAW, 0);
   for (;;) {
     sel(0);
@@ -735,4 +781,20 @@ void s_copy_(void) {
     sel(15); wrn(strend, n);
   }
   close(15); close(0);
+  e = dirfind(); W(e + 22) = date[0]; W(e + 24) = date[1]; sector(ds, 1);   /* a copy is as old as the file */
+}
+/* ---- sectors: DSKI$(drive, sector), DSKO$ drive, sector. The data are at the address in F351h; drive 1 = A:, 0 = the usual one */
+void dski_(u8 write) {
+  u8 n; u16 s; u8 *p;
+  if (!write) need('(');
+  n = evb(); need(','); s = evu();
+  if (!write) need(')');
+  if (!disk) fc();
+  if (n > DRIVES) error(62);
+  if (n) n--;
+  sel(SYS);
+  p = *(u8 **)0xF351;
+  if (write && p != secbuf) __builtin_memcpy(secbuf, p, 512);
+  rawsec_(write ? n | 128 : n, s);
+  if (!write) { if (p != secbuf) __builtin_memcpy(p, secbuf, 512); a.t = STR; a.u.s.n = 0; }
 }

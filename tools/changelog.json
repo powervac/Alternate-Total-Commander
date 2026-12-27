@@ -6,7 +6,7 @@
       "New emulator: Atari ST and STE",
       "Mega Drive games with the extension .md start with Enter",
       "Emulators have a page of their own in the Configuration menu",
-      "F7 saves and F8 loads the state in all emulators, disks and cassettes load faster",
+      "F7 saves and F8 loads the state of a game, disks and cassettes load faster",
       "Change the disk of a running game with F9 or by dragging a file onto the window",
       "A dialog always stays above the program window, which turns dark while it waits",
       "Files can be dragged out of an archive, and an archive inside an archive opens in the panel"

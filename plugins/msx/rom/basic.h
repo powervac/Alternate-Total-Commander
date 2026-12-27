@@ -114,7 +114,7 @@ void finsel(u8 n);                       /* file n for INPUT # */
 u8 fgetc_(void); u8 fchan(u8 n); void fput(u8 c); void fnum(u8 op);
 u8 loadprog(void);                       /* loadr: ,R */
 void s_open(void); void s_close(void); void s_field(void); void s_get(void); void s_putrec(void); void s_lset(u8 right); void s_maxfiles(void);
-void s_save(void); void s_csave(void); void s_bsave(void); void s_bload(void); void s_files(void); void s_kill(void); void s_name(void); void s_copy(void); void s_call(void); void dski(u8 write); void rawsec(u8 d, u16 s); void stamp(u8 *p);
+void s_save(void); void s_csave(void); void s_bsave(void); void s_bload(void); void s_files(void); void s_kill(void); void s_name(void); void s_copy(void); void s_call(void); void dski(u8 write); void rawsec(u8 d, u16 s); void stamp(u8 *p); void prompt(void); void beep(void);
 void savelinks(void); void textload(u8 merge); void s_merge(void);
 u8 *mkvar(void); u8 *arrvar(void); void prim2(u8 c); void evop(u8 p); void mixi(void); /* what fast.s calls */
 void next2(void); void stmt2(u8 c); void if2(void); u8 stopkey(void); void events(void); void keyevent(void);

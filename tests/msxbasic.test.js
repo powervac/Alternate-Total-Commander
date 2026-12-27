@@ -882,7 +882,7 @@ test('MSX2: 50 pictures per second when the BIOS says so', () => assert.strictEq
 test('MSX2: errors of the statements in SCREEN 5 and 8', () => {
   const list = [['PSET(3,3),16', 5, 0], ['PSET(3,3),4,TAND', 0, 0], ['PSET(3,3),4,TOR', 0, 0], ['LINE(0,0)-(3,3),4,,XOR', 0, 0], ['PAINT(3,3),1,16', 5, 0], ['COPY(0,0)-(300,9)TO(3,3)', 0, 0], ['COPY(0,0)-(99,99)TOA%', 5, 5],
     ['COPY(0,0)-(3,3)TO(3,3),2', 0, 5], ['COPYA%,4TO(3,3)', 5, 5], ['SET PAGE 4,0', 5, 5], ['SET PAGE', 24, 24], ['COLOR=(16,1,1,1)', 5, 5], ['COLOR=(1,8,1,1)', 5, 5], ['COLOR=NEW', 0, 0], ['COLORSPRITE(32)=1', 5, 5], ['VDP(48)=1', 5, 5], ['VDP(24)=0', 0, 0],
-    ['A=VDP(-10)', 5, 5], ['A=BASE(45)', 5, 5], ['BASE(44)=0', 5, 5], ['SET ADJUST(9,0)', 5, 5], ['SET ADJUST(-7,8)', 0, 0], ['SET TITLE "ABCDEFG"', 5, 5], ['SET BEEP 5,1', 5, 5], ['SET DATE "99/99/99"', 5, 5], ['SET TIME "1"', 2, 2], ['GET TIME A', 13, 13], ['WIDTH 81', 5, 5]];
+    ['A=VDP(-10)', 5, 5], ['A=BASE(45)', 5, 5], ['BASE(44)=0', 5, 5], ['SET ADJUST(9,0)', 5, 5], ['SET ADJUST(-7,8)', 0, 0], ['SET TITLE "ABCDEFG"', 0, 0], ['SET TITLE "A",5', 5, 5], ['SET BEEP', 24, 24], ['SET BEEP 1,0', 5, 5], ['SET PROMPT 5', 13, 13], ['SET BEEP 5,1', 5, 5], ['SET DATE "99/99/99"', 5, 5], ['SET TIME "1"', 2, 2], ['GET TIME A', 13, 13], ['WIDTH 81', 5, 5]];
   [5, 8].forEach((mode, k) => {
     const m = msx2();
     m.type('10 ON ERROR GOTO 900:DIM E(99),A%(20):SCREEN ' + mode);
@@ -910,6 +910,29 @@ test('MSX2: the clock, the pages, the memory of the picture, sprites', () => {
   assert.deepStrictEqual([m.vram[0x7430], m.vram[0x743f], m.vram[0x7440], m.vram[0x7450], m.vram[0x7451], m.vram[0x7452]], [0x88, 0x88, 70, 97, 98, 15]);
   assert.strictEqual(String.fromCharCode(...m.vram.subarray(0x7820, 0x7823)), 'xyz');
   assert.deepStrictEqual([...m.pal].map((x) => x.toString(16)).slice(0, 4), ['0', '0', '1106', '3307']);
+});
+
+test('SET PROMPT and SET BEEP: kept in the memory of the clock as on an original; the four sounds', () => {
+  const m = msx2(), block = (n) => [...m.clock[n].subarray(0, 13)].map((x) => x.toString(16)).join('');
+  assert.strictEqual(m.type('SET PROMPT "Hello!"'), 'Hello!\n');
+  assert.strictEqual(block(3), '28456c6c6f612');
+  assert.strictEqual(block(2).slice(0, 12), 'a00052f44310');
+  assert.strictEqual(m.type('PRINT 1/0'), 'Division by zero\nHello!\n');
+  assert.strictEqual(m.type('SET PROMPT "abcdefgh"'), 'abcdef\n');
+  assert.strictEqual(m.type('SET PROMPT "ab"'), 'ab\n');
+  const heard = (s) => { m.sound = []; m.type(s); const reg = [], out = []; for (const [r, v] of m.sound) { reg[r] = v; if (r === 10 || (r === 8 && (reg[7] & 63) === 62 && reg[0] === 85 && v && !reg[9])) out.push([reg[0], (reg[7] & 2) ? 0 : reg[2], reg[8]].join()); } return out.filter((x) => !x.endsWith(',0')).join(' '); };
+  const fade = (a, b, v) => [...Array(v)].map((_, i) => `${a},${b},${v - i}`).join(' ');
+  assert.strictEqual(heard('BEEP'), '85,0,7');
+  m.type('SET BEEP 2,1');
+  assert.strictEqual(block(2)[10], '4');
+  assert.strictEqual(heard('BEEP'), fade(166, 167, 4));
+  m.type('SET BEEP ,3');
+  assert.strictEqual(heard('PRINT CHR$(7);'), fade(166, 167, 10));
+  m.type('SET BEEP 3');
+  assert.strictEqual(heard('BEEP'), fade(42, 0, 10) + ' ' + fade(53, 0, 10));
+  m.type('SET BEEP 4,4');
+  assert.strictEqual(heard('BEEP'), [107, 71, 85].map((x) => fade(x, 0, 15)).join(' '));
+  assert.strictEqual(started().type('BEEP'), OK);
 });
 
 test('MSX2: 80 columns: long lines, inserting, LIST', () => {

@@ -583,7 +583,7 @@ void stmt2(u8 c) {
     case 0xBD: s_color(); return;
     case 0xBE: s_draw(); return;
     case 0xBF: s_paint(); return;
-    case 0xC0: bios(0xC0); plinit(); return;
+    case 0xC0: beep(); return;
     case 0xC1: s_play(); return;
     case 0xC2: s_pset(FORCLR); return;
     case 0xC3: s_pset(BAKCLR); return;
@@ -656,7 +656,7 @@ void errentry(void) {
     nl();
   } else { text(); if (CSRX > 1) nl(); }
   inerr = 0;
-  outs("Ok\r\n");
+  prompt();
   direct();
 }
 

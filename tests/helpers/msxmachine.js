@@ -119,6 +119,8 @@ class Machine {
     return 255;
   }
   output(p, v) {
+    if (p === 0xa0) this.psgr = v & 15;
+    if (p === 0xa1 && this.sound) this.sound.push([this.psgr, v]);
     if (p === 0xa8) { this.a8 = v; this.show(); }
     if (p === 0x98) { this.vram[this.high() | this.vad] = v; this.vad = (this.vad + 1) & 0x3fff; }
     if (p === 0x99) { if (this.latch < 0) this.latch = v; else { if (!(v & 0x80)) this.vad = (this.latch | (v << 8)) & 0x3fff; else this.setreg(v & 63, this.latch); this.latch = -1; } }

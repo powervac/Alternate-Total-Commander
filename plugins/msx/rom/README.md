@@ -121,7 +121,7 @@ numbers, VPEEK and VPOKE in the page that is drawn to, SET ADJUST, SET and GET D
 
 What differs:
 
-- SET BEEP, SCREEN, TITLE, PROMPT, PASSWORD and VIDEO are read and checked, but do nothing. There is no memory disk (CALL MEMINI) and no text of a second character set (Kanji).
+- SET PROMPT and SET BEEP are kept in the memory of the clock as on an original. SET SCREEN, TITLE, PASSWORD and VIDEO are read and checked, but do nothing. There is no memory disk (CALL MEMINI) and no text of a second character set (Kanji).
 - Checked against an original MSX2 in WebMSX, in December 2026: twelve pictures point by point (the tests have their numbers), 84 statements for their errors in SCREEN 2 to 8, the files and
   arrays of COPY byte by byte.
 - Speed: 14 small loops in SCREEN 5, both BASICs in the same emulator (WebMSX, 50 interrupts per second), December 2026. None is slower than the original. Shares of its time: PSET, LINE and

@@ -65,6 +65,14 @@ static void settime(u8 date) {
   if (date) { rtw(13, 1); rtw(11, r); }
   rtw(13, 8);
 }
+/* the settings in the memory of the clock (its blocks 2 and 3), as an MSX2 keeps them there: when there are none yet, those of a new MSX2 */
+static void cmos(void) {
+  static const u8 fresh[] = { 10, 0, 0, 0, 5, 2, 15, 4, 4, 3, 1, 0 };
+  u8 i;
+  rtw(13, 10); if (rtc(0) == 10) return;
+  for (i = 0; i < 12; i++) rtw(i, fresh[i]);
+  rtw(13, 11); rtw(0, 0);
+}
 void set2_(void) {
   u8 c, d = 1;
   if (!slot0(0x2D)) fc();
@@ -85,10 +93,22 @@ void set2_(void) {
   }
   if (have(0xCB)) { settime(0); goto alarm; }
   if (word2("DATE")) { settime(1); goto alarm; }
-  if (have(0xC0)) { c = 1; if (ch() != ',') c = evb(); if (have(',')) d = evb(); if (!c || c > 4 || !d || d > 4) fc(); return; } /* BEEP: always the same one here */
+  if (have(0xC0)) {                                    /* BEEP tone, volume */
+    u8 i;
+    cmos(); rtw(13, 10); i = rtc(10); c = (i >> 2) + 1; d = (i & 3) + 1;
+    if (!ch() || *tp == ':') error(24);
+    if (*tp != ',') c = evb();
+    if (have(',')) d = evb();
+    if ((u8)(c - 1) > 3 || (u8)(d - 1) > 3) fc();
+    rtw(13, 10); rtw(10, (c - 1) << 2 | (d - 1)); rtw(13, 8); return;
+  }
   if (have(0xC5)) return;                              /* SCREEN: there is nothing that keeps it */
-  if (word2("TITLE")) { evs(); if (a.u.s.n > 6) fc(); if (have(',')) evb(); return; }
-  if (word2("PROMPT") || word2("PASSWORD")) { evs(); if (have(',')) evb(); return; }
+  if (word2("PROMPT")) {                               /* 6 letters, two half bytes for each */
+    evs(); cmos(); rtw(13, 11); rtw(0, 2);
+    for (d = 0; d < 6; d++) { c = d < a.u.s.n ? a.u.s.p[d] : 0; rtw(d * 2 + 1, c); rtw(d * 2 + 2, c >> 4); }
+    rtw(13, 8); return;
+  }
+  if (word2("TITLE") || word2("PASSWORD")) { evs(); if (have(',')) { c = evb(); if ((u8)(c - 1) > 3) fc(); } return; }
   if (word2("VIDEO")) { while ((c = ch()) && c != ':') { if (have(',')) continue; evb(); } return; }
   syn();
 alarm:

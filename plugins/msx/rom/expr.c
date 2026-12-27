@@ -25,7 +25,7 @@ static void con(u8 c) {
     B(0xFBB1 + 23) = c == 10 ? last : 0; B(0xFBB1 + 24) = 1;
     return;
   }
-  bios(0xA2);
+  if (c == 7) beep(); else bios(0xA2);
 }
 /* a printer that is not there must not stop the program */
 static void lpt(u8 c) {

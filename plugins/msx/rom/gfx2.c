@@ -274,3 +274,35 @@ void copy2_(void) {
   rows(q, pica, 0, h);
   #undef q
 }
+
+/* ---- the memory of the clock: SET PROMPT, SET BEEP (msx2.c) ---- */
+__sfr __at 0xB4 RA;
+__sfr __at 0xB5 RD;
+static u8 kept(u8 block, u8 r) { RA = 13; RD = 8 | block; RA = r; r = RD & 15; RA = 13; RD = 8; return r; }
+static u8 settings(void) { return slot0(0x2D) && kept(2, 0) == 10; }
+void prompt_(void) {
+  u8 i, c;
+  if (settings() && kept(3, 0) == 2) { for (i = 1; i < 13; i += 2) { c = kept(3, i) | kept(3, i + 1) << 4; if (!c) break; out(c); } }
+  else outs("Ok");
+  nl();
+}
+/* 30 cycles n times; the numbers below allow for the interrupts of the BIOS */
+static void delay(u16 n) __naked { (void)n; __asm__("00001$: dec hl\n ld a,h\n or a,l\n jr nz,00001$\n ret"); }
+static void sn(u8 r, u8 v) { __asm__("di"); PR = r; PW = v; __asm__("ei"); }
+/* C-BIOS has no BEEP. The four sounds of an MSX2: one note; a chord, two notes and three notes that fade away. The louder, the smaller the steps */
+void beep_(void) {
+  static const u8 vols[] = { 4, 7, 10, 15 }, notes[] = { 166, 0, 42, 53, 0, 107, 71, 85, 0 }, from[] = { 0, 0, 2, 5 };
+  u8 t, v, k; const u8 *p;
+  plinit();
+  t = settings() ? kept(2, 10) : 1;                    /* an MSX has the first one */
+  v = vols[t & 3]; t >>= 2;
+  for (k = 1; k < 6; k += 2) sn(k, 0);
+  if (t != 1) sn(7, 0xBE);
+  if (!t) { sn(0, 85); sn(8, v); delay(4880); }
+  else for (p = notes + from[t]; *p; p++) {
+    sn(0, *p); sn(2, 167); sn(4, 168);
+    for (k = v; k; k--) { sn(8, k); sn(9, k); sn(10, k); delay((t == 3 ? 13950 : 42600u) / v); }
+  }
+  for (k = 8; k < 11; k++) sn(k, 0);
+  plinit();
+}

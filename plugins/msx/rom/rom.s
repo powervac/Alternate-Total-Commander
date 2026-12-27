@@ -703,6 +703,8 @@ name::	ld iy, #name'_
 	bank5 _boot
 	bank3 _dski
 	bank2 _stamp
+	bank4 _prompt
+	bank4 _beep
 	.area _CODE2		; only sprite.c calls it
 	bank3 _rawsec
 	.area _FIX

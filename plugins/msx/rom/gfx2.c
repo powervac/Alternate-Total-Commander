@@ -30,13 +30,11 @@ void line2(int x0, int y0, int x1, int y1, u8 c) {
 /* from x on to the first point with the colour c (how = 0) or with another one (2) -> x or -1; + 4: to the left */
 static int srch(int x, int y, u8 c, u8 how) { cb[12] = c; cb[13] = how; return srch2(x, y); }
 static u8 pb, pc;
-static int border(int x, int y, u8 left) {             /* the nearest border */
-  int a1 = srch(x, y, pb, left), a2;
-  if (pb == pc) return a1;
-  a2 = srch(x, y, pc, left);
-  if (a1 < 0) return a2;
-  if (a2 < 0) return a1;
-  return left ? (a1 > a2 ? a1 : a2) : (a1 < a2 ? a1 : a2);
+/* Only the border ends a row: points that have the colour of the paint already are gone over. A row with nothing else is not gone on from */
+static u8 fresh(int x, int xe, int y) {
+  if (point2(x, y) != pc) return 1;
+  x = srch(x, y, pc, 2);
+  return x >= 0 && x <= xe;
 }
 /* A part of a row that is to be filled: from x0 to x1, the border on both sides. It was found from the row y - d, that is filled from p0 to p1:
    there only what lies beyond is still to be looked at (d = 0: the first row) */
@@ -47,14 +45,18 @@ static void look2(int x, int xe, signed char d) {
   int y = sp.y + d, from = x;
   if (y < 0 || y >= sh()) return;
   while (x <= xe) {
-    u8 v = point2(x, y);
-    if (v == pb || v == pc) { x = srch(x, y, v, 2); if (x < 0) return; }
+    if (point2(x, y) == pb) { x = srch(x, y, pb, 2); if (x < 0) return; }
     else {
-      struct span *s = top; int e = border(x, y, 0);
-      if ((u8 *)s + 40 > cs) error(7);
-      s->x0 = x == from ? border(x, y, 4) + 1 : x; s->x1 = e = e < 0 ? sw() - 1 : e - 1;
-      s->p0 = sp.x0; s->p1 = sp.x1; s->y = y; s->d = d;
-      top = s + 1; x = e + 2;
+      int e = srch(x, y, pb, 0);
+      e = e < 0 ? sw() - 1 : e - 1;
+      if (x == from) x = srch(x, y, pb, 4) + 1;
+      if (!d || fresh(x, e, y)) {
+        struct span *s = top;
+        if ((u8 *)s + 40 > cs) error(7);
+        s->x0 = x; s->x1 = e; s->p0 = sp.x0; s->p1 = sp.x1; s->y = y; s->d = d;
+        top = s + 1;
+      }
+      x = e + 2;
     }
   }
 }
@@ -63,11 +65,9 @@ void paint2(u8 c, u8 b) {
   if (gx < 0 || gy < 0 || gx >= sw() || gy >= sh()) error(5);
   top = (struct span *)strend; sp.y = gy; sp.x0 = sp.x1 = gx; look2(gx, gx, 0);
   while ((u8 *)top > strend) {
-    u8 v;
     if (B(0xFC9B)) return;
     __builtin_memcpy(&sp, --top, sizeof sp);
-    v = point2(sp.x0, sp.y);
-    if (v == pb || v == pc) continue;                  /* filled from another side */
+    if (sp.d && !fresh(sp.x0, sp.x1, sp.y)) continue;    /* filled from another side */
     box2(sp.x0, sp.y, sp.x1, sp.y, pc);
     if (sp.d) { look2(sp.x0, sp.p0 - 2, -sp.d); look2(sp.p1 + 2, sp.x1, -sp.d); look2(sp.x0, sp.x1, sp.d); }
     else { look2(sp.x0, sp.x1, -1); look2(sp.x0, sp.x1, 1); }

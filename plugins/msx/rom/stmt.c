@@ -688,12 +688,18 @@ void main(void) {
   }
   if (!findslot(0)) for (;;);
   disk = B(0xFFA7) != 0xC9 ? 2 : kind & 1;             /* H.PHYD: the ROM of a disk drive */
-  himem = disk == 2 ? himem - 512 : disk ? (u8 *)0xF17D : (u8 *)0xF380;
+  himem = disk == 2 ? himem - 512 : disk ? (u8 *)0xF141 : (u8 *)0xF380;
+  if (disk == 1) {                                     /* F341h-F344h: the slot of the memory, as the ROM of a disk drive says it */
+    i = pram[0] & 3;
+    if (B(0xFCC1 + i) & 0x80) i |= 0x80 | (pram[1] & 0x0C);
+    W(0xF341) = W(0xF343) = i * 0x101;
+  }
   secbuf = himem; maxf = 1;
   strsize = 200; B(0xFC9B) = 0; LPTPOS = 0;
   B(0x8000) = 0; W(0x8001) = 0;
   vartab = (u8 *)0x8003;
   for (i = 0; i < 10; i++) USRTAB[i] = 0x4018;
+  if (slot0(0x2D) && !(B(0xFAFC) & 6)) B(0xFAFC) |= 4;  /* the size of the video memory, 128 KB: C-BIOS does not say it */
   W(0xFCBC) = 0; ATRBYT = FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
   B(0xF3AE) = 37; B(0xF3AF) = 32;
   if (slot0(0x2D) && slot0(0x2B) & 0x80) vreg(9, B(0xFFE8) | 2);   /* 50 pictures in a second: C-BIOS says so, but does not switch it on */

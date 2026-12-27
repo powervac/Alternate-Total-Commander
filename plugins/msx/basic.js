@@ -210,7 +210,8 @@ function tapeForOurs(d, from = []) { // from: for every block of the new tape th
     let e = i + 1;
     while (e < parts.length && !kind(parts[e])) e++;
     first = i; last = i + 1;
-    if (k === 0xea) {
+    if (k === 0xea) { // the text ends in the block with its 1Ah: what follows is data that the program loads itself
+      for (let n = i + 1; n < e; n++) if (parts[n].subarray(0, 256).includes(0x1a)) e = n + 1;
       const text = [];
       for (let n = i + 1; n < e; n++) text.push(...parts[n].subarray(0, 256));
       const p = crunchProgram(text);
@@ -251,8 +252,10 @@ function diskFiles(d) {
   return files;
 }
 const hasAutoexec = (d) => Object.keys(diskFiles(d)).some((n) => n === 'AUTOEXEC.BAS');
+/** does it start a program of MSX-DOS (AUTOEXEC.BAT)? The same rule as dosdisk() in rom/shell.c */
+const startsDos = (d) => { const f = diskFiles(d); return !!f['AUTOEXEC.BAT'] && (!!f['MSXDOS.SYS'] || !f['AUTOEXEC.BAS']); };
 /** has the disk a loader of its own in the first sector? The usual one only looks for MSXDOS.SYS. The same rule as boot_() in rom/dos.c */
-const startsItself = (d) => (d[0] === 0xeb || d[0] === 0xe9) && ![0, 0xc9, 0xff, 0xe5, 0xf6].includes(d[30]) && !String.fromCharCode(...d.subarray(30, 512)).includes('MSXDOS');
+const startsItself = (d) => ((d[0] === 0xeb || d[0] === 0xe9) && ![0, 0xc9, 0xff, 0xe5, 0xf6].includes(d[30]) && !String.fromCharCode(...d.subarray(30, 512)).includes('MSXDOS')) || startsDos(d);
 /** programs that were saved as a text (SAVE "X",A) get the short form in place: it is read faster */
 function diskForOurs(disk) {
   const d = disk.slice();
@@ -368,7 +371,7 @@ function wantsMsx2(d, at = 0) {
 }
 /** the same for a tape (as tapeForOurs() made it) or a disk */
 const tapeWantsMsx2 = (d) => { const b = tapeBlocks(d); return b.some((x, i) => i > 0 && b[i - 1].length >= 16 && b[i - 1].subarray(0, 10).every((y) => y === 0xd3) && wantsMsx2(x)); };
-const diskWantsMsx2 = (d) => Object.entries(diskFiles(d)).some(([n, b]) => /\.BAS$/.test(n) && b[0] === 0xff && wantsMsx2(b, 1));
+const diskWantsMsx2 = (d) => Object.entries(diskFiles(d)).some(([n, b]) => /\.BAS$/.test(n) && b[0] === 0xff && (wantsMsx2(b, 1) || /MSX ?-?2/i.test(String.fromCharCode(...b.subarray(0, 4096))))); // or it says so in its texts
 
 /**
  * Are the texts of a program (short form, at = its first byte) Japanese? Counts the runs of letters above 127 in strings, DATA and REM: kana use 86h-FDh, the
@@ -436,4 +439,4 @@ type=MSX
 `;
 /** the same as an MSX2: another picture chip with 128 KB, a clock, the second ROM of the BIOS */
 const OUR_MACHINE2 = OUR_MACHINE.replace('TMS9929A', 'V9938').replace('16kB', '128kB').replace('Enable CMOS=0', 'Enable CMOS=1').replace('slot 3=0', 'slot 3=1').replace('type=MSX\n', 'type=MSX-S1985\n')
-  .replace('0 0 0 0 84 "" ""', '0 0 0 0 84 "" ""\n0 0 0 0 32 "" ""').replace('MSX - C-BIOS/cbios_logo_msx1', 'MSX2 - C-BIOS/cbios_logo_msx2').replace('3 0 0 8 23 "" ""', '3 0 0 2 20 "Machines/MSX2 - C-BIOS/cbios_sub.rom" ""\n3 2 0 16 22 "" ""');
+  .replace('0 0 0 0 84 "" ""', '0 0 0 0 84 "" ""\n0 0 0 0 32 "" ""').replace('MSX - C-BIOS/cbios_logo_msx1', 'MSX2 - C-BIOS/cbios_logo_msx2').replace('3 0 0 8 23 "" ""', '3 0 0 2 20 "Machines/MSX2 - C-BIOS/cbios_sub.rom" ""\n3 2 0 64 22 "" ""');

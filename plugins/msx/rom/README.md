@@ -30,6 +30,7 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 | `play.c`, `music.c` | PLAY and SOUND; the part in the interrupt, three voices |
 | `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
 | `dos.c`, `boot.s` | the disk functions for machine code; disks that start with their first sector |
+| `shell.c` | programs of MSX-DOS (.COM) named in AUTOEXEC.BAT |
 | `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
 `basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one has the entries for machine code, `dos.c` and `boot.s`) of 16 KB for page 1 of another slot, as a
@@ -61,10 +62,14 @@ command line, 3 = the command line on a machine with a disk.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
   542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
 - Machine code finds the disk functions at F37Dh when the page gives the disk: reading and writing in sequence, at random and by blocks, search, delete, rename,
-  free room, whole sectors, the console (00h-1Bh, 21h-24h, 26h-28h, 2Fh, 30h). An unknown one answers 0. MSX-DOS itself does not run.
+  free room, whole sectors, the console (00h-1Bh, 21h-24h, 26h-28h, 2Fh, 30h). An unknown one answers 0.
 - A disk may start with its first sector (`boot.s`). The loader finds what the ROM of a disk drive gives: the first 512 bytes of the disk at C000h, C01Eh called twice (the second time with
   the carry flag, HL = F323h, DE = F368h and memory in page 0), F365h-F37Fh, the functions above, sectors at 4010h and PHYDIO, 000Ch, 0014h, 001Ch, 0024h, 0030h, 0038h in memory;
-  4022h or RET starts BASIC. Below F380h it has memory up to EB00h. The usual first sector, which only looks for MSXDOS.SYS, is not started: such a disk goes straight to BASIC.
+  4022h or RET starts BASIC. Below F380h it has memory up to EB00h. The usual first sector, which only looks for MSXDOS.SYS, is not started: such a disk goes straight to BASIC, or to its programs:
+- Programs of MSX-DOS run without MSX-DOS: a disk with AUTOEXEC.BAT (and MSXDOS.SYS, or without AUTOEXEC.BAS) has its lines read one by one, the program NAME.COM is loaded to 0100h and
+  finds memory in all four pages (top in 0006h: EA06h), the functions at 0005h and F37Dh, the calls to other slots at 000Ch-0030h, its parameters at 0080h, 005Ch and 006Ch. When it ends,
+  the next line follows, then BASIC. Of the commands of DOS only MODE is known, all other lines without a program are skipped. No prompt, no functions of MSX-DOS 2, no EXTBIO for the
+  memory mapper (programs that look at its ports find 512 KB). The files MSXDOS.SYS and COMMAND.COM of the disk are never read.
 - A `.bas` file gets the other files of its folder on its disk (`siblings` in plugin.json, `filesForDisk` in basic.js): up to 600 KB, the ones it names first. Other `.bas` files are not among them.
 - The page gives Japanese programs (it looks at their texts) the Japanese letters of C-BIOS (`../font_jp.bin`, BSD licence, see `cbios.txt`) and on the MSX2 60 pictures in a second.
 - SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases

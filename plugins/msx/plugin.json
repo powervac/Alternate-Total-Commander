@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
   "title": "MSX",
@@ -8,6 +8,7 @@
   "ext": ["mx1", "mx2", "cas", "dsk"],
   "menuExt": ["rom", "bas"],
   "siblings": ["bas"],
+  "near": ["cas"],
   "bios": {
     "cas": "msx.rom",
     "bas": "msx.rom",

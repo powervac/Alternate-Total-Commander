@@ -4,6 +4,7 @@
 	.module boot
 	.globl _dos, _on, _rbc, _rde, _rhl, _ra, _pbios, _prom, _pbk, bankto, start, dosgo, _bootgo, dskio, bootend, dskchg
 BR	= 0xEF40		; the code below runs there
+TOP	= 0xEA06		; a program of MSX-DOS has memory up to here
 SBUF	= 0xEB00		; the buffer for a sector
 SAVE	= 0xED00		; F41Fh-F55Eh, where our variables lie: the loader sees its own bytes there, a disk function ours
 KBUF	= 0xF41F
@@ -23,6 +24,7 @@ KBUF	= 0xF41F
 
 _bootgo::
 	di
+	ex af, af'		; 1 = no loader, but the programs of MSX-DOS (r_sh)
 	ld sp, #0xE000
 	ld hl, (0xFFA3)		; secbuf
 	ld de, #0xC000
@@ -32,6 +34,8 @@ _bootgo::
 	ld de, #BR
 	ld bc, #(ramend - ramc)
 	ldir
+	ex af, af'
+	to2 isdos, a
 	ld hl, #SBUF
 	ld (0xFFA3), hl
 	ld (0xFC4A), hl
@@ -161,28 +165,11 @@ _bootgo::
 	ld (hl), a
 	cp (hl)
 	jp nz, BR + (r_end - ramc)
-	ld b, l
-4$:	ld (hl), #0
-	inc hl
-	djnz 4$
-	ld ix, #jumps
-5$:	ld l, 0(ix)
-	ld h, #0
-	ld a, l
+	at call, zpage
+	in2 a, isdos
 	or a
-	jr z, 6$
-	ld (hl), #0xC3
-	inc hl
-	ld a, 1(ix)
-	ld (hl), a
-	inc hl
-	ld a, 2(ix)
-	ld (hl), a
-	inc ix
-	inc ix
-	inc ix
-	jr 5$
-6$:	in2 bc, cbios
+	jp nz, BR + (r_sh - ramc)
+	in2 bc, cbios
 	at call, p0put
 	ld a, #3
 	ld (0x6000), a
@@ -212,19 +199,6 @@ _bootgo::
 	cpl
 	ld e, a
 	ret
-jumps:	.db 0x0C
-	.dw BR + (r_rd - ramc)
-	.db 0x14
-	.dw BR + (r_wr - ramc)
-	.db 0x1C
-	.dw BR + (r_calslt - ramc)
-	.db 0x24
-	.dw BR + (r_ena - ramc)
-	.db 0x30
-	.dw BR + (r_callf - ramc)
-	.db 0x38
-	.dw BR + (r_int - ramc)
-	.db 0
 sysj:	in a, (0xA8)		; F365
 	ret
 	jp BR + (r_rom - ramc)	; F368: page 1 = the disk ROM
@@ -258,6 +232,8 @@ bcfg:	.ds 2
 ccfg:	.ds 2
 cbios:	.ds 2			; page 0: subslot, slot
 cram:	.ds 2
+isdos:	.db 0			; programs of MSX-DOS, where the next line of AUTOEXEC.BAT begins
+vpos:	.dw 0
 exp3:	.ds 1			; the slot of page 3 has subslots
 perr:	.dw BR + (r_ret - ramc)
 vhl:	.ds 2
@@ -274,6 +250,79 @@ sbc:	.ds 2
 sde:	.ds 2
 shl:	.ds 2
 saf:	.ds 2
+
+jumps:	.db 0x0C
+	.dw BR + (r_rd - ramc)
+	.db 0x14
+	.dw BR + (r_wr - ramc)
+	.db 0x1C
+	.dw BR + (r_calslt - ramc)
+	.db 0x24
+	.dw BR + (r_ena - ramc)
+	.db 0x30
+	.dw BR + (r_callf - ramc)
+	.db 0x38
+	.dw BR + (r_int - ramc)
+	.db 0
+; page 0 is memory: 0000h-00FFh empty but for the entries of the BIOS
+zpage:	ld hl, #0
+	ld b, l
+1$:	ld (hl), #0
+	inc hl
+	djnz 1$
+	is2 de, jumps
+2$:	ld a, (de)
+	or a
+	ret z
+	ld l, a
+	ld h, #0
+	ld (hl), #0xC3
+	inc hl
+	inc de
+	ld a, (de)
+	ld (hl), a
+	inc hl
+	inc de
+	ld a, (de)
+	ld (hl), a
+	inc de
+	jr 2$
+; the next program of AUTOEXEC.BAT at 0100h, memory everywhere, its top is in 0006h; also when one has ended
+r_sh:	di
+	ld sp, #TOP
+	in2 a, isdos
+	or a
+	jp z, BR + (r_end - ramc)
+	in2 de, rcfg
+	at call, cfg
+	ld a, #3		; the memory mapper
+	out (0xFC), a
+	dec a
+	out (0xFD), a
+	dec a
+	out (0xFE), a
+	at call, zpage
+	ld a, #0xC3
+	ld (0x0000), a
+	ld (0x0005), a
+	ld (TOP), a
+	is2 hl, r_sh
+	ld (0x0001), hl
+	ld hl, #TOP
+	ld (0x0006), hl
+	ld hl, #BR
+	ld (TOP + 1), hl
+	in2 hl, vpos
+	ld c, #0xF0
+	call BR
+	to2 vpos, hl
+	or a
+	jp nz, BR + (r_end - ramc)
+	ld h, a
+	ld l, a
+	push hl
+	ei
+	jp 0x0100
 
 gcfg:	in a, (0xA8)
 	ld d, a
@@ -525,6 +574,11 @@ r_copy:	push hl
 	ret
 ; F37Dh
 r_bdos:	di
+	ld a, c			; the program ends
+	or a
+	jp z, BR + (r_sh - ramc)
+	cp #0x62
+	jp z, BR + (r_sh - ramc)
 	to2 ssp, sp
 	ld sp, #BR
 	push ix

@@ -1,21 +1,16 @@
 #include "basic.h"
+#include "dos.h"
 /* The disk functions of MSX-DOS 1 for machine code (F37Dh), written from their published description and from what they answer on an original, and the
  * decision whether a disk starts with its first sector. It works on sectors only and knows nothing of the files of BASIC (file.c). In the last bank */
 #pragma codeseg CODE6
 #pragma constseg CODE6
-#define NONE 0xFFFF
-/* only while a function runs: in the room for arithmetic */
-struct D { u8 fcb[37]; u16 have; u8 drv, nf, fs, cl, dn, bad, boot; u16 dir, dat, ncl; };
-#define d (*(struct D *)0xF806)
-#define FW(n) W(d.fcb + (n))
-#define SIZE (*(unsigned long *)(d.fcb + 16))
-static u16 dta, sfcb, sidx;              /* the address for data; the search: its FCB, the next entry */
+u16 dta; static u16 sfcb, sidx;              /* the address for data; the search: its FCB, the next entry */
 u8 dphy(u16 s, u8 *to);
 void dossync(u8 after);                  /* file.c */
-void bootgo(void);
+void bootgo(u8 dos);
 
 /* bytes from or to the memory of the caller: under a loader it may lie in pages 0 and 1, too (boot.s) */
-static void uc(void *to, const void *from, u16 n) {
+void uc(void *to, const void *from, u16 n) {
   if (!n) return;
   if (d.boot) { on = n; ((void (*)(void *, const void *))0xEF43)(to, from); } else __builtin_memcpy(to, from, n);
 }
@@ -27,7 +22,7 @@ static void rd(u16 s) {
 static void wr(u16 s) { rbc = 0x100 | d.drv; d.have = s; if (dphy(s, secbuf)) { d.bad = 1; d.have = NONE; } }
 /* sectors / 8, sectors of a FAT, of a cluster, of the folder: disks without these numbers in their first sector */
 static const u8 media[] = { 90, 2, 2, 7, 180, 3, 2, 7, 80, 1, 2, 7, 160, 2, 2, 7, 45, 2, 1, 4, 90, 2, 2, 7, 40, 1, 1, 4, 80, 1, 2, 7 };
-static void mount(void) {
+void mount(void) {
   u16 n; u8 f0; const u8 *m;
   rd(0);
   d.cl = secbuf[13]; d.nf = secbuf[16]; d.fs = secbuf[22]; f0 = secbuf[14]; d.dn = W(secbuf + 17) >> 4; n = W(secbuf + 19);
@@ -71,7 +66,7 @@ static u16 seek(u16 k, u8 add) {
   return c;
 }
 /* n bytes of the file at pos, from or to the memory at mem -> how many were done */
-static u16 xfer(unsigned long pos, u8 *mem, u16 n, u8 write) {
+u16 xfer(unsigned long pos, u8 *mem, u16 n, u8 write) {
   u16 done, k, o, s, c;
   if (!write) { if (pos >= SIZE) return 0; if (n > SIZE - pos) n = SIZE - pos; }
   for (done = 0; done < n; done += k, mem += k, pos += k) {
@@ -92,7 +87,7 @@ static u16 xfer(unsigned long pos, u8 *mem, u16 n, u8 write) {
 /* ---- the folder ---- */
 static u8 *entry(u16 i) { rd(d.dir + (i >> 4)); return secbuf + ((i & 15) << 5); }
 /* the first entry from i on with the name of the FCB */
-static u16 find(u16 i) {
+u16 find(u16 i) {
   u8 k, *e;
   for (; i < (u16)d.dn << 4 && !d.bad; i++) {
     e = entry(i);
@@ -104,7 +99,7 @@ static u16 find(u16 i) {
   return NONE;
 }
 static void upper(u8 *p) { u8 k; for (k = 0; k < 11; k++, p++) if (*p >= 'a' && *p <= 'z') *p -= 32; }
-static void opened_(u16 i) {
+void opened_(u16 i) {
   u8 *e = entry(i); unsigned long n;
   d.fcb[12] = d.fcb[14] = 0;
   __builtin_memcpy(d.fcb + 16, e + 28, 4);
@@ -233,6 +228,7 @@ static void records(u8 fn) {
 }
 void dos_(void) {
   u8 fn = rbc, r; u8 *b = (u8 *)rde; u16 i; u8 keep = 33;
+  if (fn == 0xF0) { shell_(); return; }                /* boot.s asks for the next program */
   d.boot = W(0xF37E) != 0xFEBC; d.bad = 0; d.have = NONE; d.drv = 0;
   if (fn < 0x0F || fn > 0x30 || (fn > 0x17 && fn < 0x1B) || (fn > 0x28 && fn < 0x2F) || (fn > 0x1B && fn < 0x21) || fn == 0x25) { plain(fn); return; }
   dossync(0);
@@ -278,14 +274,20 @@ end:
   if (fn == 0x30 || fn == 0x13 || fn == 0x15 || fn == 0x16 || fn == 0x17 || fn == 0x22 || fn == 0x26 || fn == 0x28 || fn == 0x10) dossync(1);
 }
 
-/* does the disk start with its first sector? The one that every formatted disk has only looks for MSXDOS.SYS: such a disk goes straight to BASIC */
-void boot_(void) {
+/* does the disk start with its first sector? The one that every formatted disk has only looks for MSXDOS.SYS: such a disk goes straight to BASIC,
+   or to the programs of its AUTOEXEC.BAT (shell.c) */
+static u8 loader(void) {
   static const u8 word[] = "MSXDOS"; u8 i; u16 k;
+  if (secbuf[0] != 0xEB && secbuf[0] != 0xE9) return 0;
+  i = secbuf[30];
+  if (!i || i == 0xC9 || i == 0xFF || i == 0xE5 || i == 0xF6) return 0;
+  for (k = 30; k < 506; k++) { for (i = 0; i < 6 && secbuf[k + i] == word[i]; i++); if (i == 6) return 0; }
+  return 1;
+}
+void boot_(void) {
   if (W(0xF31E) == 0x5AA5) { W(0xF31E) = 0; return; }                  /* it has been here and gave up (boot.s) */
   rbc = 0;
-  if (dphy(0, secbuf) || (secbuf[0] != 0xEB && secbuf[0] != 0xE9)) return;
-  i = secbuf[30];
-  if (!i || i == 0xC9 || i == 0xFF || i == 0xE5 || i == 0xF6) return;
-  for (k = 30; k < 506; k++) { for (i = 0; i < 6 && secbuf[k + i] == word[i]; i++); if (i == 6) return; }
-  bootgo();
+  if (dphy(0, secbuf)) return;
+  if (loader()) bootgo(0);
+  if (dosdisk()) bootgo(1);
 }

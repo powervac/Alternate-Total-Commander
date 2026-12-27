@@ -54,8 +54,14 @@ static void hline(int x0, int x1, int y, u8 c, u8 how) {
     } else { pset(x0, y, c); x0 = (x0 | 3) + 1; }        /* SCREEN 3: blocks of 4 x 4 */
   }
 }
+int ldx, ldy, le; signed char lsx, lsy; u8 lex, ley;
+void line8(u16 yx, u16 mc);                             /* video.s: the loop of line() for SCREEN 2 and 4 */
+#define dx ldx
+#define dy ldy
+#define e le
+#define sx lsx
+#define sy lsy
 static void line(int x0, int y0, int x1, int y1, u8 c) { /* always downwards, as in the original: it decides where a step falls */
-  static int dx, dy, e, sx, sy;
   if (y0 == y1) { hline(x1, x0, y0, c, 1); return; }
   if (y0 > y1) { dx = x0; x0 = x1; x1 = dx; dy = y0; y0 = y1; y1 = dy; }
   if (SCRMOD > 4 && (u16)x0 < SW && (u16)x1 < SW && (u16)y0 < SH && (u16)y1 < SH) { line2(x0, y0, x1, y1, c); return; }
@@ -63,6 +69,7 @@ static void line(int x0, int y0, int x1, int y1, u8 c) { /* always downwards, as
   dx = x1 - x0; sx = 1; if (dx < 0) { dx = -dx; sx = -1; }
   dy = y1 - y0; sy = 1; if (dy < 0) { dy = -dy; sy = -1; }
   e = dx > dy ? (dx - 1) >> 1 : -((dy - 1) >> 1);
+  if (TILES && !((x0 | x1) & 0xFF00) && (u16)y0 < 192 && (u16)y1 < 192) { lex = x1; ley = y1; line8((u16)y0 << 8 | (u8)x0, (u16)bits[x0 & 7] << 8 | c); return; }
   for (;;) {
     static int o;
     if (SCRMOD == 3) pset(x0 << 2, y0 << 2, c); else pset(x0, y0, c);
@@ -72,6 +79,11 @@ static void line(int x0, int y0, int x1, int y1, u8 c) { /* always downwards, as
     if (o < dy) { e += dx; y0 += sy; }
   }
 }
+#undef dx
+#undef dy
+#undef e
+#undef sx
+#undef sy
 static int clip(int v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : v; }
 static void gmode(void) { if (SCRMOD < 2) error(5); }
 void xy_(void) {

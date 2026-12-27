@@ -32,7 +32,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `maxSkew` | how much faster or slower (0.12 = 12 %) a game may run so that each of its pictures is one picture of the screen: arcade machines with 55 Hz jerk on 60 Hz otherwise |
 | `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
 | `cores` | page `ejs`: the cores that are tried one after another; the page reads in the log of the core whether the game started and says what is missing |
-| `near` | the page gets the addresses of the other .zip files of the folder (`launch.near`): arcade games may need `neogeo.zip` or the zip of their first version |
+| `near` | the page gets the addresses of the other .zip files of the folder (`launch.near`): arcade games may need `neogeo.zip` or the zip of their first version; a list of extensions (`["cas"]`): the other files of the folder with the same extension as the opened one (the next cassettes of a game) |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
 | `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |

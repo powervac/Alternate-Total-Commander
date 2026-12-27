@@ -1,7 +1,7 @@
 ; Screen 2, eight points at a time: the pattern of a byte is at ad, its colours (points, background) at ad + 2000h.
 	.module video
 	.area _CODE4
-	.globl _cell, _fill8, _same8, _pp, _pk
+	.globl _cell, _fill8, _same8, _pp, _pk, _line8, _ldx, _ldy, _le, _lsx, _lsy, _lex, _ley
 
 	.macro rdaddr
 	di
@@ -98,6 +98,64 @@ _cell::
 	and b
 	out (0x98), a
 	ret
+
+; void line8(u16 yx, u16 mc): the points from (x, y) to (lex, ley), one after the other: o = e; if (o > -dx) e -= dy, a step in x; if (o < dy) e += dx, one in y
+_line8::
+	exx
+	ld bc, (_ldx)
+	ld de, (_ldy)
+	ld hl, (_le)
+	exx
+1$:	push hl
+	push de
+	call _cell
+	pop de
+	pop hl
+	ld a, (_lex)
+	cp l
+	jr nz, 2$
+	ld a, (_ley)
+	cp h
+	ret z
+2$:	exx
+	push hl			; o
+	add hl, bc
+	ld a, h
+	rla
+	jr c, 4$		; o + dx < 0
+	ld a, h
+	or l
+	jr z, 4$
+	pop hl
+	push hl
+	or a
+	sbc hl, de
+	exx
+	ld a, (_lsx)
+	rlca
+	jr c, 3$
+	inc l
+	rrc d
+	jr 5$
+3$:	dec l
+	rlc d
+5$:	exx
+	jr 6$
+4$:	pop hl
+	push hl
+6$:	ex (sp), hl		; HL = o, on the stack e
+	or a
+	sbc hl, de
+	pop hl
+	jp p, 7$
+	add hl, bc
+	exx
+	ld a, (_lsy)
+	add a, h
+	ld h, a
+	jr 1$
+7$:	exx
+	jr 1$
 
 ; void fill8(u16 ad, u16 cn): n whole bytes to the right get the colour c: as background, without points
 _fill8::

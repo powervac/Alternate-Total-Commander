@@ -20,6 +20,7 @@
 <script src="tape.js"></script>
 <script src="basic.js"></script>
 <script src="diskstart.js"></script>
+<script src="tapes.js"></script>
 <script>
 // Host page of the libretro web build of blueMSX (GPL-2.0) with the free C-BIOS for cartridges and the BIOS of the user for cassettes and disks (tape.js).
 const msg = document.getElementById('msg');
@@ -55,7 +56,10 @@ window.openInEmulator = async function (launch) {
     const game = launch.files[0] || { name: 'BASIC.bas' };
     // the core looks at the extension only
     const basic = /\.bas$/i.test(game.name);
-    const file = empty ? null : await get(game.url);
+    const alone = empty ? null : await get(game.url);
+    others = (launch.near || []).filter((f) => /\.cas$/i.test(f.name));
+    const sides = /\.cas$/i.test(game.name) && isMsxTape(alone) ? await sidesOf({ name: game.name, data: alone }) : null;
+    const file = sides ? joinTapes(sides) : alone;
     // our own BASIC has a disk for a program and for the command line, so that it can write files; a program that is too long for it comes from a tape
     const more = basic ? await beside(file, launch.files.slice(1)) : null;
     if (more && more.named) launch.bios = null;        // it loads files of its folder: from a disk, which the BIOS of the user does not have here
@@ -75,13 +79,14 @@ window.openInEmulator = async function (launch) {
     const ready = (d) => (start && withStart(d, start)) || d;
     const ours = empty || ((disk || tape.length > 0) && !launch.bios);
     let msx2 = empty;                                  // the command line can do everything
+    recorder = tape.length ? { ours, own: game.name, data: basic ? data : alone, kept: new Map() } : null;
     if (ours) {
       const image = loader ? data : disk ? ready(diskForOurs(data)) : tapeForOurs(data), b = await get('basic.rom');
-      if (!disk) tapeLength = image.length;
       if (!empty) msx2 = disk ? loader || diskWantsMsx2(image) : tapeWantsMsx2(image);
       put(rom, disk ? image : marked(image));
       b[0x4020] = !disk ? 0 : hasAutoexec(image) ? 1 : 3;
-      left = disk ? () => diskLeft(image, (now) => (loader ? now : diskBack(data, start ? withoutStart(now) : now)), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
+      left = disk ? () => diskLeft(image, (now) => (loader ? now : diskBack(data, start ? withoutStart(now) : now)), made ? data : null, empty ? null : game.name) : tapesLeft;
+      if (!disk) inside = { parts: sides || [{ name: game.name, data }], data, image };
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
       const cbios = cbiosForOurs(files[SYSTEM.indexOf(msx2 ? 'Machines/MSX2 - C-BIOS/cbios_main_msx2.rom' : 'Machines/MSX - C-BIOS/cbios_main_msx1.rom')]);
@@ -91,8 +96,8 @@ window.openInEmulator = async function (launch) {
     } else if (disk || tape.length) {
       const image = disk ? ready(data) : marked(data);
       put(rom, image);
-      if (!disk) tapeLength = data.length;
-      left = disk ? () => diskLeft(image, (now) => (start ? withoutStart(now) : now), null, game.name) : () => tapeLeft(data, (now) => now, basic ? game.name.replace(/\.bas$/i, '.cas') : game.name);
+      left = disk ? () => diskLeft(image, (now) => (start ? withoutStart(now) : now), null, game.name) : tapesLeft;
+      if (!disk) inside = { parts: sides || [{ name: basic ? game.name.replace(/\.bas$/i, '.cas') : game.name, data }], data, image: data };
       const bios = biosWithCommands(await get(launch.bios), tape);
       if (!bios) throw new Error('the selected BIOS is not one of an MSX with BASIC (32 KB)');
       put(HOME + '/system/Machines/MSX/bios.rom', bios);
@@ -116,7 +121,7 @@ window.openInEmulator = async function (launch) {
     canvas.focus();
     window.__emuStarted = true;
     const waits = found && !found.ready && !start; // nothing on it that could start
-    msg.textContent = waits ? 'This disk does not start by itself. FILES shows what is on it' : empty ? 'Type a program or a command, for example PRINT 2+2' : basic ? 'The program starts by itself. Arrows and Space: play' : tape.length ? 'The tape starts by itself. Arrows and Space: play. Ctrl+Home: the tape to its start' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
+    msg.textContent = waits ? 'This disk does not start by itself. FILES shows what is on it' : empty ? 'Type a program or a command, for example PRINT 2+2' : basic ? 'The program starts by itself. Arrows and Space: play' : tape.length ? 'The tape starts by itself. ' + (sides && sides.length > 1 ? 'The next side follows by itself. ' : '') + 'Arrows and Space: play. Ctrl+End: another cassette, Ctrl+Home: the tape to its start' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
     // programs up to 0.1.956 close this window without asking for the written files
     const old = left && /Commander\/0\.1\.(\d+)/.exec(navigator.userAgent);
     const lost = old && +old[1] <= 956;
@@ -140,19 +145,21 @@ async function beside(program, list) {
   return { files, named: take.some((t) => t.named) };
 }
 /** a disk with several programs of which none is surely the first: the user chooses -> the name, '' = only BASIC */
-function choose(names) {
+function choose(names, title = 'This disk does not start by itself. Which program?', none = 'None, only BASIC', more = '') {
   return new Promise((done) => {
     const box = document.createElement('div'), list = document.createElement('div'), text = document.createElement('p');
     box.id = 'pick';
-    text.textContent = 'This disk does not start by itself. Which program?';
-    list.append(text, ...[...names, ''].map((n) => {
+    text.textContent = title;
+    list.append(text, ...[...names.map((n) => (Array.isArray(n) ? n : [n, n])), ...(more ? [['*', more]] : []), ['', none]].map(([n, label]) => {
       const b = document.createElement('button');
-      b.textContent = n || 'None, only BASIC';
+      b.textContent = label;
       b.onclick = () => { box.remove(); done(n); };
       return b;
     }));
     box.append(list);
+    for (const type of ['keyup', 'keypress']) box.addEventListener(type, (e) => e.stopPropagation()); // the computer may be running behind it
     box.addEventListener('keydown', (e) => {
+      e.stopPropagation();
       const all = [...list.querySelectorAll('button')], at = all.indexOf(document.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (e.key === 'Escape') { box.remove(); done(''); } else if (e.key === 'Enter' && at >= 0) { if (!e.repeat) all[at].click(); } else if (step) all[(at + step + all.length) % all.length].focus(); else return;
       e.preventDefault();
@@ -196,12 +203,75 @@ function findTape(length) {
   }
   return null;
 }
-function tapeLeft(image, back, name) {
-  const t = findTape(image.length);
-  return !t || equal(t.data, image) ? [] : [{ name, data: back(t.data), replaces: true }];
+let recorder = null, inside = null, others = []; // inside = the tape in the recorder: { parts: [{ name, data }], data: all of them, image: as the emulator got it }
+/** the sides of a cassette that lie beside it, too */
+async function sidesOf(tape, back) {
+  const names = tapeSet(tape.name, others.map((f) => f.name));
+  const list = await Promise.all(names.map(async (n) => (n === tape.name ? tape : { name: n, data: await tapeFile(n) })));
+  return tapeParts(list, tape.name, back);
 }
-window.rewindTape = () => { const t = tapeLength && findTape(tapeLength); if (t) t.words[t.at] = 0; return !!t; };
-let tapeLength = 0;
+/** a cassette of the folder with everything that was written onto it */
+const tapeFile = async (name) => { const k = recorder && recorder.kept.get(name); return k ? k.data : get(others.find((f) => f.name === name).url); };
+/** what was written onto the tape in the recorder -> [{ name, data, replaces }], one for each side */
+function writtenNow() {
+  const t = inside && findTape(inside.image.length);
+  if (!t || equal(t.data, inside.image)) return [];
+  const own = inside.parts.length === 1 && recorder.own.replace(/\.bas$/i, '.cas') === inside.parts[0].name.replace(/\.bas$/i, '.cas');
+  return splitTape(inside.parts, recorder.ours ? tapeBack(inside.data, t.data) : t.data).map((x) => ({ ...x, replaces: own || x.name === recorder.own }));
+}
+function tapesLeft() {
+  const all = new Map(recorder.kept);
+  for (const x of writtenNow()) all.set(x.name, x);
+  return [...all.values()];
+}
+window.rewindTape = () => { const t = inside && findTape(inside.image.length); if (t) t.words[t.at] = 0; return !!t; };
+/** another cassette into the running computer */
+async function insertTape(tape) {
+  if (!isMsxTape(tape.data)) throw new Error('this is not a cassette of the MSX');
+  for (const x of writtenNow()) recorder.kept.set(x.name, x);
+  const parts = await sidesOf(tape, false), data = joinTapes(parts), image = recorder.ours ? tapeForOurs(data) : data, bytes = marked(image);
+  if (!findTape(inside.image.length)) throw new Error('the recorder does not answer');
+  const at = _malloc(bytes.length + 8);              // the emulator keeps a tape in a block of its own and frees it itself
+  const t = findTape(inside.image.length);           // the memory may have moved
+  HEAPU8.set(bytes, at);
+  t.words[t.at] = 0; t.words[t.at + 1] = bytes.length; t.words[t.at + 2] = at;
+  inside = { parts, data, image };
+}
+window.insertTape = insertTape;
+let choosing = false;
+async function changeTape() {
+  if (choosing) return;
+  choosing = true;
+  try {
+    const mine = inside.parts.map((p) => p.name), set = tapeSet(recorder.own, others.map((f) => f.name)), names = others.map((f) => f.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const list = [...set, ...names.filter((n) => !set.includes(n))].filter((n) => names.includes(n) || n === recorder.own);
+    const n = await choose(list.map((x) => [x, (mine.includes(x) ? '\u25b6 ' : '') + x]), 'Which cassette?', 'Cancel', 'Another file...');
+    let tape = null;
+    if (n === '*') tape = await pickTape(); else if (n) tape = { name: n, data: n === recorder.own ? await ownTape() : await tapeFile(n) };
+    if (tape) { await insertTape(tape); say('In the recorder: ' + tape.name, 4000); }
+  } catch (e) { say('The cassette cannot be used: ' + (e.message || e), 6000); }
+  choosing = false;
+  canvas.focus();
+}
+/** the opened file; as it was given, or as it was written */
+async function ownTape() { const k = recorder.kept.get(recorder.own); return k ? k.data : recorder.data; }
+/** a file from anywhere -> { name, data }, null = none */
+function pickTape() {
+  return new Promise((done) => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = '.cas';
+    i.onchange = async () => { const f = i.files[0]; done(f ? { name: f.name, data: new Uint8Array(await f.arrayBuffer()) } : null); };
+    i.oncancel = () => done(null);
+    i.click();
+  });
+}
+const say = (text, ms) => { msg.textContent = text; msg.style.opacity = 1; clearTimeout(say.timer); say.timer = setTimeout(() => { msg.style.opacity = 0; }, ms); };
+addEventListener('keydown', (e) => {
+  if (e.code !== 'End' || !e.ctrlKey || !recorder || !window.__emuStarted) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  if (!e.repeat) changeTape();
+}, true);
 addEventListener('keydown', (e) => {
   if (e.code !== 'Home' || !e.ctrlKey || !window.rewindTape()) return;
   e.stopImmediatePropagation();

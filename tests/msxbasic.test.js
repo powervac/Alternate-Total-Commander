@@ -535,6 +535,52 @@ test('a disk starts with its first sector: the functions of the disk answer as t
   }
 });
 
+/** a disk with files { name: bytes }, 1440 or 2880 sectors: the numbers in its first sector are the ones that count */
+function dosDisk(files, total = 1440) {
+  const big = total > 1440, d = new Uint8Array(total * 512), fs = big ? 5 : 3, root = 1 + 2 * fs, fat = [big ? 0xff0 : 0xff9, 0xfff];
+  d.set([0xeb, 0xfe, 0x90, ...Buffer.from('TESTDISK'), 0, 2, 2, 1, 0, 2, 112, 0, total & 255, total >> 8, big ? 0xf0 : 0xf9, fs, 0, big ? 18 : 9, 0, 2, 0]);
+  Object.entries(files).forEach(([name, b], i) => {
+    const [a, x = ''] = name.split('.'), e = root * 512 + i * 32, c = fat.length, n = Math.ceil(b.length / 1024);
+    for (let k = 1; k <= n; k++) fat.push(k < n ? c + k : 0xfff);
+    d.set(b, (root + 7 + (c - 2) * 2) * 512);
+    d.set([...Buffer.from(a.padEnd(8) + x.padEnd(3))], e); d.set([c & 255, c >> 8, b.length & 255, (b.length >> 8) & 255, b.length >> 16], e + 26);
+  });
+  fat.forEach((v, i) => { for (const s of [1, 1 + fs]) { const p = s * 512 + i + (i >> 1); if (i & 1) { d[p] |= (v & 15) << 4; d[p + 1] = v >> 4; } else { d[p] = v & 255; d[p + 1] |= v >> 8; } } });
+  return d;
+}
+test('F341h-F344h: the slot of the memory for machine code; a disk that names the MSX2 gets one', () => {
+  const m = new Machine({ kind: 3, disk: emptyDisk(), msx2: true, slots: { ram: '3-2' } }).run();
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.r8(0xf341 + i)), [0x8b, 0x8b, 0x8b, 0x8b]);
+  assert.strictEqual(m.type('SAVE "X":PRINT PEEK(&HF342)'), ' 139\n' + OK);
+  vm.runInContext('Object.assign(api, { diskWantsMsx2 });', box);
+  const says = (t) => box.api.diskWantsMsx2(dosDisk({ 'A.BAS': Uint8Array.from([0xff, 20, 0x80, 10, 0, 0x91, 34, ...Buffer.from(t), 34, 0, 0, 0]) }));
+  assert.deepStrictEqual([says('2 Megas MSX2'), says('for MSX')], [true, false]);
+});
+
+test('programs of MSX-DOS: AUTOEXEC.BAT starts them one after the other, then comes BASIC', () => {
+  // prints "Hi" and its parameters, puts the top of the memory to D000h and both names to D010h; ends with RET, or with function 0 when the parameter is B
+  const hi = Buffer.from('1137010E09CD05002181007EFE0D280B5F0E02E5CD0500E12318F02A06002200D0215C001110D0012000EDB03A5D00FE42C00E00CD0500486924'.replace(/ /g, ''), 'hex');
+  const bat = (t) => Buffer.from(t), far = Buffer.concat([hi, Buffer.alloc(3000, 0x5a), Buffer.from('end')]);
+  for (const more of [{}, { msx2: true, slots: { ram: '3-2' } }]) for (const total of [1440, 2880]) {
+    // on the large disk the program lies behind the end of a 720 KB one
+    const disk = dosDisk({ 'MSXDOS.SYS': bat('x'), 'AUTOEXEC.BAT': bat('mode 40\r\n\r\nhi one.tx? a:*.c\r\nnothing 1\r\nHI.COM b\r\n\x1a'), 'FILLER.DAT': new Uint8Array(total > 1440 ? 800000 : 3000), 'HI.COM': far, 'HI.BAS': bat('x') }, total);
+    const m = new Machine({ kind: 3, disk, ...more }).run();
+    assert.strictEqual(m.log.replace(/^\*/, ''), 'Hi ONE.TX? A:*.CHi BCustom open source basic by Powervac\nOk\n');
+    const ram = (p) => m.pages.get(`${more.slots ? '3-2' : '3-0'}-${p}`).data;
+    assert.strictEqual(m.w(0xd000), 0xea06);
+    assert.strictEqual(Buffer.from(m.mem.subarray(0xd010, 0xd01c)).toString('latin1'), '\0B          ');
+    assert.deepStrictEqual([ram(0)[0], ram(0)[5], ram(0)[0x38], Buffer.from(ram(0).subarray(0x100, 0x100 + far.length)).equals(far)], [0xc3, 0xc3, 0xc3, true]);
+    assert.strictEqual(m.type('PRINT 6*7'), ' 42\n' + OK);
+  }
+  // the first program only: its names; no MSXDOS.SYS is needed, but then AUTOEXEC.BAS goes first
+  const one = new Machine({ kind: 3, disk: dosDisk({ 'AUTOEXEC.BAT': bat('hi one.tx? a:*.c'), 'HI.COM': hi }) }).run();
+  assert.strictEqual(Buffer.from(one.mem.subarray(0xd010, 0xd02c)).toString('latin1'), '\0ONE     TX?\0\0\0\0\x01????????C  ');
+  vm.runInContext('Object.assign(api, { startsItself });', box);
+  const rule = (f) => [box.api.startsItself(dosDisk(f)), new Machine({ kind: 3, disk: dosDisk(f) }).run().log.includes('Hi')];
+  const b = { 'AUTOEXEC.BAT': bat('hi\r\n'), 'HI.COM': hi }, bas = { 'AUTOEXEC.BAS': bat('10 END\r\n') };
+  assert.deepStrictEqual([rule(b), rule({ ...b, ...bas }), rule({ ...b, ...bas, 'MSXDOS.SYS': bat('x') }), rule({ 'HI.COM': hi, 'MSXDOS.SYS': bat('x') })], [[true, true], [false, false], [true, true], [false, false]]);
+});
+
 test('a loader calls other slots, switches pages and goes back to BASIC', () => {
   // sectors at 4010h into page 1; RDSLT, WRSLT; memory into page 1, the BIOS into page 0 (ENASLT); CALLF; PHYDIO; the answers from D100h on
   const hex = 'D0 311FF5 210150 110E00 01F902 AF CD1040 78 3200D1 CD6BF3 210150 1100D2 014000 EDB0 CD68F3' +
@@ -750,6 +796,10 @@ const PICTURES = {
     'SCREEN8:COLOR255,0,0:CLS',
     'FORI=0TO255:LINE(I,0)-(I,60),I:NEXT:CIRCLE(100,140),50,28:PAINT(100,140),224,28:LINE(10,100)-(240,190),200,B'
   ], 'g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg 1kpvhc0 0 0 0 fm5fus 17yy8rk 11tllz4 uy04ds 10rc6hc iox3jk 1y6t5ts 17tmj5s 1vo8igw 1axjt6o 1jygg3k gym27s 1shgfds 0 0 0'],
+  over: [[ // PAINT goes over points that have its colour already: only the border ends it
+    'SCREEN5:COLOR15,4,4:CLS:DEFINTA-Z:R=RND(-3):FORI=1TO40:LINE(RND(1)*120,RND(1)*100)-(RND(1)*120,RND(1)*100),RND(1)*3+6:NEXT',
+    'FORI=1TO9:PAINT(RND(1)*120,RND(1)*100),RND(1)*3+6,RND(1)*3+6:NEXT'
+  ], 'xdiio0 xdiio0 xdiio0 1omb81q 15zzfv9 s4qlw 1n4nk9y 1w7f270 12c50rm wx1hvi czxmke xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 xdiio0 nchiio'],
   draw: [[
     'SCREEN5:COLOR15,4,4:CLS',
     'DRAW"BM50,50C8R40D40L40U40E20F20":DRAW"BM150,100C3S8U10R10D10L10A1U20":PSET(200,200),5:PSETSTEP(5,5),6',

@@ -8,6 +8,10 @@
   #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
   canvas { outline: 0; background: #000; }
   #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+  #pick { position: fixed; inset: 0; z-index: 9; overflow: auto; background: #000c; color: #ddd; font: 15px/1.5 system-ui, sans-serif; display: grid; place-content: center; }
+  #pick p { margin: 0 0 10px; }
+  #pick button { display: block; width: 100%; margin: 2px 0; padding: 5px 14px; border: 1px solid #555; border-radius: 4px; background: #222; color: #eee; font: inherit; text-align: left; }
+  #pick button:focus, #pick button:hover { background: #3a7bd5; border-color: #3a7bd5; outline: 0; }
 </style>
 </head>
 <body>
@@ -15,6 +19,7 @@
 <div id="msg">Loading...</div>
 <script src="tape.js"></script>
 <script src="basic.js"></script>
+<script src="diskstart.js"></script>
 <script>
 // Host page of the libretro web build of blueMSX (GPL-2.0) with the free C-BIOS for cartridges and the BIOS of the user for cassettes and disks (tape.js).
 const msg = document.getElementById('msg');
@@ -63,15 +68,19 @@ window.openInEmulator = async function (launch) {
     const tape = /\.cas$/i.test(rom) ? tapeCommands(data) : [];
     if (!tape) throw new Error('this is not a cassette of the MSX');
     if (disk && !isMsxDisk(data)) throw new Error('this is not a disk of the MSX (Amstrad CPC and Spectrum +3 disks have the same extension)');
+    // no AUTOEXEC.BAS on the disk: the program that starts the game gets this name, too (diskstart.js)
+    const found = disk && !made ? diskStart(data) : null;
+    const start = found ? found.start || (found.programs.length ? await choose(found.programs) : '') : '';
+    const ready = (d) => (start && withStart(d, start)) || d;
     const ours = empty || ((disk || tape.length > 0) && !launch.bios);
     let msx2 = empty;                                  // the command line can do everything
     if (ours) {
-      const image = disk ? diskForOurs(data) : tapeForOurs(data), b = await get('basic.rom');
+      const image = disk ? ready(diskForOurs(data)) : tapeForOurs(data), b = await get('basic.rom');
       if (!disk) tapeLength = image.length;
       if (!empty) msx2 = disk ? diskWantsMsx2(image) : tapeWantsMsx2(image);
       put(rom, disk ? image : marked(image));
-      b[0x4020] = !disk ? 0 : hasAutoexec(data) ? 1 : 3;
-      left = disk ? () => diskLeft(image, (now) => diskBack(data, now), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
+      b[0x4020] = !disk ? 0 : hasAutoexec(image) ? 1 : 3;
+      left = disk ? () => diskLeft(image, (now) => diskBack(data, start ? withoutStart(now) : now), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
       const cbios = cbiosForOurs(files[SYSTEM.indexOf(msx2 ? 'Machines/MSX2 - C-BIOS/cbios_main_msx2.rom' : 'Machines/MSX - C-BIOS/cbios_main_msx1.rom')]);
@@ -79,8 +88,10 @@ window.openInEmulator = async function (launch) {
       put(HOME + '/system/Machines/MSX/cbios.rom', japanese ? japaneseBios(cbios, await get('font_jp.bin'), msx2) : cbios);
       put(HOME + '/system/Machines/' + (msx2 ? 'MSX2' : 'MSX') + '/config.ini', msx2 ? OUR_MACHINE2 : OUR_MACHINE);
     } else if (disk || tape.length) {
-      if (!disk) { put(rom, marked(data)); tapeLength = data.length; }
-      left = disk ? () => diskLeft(data, (now) => now, null, game.name) : () => tapeLeft(data, (now) => now, basic ? game.name.replace(/\.bas$/i, '.cas') : game.name);
+      const image = disk ? ready(data) : marked(data);
+      put(rom, image);
+      if (!disk) tapeLength = data.length;
+      left = disk ? () => diskLeft(image, (now) => (start ? withoutStart(now) : now), null, game.name) : () => tapeLeft(data, (now) => now, basic ? game.name.replace(/\.bas$/i, '.cas') : game.name);
       const bios = biosWithCommands(await get(launch.bios), tape);
       if (!bios) throw new Error('the selected BIOS is not one of an MSX with BASIC (32 KB)');
       put(HOME + '/system/Machines/MSX/bios.rom', bios);
@@ -103,7 +114,8 @@ window.openInEmulator = async function (launch) {
     Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
     canvas.focus();
     window.__emuStarted = true;
-    msg.textContent = empty ? 'Type a program or a command, for example PRINT 2+2' : basic ? 'The program starts by itself. Arrows and Space: play' : tape.length ? 'The tape starts by itself. Arrows and Space: play. Ctrl+Home: the tape to its start' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
+    const waits = found && !found.ready && !start; // nothing on it that could start
+    msg.textContent = waits ? 'This disk does not start by itself. FILES shows what is on it' : empty ? 'Type a program or a command, for example PRINT 2+2' : basic ? 'The program starts by itself. Arrows and Space: play' : tape.length ? 'The tape starts by itself. Arrows and Space: play. Ctrl+Home: the tape to its start' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
     // programs up to 0.1.956 close this window without asking for the written files
     const old = left && /Commander\/0\.1\.(\d+)/.exec(navigator.userAgent);
     const lost = old && +old[1] <= 956;
@@ -125,6 +137,28 @@ async function beside(program, list) {
   const take = filesForDisk(program, known), files = {};
   await Promise.all(take.map(async (t) => { const b = await get(list[t.at].url); files[t.name] = b; }));
   return { files, named: take.some((t) => t.named) };
+}
+/** a disk with several programs of which none is surely the first: the user chooses -> the name, '' = only BASIC */
+function choose(names) {
+  return new Promise((done) => {
+    const box = document.createElement('div'), list = document.createElement('div'), text = document.createElement('p');
+    box.id = 'pick';
+    text.textContent = 'This disk does not start by itself. Which program?';
+    list.append(text, ...[...names, ''].map((n) => {
+      const b = document.createElement('button');
+      b.textContent = n || 'None, only BASIC';
+      b.onclick = () => { box.remove(); done(n); };
+      return b;
+    }));
+    box.append(list);
+    box.addEventListener('keydown', (e) => {
+      const all = [...list.querySelectorAll('button')], at = all.indexOf(document.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (e.key === 'Escape') { box.remove(); done(''); } else if (e.key === 'Enter' && at >= 0) { if (!e.repeat) all[at].click(); } else if (step) all[(at + step + all.length) % all.length].focus(); else return;
+      e.preventDefault();
+    });
+    document.body.append(box);
+    list.querySelector('button').focus();
+  });
 }
 // ---- what was written ----
 let left = null, opened = '';

@@ -29,7 +29,7 @@ function romProblem([os, basic, dfs]) {
   if (dfs && ((dfs.length !== 8192 && dfs.length !== 16384) || !has(dfs, /DFS|DISC|DNFS/i))) return 'the selected disc ROM is not the Acorn DFS (8 or 16 KB)';
   return '';
 }
-let beeb = null, disk = null; // disk = { name, start: the disc as the machine had it first }
+let beeb = null;
 
 window.openInEmulator = async function (launch) {
   try {
@@ -50,7 +50,6 @@ window.openInEmulator = async function (launch) {
       sound: { discNoise: false }
     });
     beeb.addEventListener('mediaerror', (e) => { failed = e.message || String(e.error || 'the file cannot be read'); msg.textContent = 'The game cannot be started: ' + failed; msg.style.opacity = 1; });
-    if (file && !tape) disk = { name: file.name, start: written() };
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);
@@ -60,7 +59,9 @@ window.openInEmulator = async function (launch) {
     canvas.focus();
     beeb.focus();
     window.__beeb = beeb;
-    emuStates({ id: data ? emuStates.sum(data) : 'basic', save: () => ({ snapshot: beeb.saveSnapshot() }), load: (s) => beeb.loadSnapshot(s.snapshot) });
+    emuStates({ id: data ? emuStates.sum(data) : 'basic', save: () => ({ snapshot: beeb.saveSnapshot() }), load: (s) => beeb.loadSnapshot(s.snapshot), disks: tape
+      ? { ext: ['uef'], where: 'recorder', name: file.name, data, near: launch.near, put: (d) => put('loadTape', d) }
+      : { ext: ['ssd', 'dsd'], name: file ? file.name : '', data, near: launch.near, read: written, put: (d) => put('loadDisc', d) } });
     window.__emuStarted = true;
     if (!failed) msg.textContent = tape ? 'The tape starts by itself and is read at full speed' : file ? 'The disc starts by itself. F12: Break' : 'Type a program or a command, for example PRINT 2+2';
     setTimeout(() => { if (!failed) msg.style.opacity = 0; }, 7000);
@@ -81,20 +82,24 @@ function quickLoading() {
   }
   loop.addEventListener('tick', () => { const gone = beeb.cycles - last; loop.fastAsPossible = gone >= 0 && gone < 1e6 && fdc.motorOn.some(Boolean); }); // a timer would not get its turn
 }
-/** the disc in the drive as a file, null when it cannot be one (the machine is writing, or a disc with a protection) */
-function written() {
-  try { const d = beeb.media.saveDisc(0); return d && d.bytes; } catch (e) { return null; }
+/** another disc or cassette into the running machine */
+async function put(how, d) {
+  let wrong = null;
+  const listen = (e) => { wrong = e; };
+  beeb.addEventListener('mediaerror', listen);
+  try { await beeb.media[how]({ name: d.name, bytes: Uint8Array.from(d.now || d.data) }); } finally { beeb.removeEventListener('mediaerror', listen); }
+  if (wrong) throw new Error(wrong.message || String(wrong.error || 'it cannot be read'));
 }
-/** see plugins/README.md: the disc in its new state when a program has written to it */
-window.emuChanges = async () => {
-  if (!disk || !disk.start) return [];
-  let now = null;
-  for (let i = 0; i < 20 && !now; i++) { now = written(); if (!now) await new Promise((r) => setTimeout(r, 100)); }
-  if (!now) throw new Error('The disc cannot be saved as a file.');
-  now = new Uint8Array(now);
-  const old = new Uint8Array(disk.start);
-  return now.length === old.length && now.every((x, i) => x === old[i]) ? [] : [{ name: disk.name, data: now, replaces: true }];
-};
+/** the disc in the drive as a file, null when it cannot be one (a disc with a protection); while the machine writes it has to wait */
+async function written() {
+  for (let i = 0; i < 20; i++) {
+    try { const d = beeb.media.saveDisc(0); if (d && d.bytes) return new Uint8Array(d.bytes); } catch (e) { /* not now */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}
+/** see plugins/README.md: the discs that a program has written to */
+window.emuChanges = () => emuStates.changes();
 window.__emuReady = true;
 </script>
 </body>

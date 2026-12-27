@@ -370,10 +370,11 @@ class Panel {
     this.$list.addEventListener('dragstart', (e) => {
       e.preventDefault();
       const row = e.target.closest && e.target.closest('.row');
-      if (!row || this.arc || this.rem || this.list) return;
+      if (!row || this.rem || this.list) return;
       const it = this.view[+row.dataset.i];
       if (!it || it.up) return;
       const names = this.sel.has(it.name) && this.sel.size ? [...this.sel] : [it.name];
+      if (this.arc) return this.dragFromArchive(names);
       api.dragOut(names.map((n) => P.join(this.dir, n)));
     });
     this.$list.addEventListener('dblclick', (e) => {
@@ -387,6 +388,20 @@ class Panel {
       b.onclick = () => { if (!this.consoleOn && !modalCount) run(); };
     }
     this.$status.onmousedown = () => this.focus();
+  }
+
+  /** files of an archive (a disk for a running emulator): temporary copies are dragged. Only small ones, they must be ready while the mouse button is still down */
+  async dragFromArchive(names) {
+    const { file, inner } = this.arc, items = names.map((n) => this.view.find((x) => x.name === n));
+    if (items.some((x) => !x || x.isDir) || items.length > 20 || items.reduce((n, x) => n + x.size, 0) > 32e6) return;
+    let held = true;
+    const up = () => { held = false; };
+    addEventListener('mouseup', up, { once: true, capture: true });
+    try {
+      const files = [];
+      for (const n of names) { const t = await api.zipTemp({ archive: file, inner, name: n }); if (t.error) return; files.push(t.file); }
+      if (held) api.dragOut(files);
+    } finally { removeEventListener('mouseup', up, { capture: true }); }
   }
 
   /** the "\\" button of the drive line: the top folder of the disk, the server or the archive */
@@ -608,7 +623,7 @@ class Panel {
     // an archive that was downloaded from a NAS / SSH server keeps a pointer to its origin (read-only, shown with the remote path)
     const remote = opts.remote || (this.arc && this.arc.file === file ? this.arc.remote : undefined);
     const arc = remote ? { file, inner, remote } : { file, inner };
-    const shown = remote ? `${remote.name}:${remote.path}${inner ? '/' + inner : ''}` : inner ? P.join(file, ...inner.split('/')) : file;
+    const shown = remote && remote.outer ? P.join(remote.path, ...inner.split('/').filter(Boolean)) : remote ? `${remote.name}:${remote.path}${inner ? '/' + inner : ''}` : inner ? P.join(file, ...inner.split('/')) : file;
     return this._commit(res, shown, arc, { arc }, opts);
   }
 
@@ -1012,6 +1027,7 @@ class Panel {
       const { file, inner } = this.arc;
       if (it.isDir) return this.loadArc(file, inner ? inner + '/' + it.name : it.name);
       if (isAudioFile(it.name)) return playerStart(this, it);
+      if (isArc(it.name)) return openInnerArchive(this, it);
       if (await pluginOpen(it.name, () => api.zipTemp({ archive: file, inner, name: it.name }))) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
       const err = await api.zipOpen({ archive: file, inner, name: it.name });
@@ -1055,6 +1071,7 @@ class Panel {
         const i = inner.lastIndexOf('/');
         return this.loadArc(file, i < 0 ? '' : inner.slice(0, i), { focusName: inner.slice(i + 1) });
       }
+      if (remote && remote.outer) return this.loadArc(remote.outer.file, remote.outer.inner, { remote: remote.outer.remote, focusName: P.basename(remote.path) });
       if (remote) {
         // out of an archive that came from the NAS / SSH server: back into its folder there
         const i = remote.path.lastIndexOf('/');
@@ -1288,7 +1305,7 @@ function openDrivePicker(p) {
 const arcPrefix = (p) => (p.arc.inner ? p.arc.inner + '/' : '');
 
 /** a zip from a NAS / SSH server is a downloaded copy: it can be browsed and extracted from, not changed */
-const remoteArcMsg = () => msg('Archive', 'This archive is read-only here (a 7z/tar archive, or one downloaded from the NAS / SSH server).\nUse F5 to copy files out of it.');
+const remoteArcMsg = () => msg('Archive', 'This archive is read-only here (a 7z/tar archive, one inside another archive, or one downloaded from the NAS / SSH server).\nUse F5 to copy files out of it.');
 const remoteArchives = new Map(); // "id|path|size|mtime" -> downloaded temp file (kept until the program exits)
 
 /** Enter on a .zip in a NAS / SSH panel: download it (with progress) and show it as a folder */
@@ -1309,6 +1326,16 @@ async function openRemoteArchive(p, it) {
     remoteArchives.set(key, file);
   }
   return p.loadArc(file, '', { remote: { id: rem.id, name: rem.name, type: rem.type, path: rpath } });
+}
+
+/** an archive inside an archive: a temporary copy opens like a folder (read-only); up goes back into the outer one. A game in it can start in its emulator */
+async function openInnerArchive(p, it) {
+  const { file, inner } = p.arc, outer = { ...p.arc }, where = P.join(p.dir, it.name);
+  const t = await api.zipTemp({ archive: file, inner, name: it.name });
+  if (t.error) return msg('Archive', t.error);
+  if (isZip(it.name) && (await arcadeOpen(it.name, t.file))) return;
+  if (await msxOpen(it.name, t.file)) return;
+  return p.loadArc(t.file, '', { remote: { outer, path: where } });
 }
 
 /** rewrite an archive (add / remove / rename / mkdir) with progress, then refresh both panels */

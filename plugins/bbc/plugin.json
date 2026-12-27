@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "share": ["state.js"],
   "id": "bbc",
   "name": "BBC Micro",
@@ -8,6 +8,7 @@
   "startLabel": "Start BASIC",
   "ext": ["ssd", "dsd", "uef"],
   "menuExt": [],
+  "near": ["ssd", "dsd", "uef"],
   "bios": {
     "*": ["bbc-os.rom", "bbc-basic.rom", "bbc-dfs.rom"],
     "uef": ["bbc-os.rom", "bbc-basic.rom"]

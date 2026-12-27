@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "id": "c64",
   "name": "Commodore 64",
   "title": "Commodore 64",
@@ -8,9 +8,12 @@
   "ext": ["d64", "d71", "d81", "g64", "t64", "prg", "p00", "crt", "x64"],
   "menuExt": ["tap", "nib", "zip"],
   "keyboard": true,
+  "altIs": { "code": "ControlLeft", "key": "Control", "keyCode": 17 },
+  "disks": ["d64", "d71", "d81", "g64"],
+  "near": ["d64", "d71", "d81", "g64"],
   "options": {
-    "*": { "vice_drive_sound_emulation": "disabled", "vice_autoloadwarp": "enabled", "vice_warp_boost": "enabled", "vice_autostart": "warp" },
-    "tap": { "vice_drive_sound_emulation": "disabled", "vice_autoloadwarp": "tape_mute", "vice_warp_boost": "enabled", "vice_autostart": "warp" }
+    "*": { "vice_drive_sound_emulation": "disabled", "vice_autoloadwarp": "enabled", "vice_warp_boost": "enabled", "vice_physical_keyboard_pass_through": "enabled", "vice_autostart": "warp" },
+    "tap": { "vice_drive_sound_emulation": "disabled", "vice_autoloadwarp": "tape_mute", "vice_warp_boost": "enabled", "vice_physical_keyboard_pass_through": "enabled", "vice_autostart": "warp" }
   },
   "ejs": {
     "*": "vice_x64"

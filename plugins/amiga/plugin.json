@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "id": "amiga",
   "name": "Commodore Amiga",
   "title": "Amiga",
@@ -11,6 +11,9 @@
     "*": "kick34005.A500"
   },
   "keyboard": true,
+  "disks": ["adf", "adz", "dms", "ipf"],
+  "near": ["adf", "adz", "dms", "ipf"],
+  "disksByState": true,
   "drive": { "head": 23874276, "sound": 23349916 },
   "machines": {
     "option": "puae_model",

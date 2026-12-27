@@ -26,6 +26,8 @@ test('every emulator with a page can save its state and says so', () => {
   }
 });
 
+/** ms, and then enough turns of the event loop for the timers that start each other: on a busy computer the time alone is over before they ran */
+async function settle(ms) { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, i ? 1 : ms)); }
 /** a page with the parts that state.js needs */
 function page() {
   const listeners = {}, stored = new Map();
@@ -33,7 +35,7 @@ function page() {
   const made = [];
   const later = (r, f) => { setTimeout(f, 0); return r; };
   const ctx = {
-    console: { error() {} }, setTimeout, clearTimeout, Date, Math, Error, Promise,
+    console: { error() {} }, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, DataView, setTimeout, clearTimeout, Date, Math, Error, Promise,
     document: { createElement: () => { const e = el(); made.push(e); return e; }, head: el(), body: el() },
     addEventListener: (t, f) => { listeners[t] = f; },
     KeyboardEvent: class { constructor(type, o) { Object.assign(this, o, { type }); } },
@@ -53,10 +55,10 @@ function page() {
   const key = async (code, more) => {
     const e = { code, key: code, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {}, target: { dispatchEvent: (k) => sent.push(k) }, ...more };
     listeners.keydown(e);
-    await new Promise((r) => setTimeout(r, 40));
+    await settle(20);
     return e;
   };
-  return { ctx, stored, key, sent, note: () => made[1].textContent };
+  return { ctx, listeners, stored, key, sent, note: () => made[1].textContent };
 }
 
 test('F7 saves, F8 brings the state back, Alt gives the keys to the computer', async () => {
@@ -79,7 +81,7 @@ test('F7 saves, F8 brings the state back, Alt gives the keys to the computer', a
   assert.strictEqual(p.note(), 'wait');
   assert.strictEqual(p.stored.get('g').now, 1);
   busy = '';
-  await new Promise((r) => setTimeout(r, 60));
+  await settle(40);
   assert.strictEqual(p.stored.get('g').now, 2);
   now = 0;
   await p.key('F7');
@@ -152,4 +154,74 @@ test('a damaged .z80 and the one of another computer are refused', () => {
   assert.throws(() => z80ToSna(later(23, 3, 0, []).subarray(0, 40)), /damaged/);
   assert.throws(() => z80ToSna(later(23, 2, 0, [])), /another computer/);
   assert.throws(() => z80ToSna(later(54, 14, 0, [])), /another computer/);
+});
+
+test('the disks of a game: the names differ only in the number or the letter of the side', () => {
+  const { diskSet } = page().ctx.emuStates;
+  assert.deepStrictEqual(plain(diskSet('TESTDR1A.D64', ['TESTDR1C.D64', 'TESTDR1B.D64', 'BUDOKAN1.D64', 'TESTDR1A.D64'])), ['TESTDR1A.D64', 'TESTDR1B.D64', 'TESTDR1C.D64']);
+  assert.deepStrictEqual(plain(diskSet('G (Disk 2 of 3)[cr X].dsk', ['G (Disk 1 of 3)[cr X].dsk', 'G (Disk 1 of 3)[cr Y].dsk', 'G (Disk 3 of 3)[cr X][DOS].dsk'])),
+    ['G (Disk 2 of 3)[cr X].dsk', 'G (Disk 3 of 3)[cr X][DOS].dsk', 'G (Disk 1 of 3)[cr X].dsk']);
+  assert.deepStrictEqual(plain(diskSet('elite.ssd', ['eliza.ssd', 'elite2.ssd'])), ['elite.ssd']);
+});
+
+/** a computer with a drive, a disk in it and another one beside it */
+function drive(p, more) {
+  const d = { now: new Uint8Array([1, 1]) };
+  p.ctx.emuStates({ id: 'g', save: () => ({}), load: () => {}, disks: { ext: ['d64'], name: 'G1.d64', data: d.now, near: [{ name: 'G2.d64', data: new Uint8Array([2, 2]) }],
+    put: (x) => { d.now = (x.now || x.data).slice(); }, read: () => d.now.slice(), ...more } });
+  return d;
+}
+const file = (name, bytes) => ({ name, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+async function drop(p, files, trusted = true) {
+  const e = { isTrusted: trusted, dataTransfer: { files }, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {} };
+  p.listeners.drop(e);
+  await settle(40);
+  return e;
+}
+
+test('F9 and a dropped file change the disk; what was written stays and is offered at the end', async () => {
+  const p = page(), d = drive(p);
+  await new Promise((r) => setTimeout(r, 20));
+  d.now[0] = 9;                                   // the game writes on its first disk
+  await p.key('F9');
+  assert.deepStrictEqual([...d.now], [2, 2]);
+  assert.match(p.note(), /G2\.d64 \(2 of 2\)/);
+  await drop(p, [file('other.D64', [3, 3])]);
+  assert.deepStrictEqual([...d.now], [3, 3]);
+  await drop(p, [file('readme.txt', [0])]);
+  assert.match(p.note(), /does not fit/);
+  await p.key('F9');                              // round to the first one
+  assert.deepStrictEqual([...d.now], [9, 1]);
+  const c = await p.ctx.emuStates.changes();
+  assert.deepStrictEqual(plain(c.map((x) => [x.name, [...x.data], x.replaces])), [['G1.d64', [9, 1], true]]);
+  assert.ok(!(await drop(p, [file('x.d64', [4])], false)).stopped); // only the user drops
+});
+
+test('a state brings back the disk that was in the drive', async () => {
+  const p = page(), d = drive(p);
+  await p.key('F9');
+  await p.key('F7');
+  await p.key('F9');
+  assert.deepStrictEqual([...d.now], [1, 1]);
+  await p.key('F8');
+  assert.deepStrictEqual([...d.now], [2, 2]);
+});
+
+test('without a drive F9 belongs to the computer and a drop is explained', async () => {
+  const p = page();
+  p.ctx.emuStates({ id: 'g', save: () => ({}), load: () => {} });
+  assert.ok(!(await p.key('F9')).stopped);
+  p.listeners.dragover({ isTrusted: true, dataTransfer: {}, preventDefault() {}, stopImmediatePropagation() {} });
+  assert.match(p.note(), /runs without disks/);
+});
+
+test('a disk in a .zip', async () => {
+  const p = page(), d = drive(p), zip = new (require('yazl').ZipFile)();
+  zip.addBuffer(Buffer.from([7, 7, 7]), 'games/new.d64');
+  zip.addBuffer(Buffer.from('text'), 'read.me');
+  zip.end();
+  const parts = [];
+  for await (const x of zip.outputStream) parts.push(x);
+  await drop(p, [file('g.zip', Buffer.concat(parts))]);
+  assert.deepStrictEqual([...d.now], [7, 7, 7], p.note());
 });

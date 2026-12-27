@@ -37,9 +37,9 @@ function diskBytes() {
 const table = new Array(256).fill(0);
 diskBytes().forEach((b, i) => { table[b] = i; });
 
-const monitor = assemble('monitor').subarray(0xd000);
+const all = assemble('monitor'), monitor = all.subarray(0xd000);
 const disk = assemble('disk', '\n .byte ' + table.join(',') + '\n');
-const out = { system: monitor.toString('base64'), disk: disk.subarray(0xc600, 0xc700).toString('base64'), diskMore: disk.subarray(0xc800, 0xd000).toString('base64'), font: Buffer.from(require('./font').flat()).toString('base64') };
+const out = { system: monitor.toString('base64'), more: all.subarray(0xc300, 0xc400).toString('base64'), disk: disk.subarray(0xc600, 0xc700).toString('base64'), diskMore: disk.subarray(0xc800, 0xd000).toString('base64'), font: Buffer.from(require('./font').flat()).toString('base64') };
 fs.writeFileSync(path.join(__dirname, '..', 'rom.js'), '// made by rom/build.js\nwindow.APPLE2_ROM = ' + JSON.stringify(out, null, 1) + ';\n');
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('rom.js written');

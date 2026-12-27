@@ -1268,7 +1268,7 @@ ipcMain.handle('zip:list', async (_e, { archive, inner }) => {
 /** 7z / tar: unpack the chosen names into a temp folder, then copy them to destDir (honouring rename / overwrite) */
 async function sevenExtract(ctx, archive, inner, names, destDir, rename, overwrite) {
   const base = inner ? inner + '/' : '';
-  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+  const tmp = await ownTemp();
   try {
     ctx.current = path.basename(archive);
     try { await sevenzip.extract(archive, names.map((n) => base + n), tmp); } catch (err) { if (sevenzip.needsPassword(err.message)) { sevenzip.setPassword(archive, ''); zipCache.delete(archive); throw new Error('wrong password (open the archive again to enter it)'); } throw err; }
@@ -1329,7 +1329,7 @@ ipcMain.handle('zip:extract', async (e, { id, archive, inner, names, destDir, re
 /** extract one file of an archive into a fresh temp folder, returns its path (removed on quit) */
 async function extractToTemp(archive, inner, name) {
   if (viaSeven(archive)) {
-    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+    const dir = await ownTemp();
     const want = (inner ? inner + '/' : '') + name;
     try { await sevenzip.extract(archive, [want], dir); } catch (err) { if (sevenzip.needsPassword(err.message)) { sevenzip.setPassword(archive, ''); zipCache.delete(archive); throw new Error('wrong password (open the archive again to enter it)'); } throw err; }
     const target = path.join(dir, ...want.split('/'));
@@ -1343,7 +1343,7 @@ async function extractToTemp(archive, inner, name) {
     const want = (inner ? inner + '/' : '') + name;
     const en = r.entries.find((x) => x.fileName.replace(/\\/g, '/') === want);
     if (!en) throw new Error('not found in archive');
-    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+    const dir = await ownTemp();
     const target = path.join(dir, path.basename(name));
     const rs = await new Promise((res, rej) => z.openReadStream(en, (err, st) => (err ? rej(err) : res(st))));
     await pipeline(rs, fs.createWriteStream(target));
@@ -1375,13 +1375,18 @@ ipcMain.handle('zip:temp', async (_e, { archive, inner, name }) => {
 
 /** a fresh empty temp folder (removed when the program quits): used to hold archives downloaded from a NAS / SSH server */
 const tempDirs = new Set(); // the temporary copies of this run (archives of a server, files taken out of archives ...)
-ipcMain.handle('fs:mktemp', async () => { const d = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-')); tempDirs.add(d); return d; });
+/** the number of the process is in the name: another copy of the program that starts or quits must not remove what this one still uses */
+async function ownTemp() { const d = await fsp.mkdtemp(path.join(os.tmpdir(), `commander-zip-${process.pid}-`)); tempDirs.add(d); return d; }
+const processRuns = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+ipcMain.handle('fs:mktemp', () => ownTemp());
 // big temporary copies must not stay on the system disk: removed at quit, and what an earlier run (or a crash) left is removed at start
 app.on('will-quit', () => { for (const d of tempDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* in use */ } } });
 app.whenReady().then(async () => {
   try {
     for (const n of await fsp.readdir(os.tmpdir())) {
       if (!/^commander-(zip|pack|thumb)-/.test(n)) continue;
+      const pid = /^commander-zip-(\d+)-/.exec(n);
+      if (pid && +pid[1] !== process.pid && processRuns(+pid[1])) continue;
       const f = path.join(os.tmpdir(), n);
       const st = await fsp.stat(f).catch(() => null);
       if (st && Date.now() - st.mtimeMs > 3600 * 1000) fsp.rm(f, { recursive: true, force: true }).catch(() => {});
@@ -1453,9 +1458,6 @@ ipcMain.handle('view:read', async (_e, { file, max }) => {
 
 app.on('quit', () => {
   try { transcode.killAll(); } catch {}
-  try {
-    for (const d of fs.readdirSync(os.tmpdir())) if (d.startsWith('commander-zip-')) fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true });
-  } catch {}
 });
 
 // ---------------------------------------------------------------- Synology NAS (File Station API)
@@ -1545,7 +1547,7 @@ ipcMain.handle('nas:delete', nasWrap(async (_e, { id, paths }) => { await nasGet
 
 /** download one remote file into a fresh temp folder (viewer / editor / open) */
 ipcMain.handle('nas:temp', nasWrap(async (_e, { id, path: p }) => {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+  const dir = await ownTemp();
   const target = path.join(dir, p.split('/').pop());
   await nasGet(id).download(p, target);
   return { file: target };
@@ -2545,7 +2547,7 @@ ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().ins
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
 ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, dialog, bios: bios(), tmpDir: os.tmpdir() })));
 ipcMain.handle('plugins:msxArchive', async (_e, { file }) => {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+  const dir = await ownTemp();
   let r = null;
   try { r = await require('./msxarchive').find(file, dir, { sevenzip, isMsxRom: pluginrun.isMsxRom, isMsxBasic: pluginrun.isMsxBasic }); } catch { /* damaged, or with a password: it opens as an archive */ }
   if (r) tempDirs.add(dir); else fsp.rm(dir, { recursive: true, force: true }).catch(() => {});

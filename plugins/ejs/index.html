@@ -43,6 +43,7 @@ async function keepStates(launch, plugin) {
   const through = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
   emuStates({
     id,
+    disks: drive,
     save: async () => ({ kind, state: await through(gm.getState(), new CompressionStream('gzip')) }),
     load: async (s) => {
       if (s.kind !== kind) throw new Error('it was saved with another model or BIOS');
@@ -133,6 +134,60 @@ function watchStart(emu, cores, t, files) {
   };
 }
 
+// Disks (plugin.json: disks = the extensions): state.js has the list and the ways to change them. The core can only take a disk that it knew when it started, so it
+// starts with a list (.m3u) of the opened disk and of some more files: a disk that goes in is written into one of these first.
+/** The core of the Amiga cannot take a disk out (that part of the pinned build is broken). But when it gets a state back it opens the file of the drive anew: so
+ *  the new disk is written into this file, and the state of right now is loaded. In it (chunk DSK0, flags: bit 3) the drive says that its disk was changed */
+function diskByState(gm, path, data) {
+  const s = Uint8Array.from(gm.getState());
+  let at = -1;
+  for (let i = s.indexOf(0x44); i >= 0 && at < 0; i = s.indexOf(0x44, i + 1)) if (s[i + 1] === 0x53 && s[i + 2] === 0x4b && s[i + 3] === 0x30) at = i;
+  if (at < 0) throw new Error('the emulator cannot do it right now');
+  s[at + 16] |= 8;                               // name, length and flags of the chunk (4 bytes each), number of the drive (4 bytes), then the bits
+  gm.FS.writeFile(path, data);
+  gm.loadState(s);
+}
+const SLOTS = 3;
+let drive = null; // what state.js needs
+function manyDisks(emu, plugin, launch) {
+  const start = emu.startGame;
+  emu.startGame = function () {
+    const FS = this.gameManager.FS, file = this.fileName, cut = file.lastIndexOf('/') + 1, dir = '/' + file.slice(0, cut), ext = file.split('.').pop().toLowerCase();
+    if (plugin.disks.includes(ext)) {
+      const data = FS.readFile('/' + file), slots = [{ path: '/' + file, ext, used: 0 }], gm = this.gameManager;
+      if (!plugin.disksByState) for (const x of plugin.disks) for (let i = 1; i <= SLOTS; i++) { slots.push({ path: `/slot${i}.${x}`, ext: x, used: 0 }); FS.writeFile(`/slot${i}.${x}`, data); }
+      if (!plugin.disksByState) { FS.writeFile('/disks.m3u', slots.map((s) => s.path + '\n').join('')); this.fileName = 'disks.m3u'; }
+      let count = 0, now = 0;
+      const packed = file.slice(cut) !== launch.files[0].name; // from an archive: the others are in it, too
+      drive = {
+        ext: plugin.disks, name: file.slice(cut), data,
+        near: packed ? FS.readdir(dir).filter((n) => plugin.disks.includes(n.split('.').pop().toLowerCase()) && !/^slot\d/.test(n)).map((n) => ({ name: n, data: FS.readFile(dir + n) })) : launch.near || [],
+        out(d) { if (d && plugin.disksByState) d.now = FS.readFile('/' + file).slice(); },
+        put(d) {
+          if (plugin.disksByState) { diskByState(gm, '/' + file, d.now || d.data); return; }
+          if (d.own) d.slot = 0;
+          if (d.slot === undefined || (d.want !== undefined && d.want !== d.slot)) {
+            const x = d.name.split('.').pop().toLowerCase();
+            const free = slots.map((s, i) => ({ ...s, i })).filter((s) => s.i && s.i !== now && s.ext === x).sort((a, b) => a.used - b.used);
+            const to = (free.find((s) => s.i === d.want) || free[0]).i, before = slots[to].disk;
+            if (before) { before.data = FS.readFile(slots[to].path).slice(); before.slot = undefined; }
+            FS.writeFile(slots[to].path, d.data);
+            slots[to].disk = d;
+            d.slot = to;
+          }
+          d.want = undefined;
+          slots[d.slot].used = ++count;
+          now = d.slot;
+          gm.setCurrentDisk(now);
+        }
+      };
+    }
+    this.setupDisksMenu = () => {}; // the menu of EmulatorJS does not work with the settings of this page
+    start.call(this);
+    if (drive && this.diskParent) this.diskParent.style.display = 'none';
+  };
+}
+
 window.openInEmulator = async function (launch, again) {
   const plugin = await (await fetch('/plugin.json')).json();
   const file = launch.files[0];
@@ -168,7 +223,7 @@ window.openInEmulator = async function (launch, again) {
   window.EJS_onGameStart = function () {
     window.__emuStarted = true;
     keepStates(launch, plugin);
-    if (plugin.keyboard) homeComputer();
+    if (plugin.keyboard) homeComputer(plugin.altIs);
     if (free && free.frames) fastStart(free.frames, () => { if (plugin.drive) quickLoading(plugin.drive, 0); });
     else if (plugin.drive) quickLoading(plugin.drive, 180);
     // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
@@ -192,6 +247,7 @@ window.openInEmulator = async function (launch, again) {
         window.EJS_GameManager.prototype.getRetroArchCfg = function () { return cfg.call(this) + more; };
       }
       // the core was built for the next EmulatorJS and tested with this one
+      if (plugin.disks) manyDisks(e, plugin, launch);
       if (plugin.cores) watchStart(e, plugin.cores, attempt, extra);
       if (plugin.newerCore) { e.checkCoreCompatibility = function () {}; volumeOf(e); }
       if (!plugin.keepZip) return;
@@ -209,15 +265,26 @@ window.openInEmulator = async function (launch, again) {
   document.body.appendChild(s);
 };
 /** a home computer needs its keyboard: every key goes to it; the arrows with Ctrl and Alt are the joystick with its two buttons as well */
-function homeComputer() {
+function homeComputer(altIs) { // altIs = the key that Alt is on this computer (the C64 has its key C= beside the space bar), Ctrl alone cannot be it: it fires
   const gm = window.EJS_emulator.gameManager;
   gm.setKeyboardEnabled(true); // EmulatorJS does not apply the default of keyboardInput itself
   const JOY = { ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7, ControlLeft: 0, ControlRight: 0, AltLeft: 8, AltRight: 8 }; // RetroPad
+  if (altIs) { delete JOY.AltLeft; delete JOY.AltRight; }
   const held = new Set();
   const send = (code, on) => { if (on) held.add(code); else held.delete(code); gm.simulateInput(0, JOY[code], [...held].some((c) => JOY[c] === JOY[code]) ? 1 : 0); };
   for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (e) => {
-      if (!(e.code in JOY) || (type === 'keydown' && e.repeat)) return;
+      if (altIs && !e.emuKey && /^Control/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) send(e.code, type === 'keydown'); return; }
+      if (altIs && !e.emuKey && (e.code === 'AltLeft' || e.code === 'AltRight')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.repeat) return;
+        const k = new KeyboardEvent(type, { ...altIs, which: altIs.keyCode, bubbles: true, cancelable: true });
+        k.emuKey = true;
+        e.target.dispatchEvent(k);
+        return;
+      }
+      if (e.emuKey || !(e.code in JOY) || (type === 'keydown' && e.repeat)) return;
       e.preventDefault(); // Alt must not open a menu
       send(e.code, type === 'keydown');
     }, true);

@@ -135,6 +135,14 @@ function loadState(s) {
   if (!Module._a8_load()) throw new Error('it is damaged');
 }
 
+/** another disk into the running computer: a state holds the name of the file in the drive, and the drive opens it anew when the state comes back */
+function putDisk(d) {
+  const s = saveState();
+  if (!s) throw new Error('the emulator cannot do it right now');
+  s.disk = d.now || d.data;
+  loadState(s);
+}
+
 window.openInEmulator = async function (launch) {
   try {
     const FS = Module.FS;
@@ -162,7 +170,8 @@ window.openInEmulator = async function (launch) {
     addEventListener('blur', release);
     start();
     // the state does not hold a transfer from the disk that is under way
-    emuStates({ id: game.data ? emuStates.sum(game.data) : 'basic', save: saveState, load: loadState, busy: () => (Module._a8_loading() < 0 ? 'The state is saved as soon as the disk stops' : '') });
+    emuStates({ id: game.data ? emuStates.sum(game.data) : 'basic', save: saveState, load: loadState, busy: () => (Module._a8_loading() < 0 ? 'The state is saved as soon as the disk stops' : ''),
+      disks: /\.(atr|atx|xfd)$/.test(path) ? { ext: ['atr', 'atx', 'xfd'], name: launch.files[0].name, data: game.data, near: launch.near, put: putDisk, out: (d) => { if (d) d.now = Module.FS.readFile(path).slice(); } } : null });
     canvas.focus();
     window.__emuStarted = true;
     say(path ? HELP : 'Type a program or a command, for example PRINT 2+2', true);

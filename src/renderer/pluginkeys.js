@@ -14,26 +14,47 @@ const PLUGIN_KEYS = {
     ? [['Arrows', 'Joystick'], ['X  Z', 'Fire buttons'], ['Enter', 'Start'], ['V', 'Select'], PAD_NOTE]
     : [['Arrows', 'Joystick'], ['X', 'Fire'], ['Enter', 'Reset: starts the game'], ['V', 'Select: another variant of the game'], PAD_NOTE]),
   atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
-  c64: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
+  c64: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Alt', 'C= (the Commodore key)'], ['Esc', 'Run/Stop'], ['Tab', 'Ctrl of the C64'], ['PageUp', 'Restore'], ['Home', 'Clr/Home'], ['F12', 'All keys of the C64 on the screen'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
   amiga: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['Mouse', 'Mouse of the Amiga'], 'All other keys are the keyboard of the Amiga.'],
   msx: (ext) => [['Arrows', 'Direction'], ['Space', 'Fire'], ['Enter', 'Return'], ...(ext === 'cas' ? [['Ctrl+End', 'Another cassette'], ['Ctrl+Home', 'The cassette to its start']] : []), 'All other keys are the keyboard of the MSX.'],
   apple2: () => [['Arrows', 'The arrow keys of the computer'], ['Keypad 2 4 6 8', 'Joystick'], ['Left Alt, Right Alt', 'Buttons of the joystick'], ['Gamepad', 'Joystick and its buttons'], ['Ctrl+F12', 'Reset'], 'All other keys are the keyboard of the Apple II. Many games use I J K M or A Z and the arrows.'],
   bbc: (ext) => [['Z  X', 'Left and right in most games'], ["'  /", 'Up and down (the keys * and ? of the BBC)'], ['Enter', 'Return: fire in many games'], ['Space', 'Start or fire'], ...(ext === 'uef' ? [] : [['Shift+F12', 'Start the disc again']]), ['F12', 'Break'], 'All other keys are the keyboard of the BBC Micro. The games show their own keys.'],
-  next: () => [['Arrows', 'Kempston joystick'], ['Right Alt', 'Fire'], ['Shift', 'Caps Shift'], ['Ctrl', 'Symbol Shift'], ['Esc', 'Break'], 'All other keys are the keyboard of the Spectrum. When a game asks for the controls, choose Kempston.'],
+  next: () => [['Arrows', 'Kempston joystick'], ['Right Alt', 'Fire'], ['Shift', 'Caps Shift'], ['Ctrl', 'Symbol Shift'], ['Esc', 'Break'], ['F10', 'Monitor: look into the program'], 'All other keys are the keyboard of the Spectrum. When a game asks for the controls, choose Kempston.'],
   dos: () => ['The keyboard and the mouse work as in DOS. The keys depend on the game: arrows, Ctrl, Alt, Space, Enter and Esc in most of them.'],
   dosbox: () => [['Alt+Enter', 'Full screen and back'], ['Ctrl+F10', 'Release the mouse'], ['Ctrl+F9', 'Quit'], 'The keyboard and the mouse work as in DOS. The keys depend on the game: arrows, Ctrl, Alt, Space, Enter and Esc in most of them. The state cannot be saved here, DOSBox Pure can do it.'],
 };
+// What can be changed while the computer runs (plugins/state.js): F9 and a file that is dropped onto the window. By the extension of the opened file: a program
+// or a cartridge has no drive. '' = the computer was started without a file
+const PLUGIN_MEDIA = {
+  c64: { disk: /^(d64|d71|d81|g64|zip)$/ },
+  amiga: { disk: /^(adf|adz|dms|ipf|zip)$/ },
+  atari8: { disk: /^(atr|atx|xfd)$/ },
+  msx: { disk: /^(dsk|bas|)$/, tape: /^cas$/ },
+  apple2: { disk: /./ },
+  bbc: { disk: /^(ssd|dsd|)$/, tape: /^uef$/ },
+  next: { disk: /^(trd|scl|fdi|hob|kdi|sna|z80)$/, tape: /^(tap|tzx|wav)$/ },
+};
+const MEDIA_NOTE = {
+  disk: 'The program asks for another disk? Drag the file of that disk from the panel onto the window of the emulator (drag and drop): the program goes on, nothing starts again.',
+  tape: 'The program asks for another cassette? Drag its file from the panel onto the window of the emulator (drag and drop): the program goes on, nothing starts again.',
+};
+function pluginMedia(id, ext) { const m = PLUGIN_MEDIA[id] || {}; return m.disk && m.disk.test(ext) ? 'disk' : m.tape && m.tape.test(ext) ? 'tape' : ''; }
 // F7 and F8 are the same everywhere (plugins/state.js); a computer that has these keys itself gets them with Alt
 for (const [id, list] of Object.entries(PLUGIN_KEYS)) {
   if (id === 'dosbox') continue;               // the program has no saved states
-  const state = [['F7', 'Save the state'], ['F8', 'Load the state'], ...(/^(c64|amiga|bbc|dos)$/.test(id) ? [['Alt+F7  Alt+F8', 'The keys F7 and F8 of the computer']] : [])];
-  PLUGIN_KEYS[id] = (ext) => { const rows = list(ext); return [...rows.filter(Array.isArray), ...state, ...rows.filter((r) => !Array.isArray(r))]; };
+  PLUGIN_KEYS[id] = (ext) => {
+    const rows = list(ext), media = pluginMedia(id, ext), nine = media && /^(amiga|bbc)$/.test(id);
+    const state = [['F7', 'Save the state'], ['F8', 'Load the state'],
+      ...(media ? [['F9', media === 'disk' ? 'Next disk of the game' : 'Next cassette of the game']] : []),
+      ...(/^(c64|amiga|bbc|dos)$/.test(id) ? [['Alt+F7  Alt+F8' + (nine ? '  Alt+F9' : ''), nine ? 'The keys F7, F8 and F9 of the computer' : 'The keys F7 and F8 of the computer']] : [])];
+    return [...rows.filter(Array.isArray), ...state, ...rows.filter((r) => !Array.isArray(r)), ...(media ? [{ tip: MEDIA_NOTE[media] }] : [])];
+  };
 }
 
 /** -> true = start. always = also when the user does not want to see it (Files > Run in Emulator) */
 function pluginKeys(p, file, always) {
-  const list = PLUGIN_KEYS[p.id];
-  const off = store.get('pluginKeysOff', []);
+  const list = PLUGIN_KEYS[p.id]; // pluginKeysOff2: the window tells more than before, so it is shown again to those who had switched it off
+  const off = store.get('pluginKeysOff2', []);
   if (!list || (off.includes(p.id) && !always)) return Promise.resolve(true);
   const rows = list(splitExt(file || '')[1].toLowerCase());
   return new Promise((resolve) => {
@@ -41,13 +62,13 @@ function pluginKeys(p, file, always) {
     box.className = 'dlg plg-keys';
     box.innerHTML = `<div class="dlg-title">Keys</div><div class="dlg-body"><div class="dlg-text"><b translate="no">${esc(p.name)}</b></div><table>` +
       rows.filter(Array.isArray).map(([k, t]) => `<tr><td translate="no"><kbd>${k.split('  ').map(esc).join('</kbd> <kbd>')}</kbd></td><td>${esc(t)}</td></tr>`).join('') + '</table>' +
-      rows.filter((r) => !Array.isArray(r)).map((t) => `<div class="dlg-text">${esc(t)}</div>`).join('') +
+      rows.filter((r) => !Array.isArray(r)).map((t) => (t.tip ? `<div class="plg-tip">${esc(t.tip)}</div>` : `<div class="dlg-text">${esc(t)}</div>`)).join('') +
       '<label class="plg-hide"><input type="checkbox"> Do not show again for this emulator</label></div><div class="dlg-btns"><button class="primary">Start</button><button class="plg-no">Cancel</button></div>';
     const hide = box.querySelector('input');
     hide.checked = off.includes(p.id);
     const close = openModal(box);
     const done = (go) => {
-      if (go) store.set('pluginKeysOff', [...off.filter((x) => x !== p.id), ...(hide.checked ? [p.id] : [])]);
+      if (go) store.set('pluginKeysOff2', [...off.filter((x) => x !== p.id), ...(hide.checked ? [p.id] : [])]);
       close();
       resolve(go);
     };

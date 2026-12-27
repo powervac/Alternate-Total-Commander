@@ -62,7 +62,7 @@ window.openInEmulator = async function (launch) {
     const sides = /\.cas$/i.test(game.name) && isMsxTape(alone) ? await sidesOf({ name: game.name, data: alone }) : null;
     const file = sides ? joinTapes(sides) : alone;
     // our own BASIC has a disk for a program and for the command line, so that it can write files; a program that is too long for it comes from a tape
-    const more = basic ? await beside(file, launch.files.slice(1)) : null;
+    const more = basic && !empty ? await beside(file, launch.files.slice(1)) : null;
     if (more && more.named) launch.bios = null;        // it loads files of its folder: from a disk, which the BIOS of the user does not have here
     const made = empty ? newDisk() : basic && !launch.bios ? newDisk({ 'AUTOEXEC.BAS': file, ...more.files }) || newDisk({ 'AUTOEXEC.BAS': file }) : null;
     const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom').replace(/\.bas$/i, made ? '.dsk' : '.cas');
@@ -86,7 +86,7 @@ window.openInEmulator = async function (launch) {
       if (!empty) msx2 = disk ? loader || diskWantsMsx2(image) : tapeWantsMsx2(image);
       put(rom, disk ? image : marked(image));
       b[0x4020] = !disk ? 0 : hasAutoexec(image) ? 1 : 3;
-      left = disk ? () => diskLeft(image, (now) => (loader ? now : diskBack(data, start ? withoutStart(now) : now)), made ? data : null, empty ? null : game.name) : tapesLeft;
+      left = disk ? (now) => diskLeft(image, (n) => (loader ? n : diskBack(data, start ? withoutStart(n) : n)), made ? data : null, empty ? null : game.name, now) : tapesLeft;
       if (!disk) inside = { parts: sides || [{ name: game.name, data }], data, image };
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
@@ -97,7 +97,7 @@ window.openInEmulator = async function (launch) {
     } else if (disk || tape.length) {
       const image = disk ? ready(data) : marked(data);
       put(rom, image);
-      left = disk ? () => diskLeft(image, (now) => (start ? withoutStart(now) : now), null, game.name) : tapesLeft;
+      left = disk ? (now) => diskLeft(image, (n) => (start ? withoutStart(n) : n), null, game.name, now) : tapesLeft;
       if (!disk) inside = { parts: sides || [{ name: basic ? game.name.replace(/\.bas$/i, '.cas') : game.name, data }], data, image: data };
       const bios = biosWithCommands(await get(launch.bios), tape);
       if (!bios) throw new Error('the selected BIOS is not one of an MSX with BASIC (32 KB)');
@@ -118,7 +118,9 @@ window.openInEmulator = async function (launch) {
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);
-    emuStates({ id: alone ? emuStates.sum(alone) + (launch.bios ? '-bios' : '') : 'basic', save: () => saveState(rom), load: (s) => loadState(rom, s) });
+    emuStates({ id: alone ? emuStates.sum(alone) + (launch.bios ? '-bios' : '') : 'basic', save: () => saveState(rom), load: (s) => loadState(rom, s), disks: disk
+      ? { ext: ['dsk'], name: game.name, data: data, near: launch.near, put: (d) => putDisk(rom, d, ours), out: (d) => { if (d) d.image = FS.readFile(rom).slice(); } }
+      : recorder ? { ext: ['cas'], where: 'recorder', name: game.name, data: alone, put: async (d) => insertTape({ name: d.name, data: d.own ? await ownTape() : (recorder.kept.get(d.name) || d).data }) } : null });
     Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
     canvas.focus();
     window.__emuStarted = true;
@@ -175,6 +177,19 @@ function loadState(rom, s) {
   t.words[t.at] = s.tape.at; t.words[t.at + 1] = bytes.length; t.words[t.at + 2] = tapeAt;
   inside = { parts: s.tape.parts, data: s.tape.data, image: s.tape.image };
 }
+/** another disk into the running computer: the drive opens its file anew when a state comes back. d.image = as it was when it was taken out */
+function putDisk(rom, d, ours) {
+  if (!d.image) {
+    if (!isMsxDisk(d.data)) throw new Error('this is not a disk of the MSX');
+    const image = ours ? diskForOurs(d.data) : d.data;
+    d.left = (now) => diskLeft(image, (n) => (ours ? diskBack(d.data, n) : n), null, d.name, now).map((x) => ({ ...x, replaces: false }));
+    d.image = image;
+  }
+  const s = saveState(rom);
+  if (!s) throw new Error('the emulator cannot do it right now');
+  s.disk = d.image;
+  loadState(rom, s);
+}
 /** the files of the folder of a program -> { files: { NAME.EXT: bytes }, named: it says the name of one of them } */
 async function beside(program, list) {
   const known = await Promise.all(list.map(async (f) => ({ name: f.name, size: +(await fetch(f.url, { method: 'HEAD' })).headers.get('content-length') })));
@@ -212,11 +227,15 @@ let left = null, opened = '';
  * For the program around this page: the files that BASIC wrote or changed -> [{ name, data: Uint8Array, replaces }]; replaces = it is the opened file in its
  * new state, otherwise a new file. Empty = nothing to save. It may be asked at any time.
  */
-window.emuChanges = async () => (left ? left() : []);
+window.emuChanges = async () => {
+  if (!left) return [];
+  if (left === tapesLeft) return left();
+  return emuStates.disks().flatMap(({ disk: d, inside: here }) => { const f = d.own ? left : d.left; return f ? f(here ? FS.readFile(opened) : d.image) : []; });
+};
 const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** a disk: the emulator writes into the file that it was given. made = the disk that this page made: only the files on it count */
-function diskLeft(image, back, made, name) {
-  const now = back(FS.readFile(opened));
+function diskLeft(image, back, made, name, file) {
+  const now = back(file);
   if (!made) return equal(now, back(image)) ? [] : [{ name, data: now, replaces: true }];
   if (!name) return equal(now, made) ? [] : [{ name: 'BASIC.dsk', data: now, replaces: false }];
   const old = diskFiles(made), out = [];

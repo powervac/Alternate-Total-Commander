@@ -1,0 +1,35 @@
+'use strict';
+// The window with the keys (src/renderer/pluginkeys.js) says the same as the emulators do
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ctx = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/renderer/pluginkeys.js'), 'utf8') + ';this.K = PLUGIN_KEYS;', ctx);
+const rows = (id, ext) => JSON.parse(JSON.stringify(ctx.K[id](ext)));
+const tip = (id, ext) => (rows(id, ext).find((r) => r.tip) || {}).tip || '';
+const has = (id, ext, key) => rows(id, ext).some((r) => r[0] === key);
+
+test('every emulator has a list of its keys', () => {
+  const dir = path.join(__dirname, '../plugins');
+  for (const id of fs.readdirSync(dir).filter((d) => fs.existsSync(path.join(dir, d, 'plugin.json')))) {
+    const m = JSON.parse(fs.readFileSync(path.join(dir, id, 'plugin.json'), 'utf8'));
+    if (!m.hidden) for (const ext of ['', ...m.ext, ...m.menuExt]) assert.ok(rows(id, ext).length > 0, id + ' .' + ext);
+  }
+});
+
+test('a computer with a drive says how to change the disk: F9, or drag and drop', () => {
+  for (const [id, ext] of [['c64', 'd64'], ['amiga', 'adf'], ['atari8', 'atr'], ['msx', 'dsk'], ['apple2', 'dsk'], ['bbc', 'ssd'], ['next', 'trd']]) {
+    assert.match(tip(id, ext), /another disk.*drag and drop/, id);
+    assert.ok(has(id, ext, 'F9'), id);
+  }
+  for (const [id, ext] of [['msx', 'cas'], ['bbc', 'uef'], ['next', 'tap']]) assert.match(tip(id, ext), /another cassette.*drag and drop/, id);
+});
+
+test('without a drive it does not promise one', () => {
+  for (const [id, ext] of [['nes', 'nes'], ['mame', 'zip'], ['dos', 'exe'], ['dosbox', 'exe'], ['c64', 'prg'], ['msx', 'rom'], ['atari8', 'xex'], ['next', 'nex']]) {
+    assert.strictEqual(tip(id, ext), '', id + ' .' + ext);
+    assert.ok(!has(id, ext, 'F9'), id);
+  }
+});

@@ -227,7 +227,7 @@ test('every emulator has a list of its keys', () => {
   require('node:vm').runInContext(fs.readFileSync(path.join(__dirname, '../src/renderer/pluginkeys.js'), 'utf8') + ';this.K = PLUGIN_KEYS;', ctx);
   for (const m of require('../src/main/plugin-index.json').filter((x) => !x.hidden)) {
     assert.ok(ctx.K[m.id], m.id);
-    for (const ext of [...(m.ext || []), ...(m.menuExt || []), '']) for (const r of ctx.K[m.id](ext)) assert.ok(typeof r === 'string' ? r : r.length === 2 && r[0] && r[1], m.id);
+    for (const ext of [...(m.ext || []), ...(m.menuExt || []), '']) for (const r of ctx.K[m.id](ext)) assert.ok(typeof r === 'string' ? r : r.tip || (r.length === 2 && r[0] && r[1]), m.id);
   }
 });
 

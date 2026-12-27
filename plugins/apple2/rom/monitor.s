@@ -25,6 +25,80 @@ a1 = 0x3c
 a2 = 0x3e
 a4 = 0x42
 
+; ---- only in the Apple IIe with 128 KB: the 80 column card (40 columns here) and the ways to the other 64 KB. build.js keeps C000-CFFF apart
+ .org 0xC300
+ pha
+ jsr setvid
+ jsr setkbd
+ pla
+ jmp cout1_
+ .org 0xC311
+ jmp auxmove
+ .org 0xC314
+ jmp xfer
+; A1-A2 -> A4, carry set = from the main memory into the other one, else back
+auxmove: pha
+ tya
+ pha
+ lda 0xc013
+ pha
+ lda 0xc014
+ pha
+ bcc 1$
+ sta 0xc002
+ sta 0xc005
+ bcs 2$
+1$: sta 0xc004
+ sta 0xc003
+2$: ldy #0
+3$: lda [*a1],y
+ sta [*a4],y
+ inc *a4
+ bne 4$
+ inc *a4+1
+4$: lda *a1
+ cmp *a2
+ lda *a1+1
+ sbc *a2+1
+ inc *a1
+ bne 5$
+ inc *a1+1
+5$: bcc 3$
+ sta 0xc004
+ pla
+ bpl 6$
+ sta 0xc005
+6$: sta 0xc002
+ pla
+ bpl 7$
+ sta 0xc003
+7$: pla
+ tay
+ pla
+ rts
+; to the address in 3ED: carry set = with the other memory, V set = with its zero page and stack
+xfer: pha
+ lda 0x03ed
+ pha
+ lda 0x03ee
+ pha
+ bcc 1$
+ sta 0xc003
+ sta 0xc005
+ bcs 2$
+1$: sta 0xc002
+ sta 0xc004
+2$: pla
+ sta 0x03ee
+ pla
+ sta 0x03ed
+ pla
+ bvs 3$
+ sta 0xc008
+ jmp [0x03ed]
+3$: sta 0xc009
+ jmp [0x03ed]
+
 ; ---- the entries of a BASIC in ROM: DOS 3.3 looks at E000 (4C = Applesoft)
  .org 0xE000
  jmp nobasic

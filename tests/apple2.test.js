@@ -13,11 +13,12 @@ function page(files) {
   const element = () => ({ style: {}, classList: { add() {}, remove() {} }, getContext: context, addEventListener() {}, focus() {}, width: 592, height: 416 });
   const elements = {};
   const w = { console: { log() {}, info() {}, debug() {}, error() {}, warn() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, innerWidth: 800, innerHeight: 600,
-    atob, btoa, TextDecoder, TextEncoder, URL, navigator: { getGamepads: () => [] }, location: { href: 'emu://apple2/', search: '', hash: '' }, localStorage: { getItem: () => null, setItem() {} },
+    atob, btoa, TextDecoder, TextEncoder, URL, navigator: { getGamepads: () => [] }, location: { href: 'emu://apple2/', search: '', hash: '' }, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     document: { getElementById: (id) => (elements[id] = elements[id] || element()), createElement: element, querySelector: () => null, addEventListener() {} },
     fetch: async (u) => ({ ok: !!files[u], arrayBuffer: async () => files[u].buffer.slice(files[u].byteOffset, files[u].byteOffset + files[u].byteLength) }) };
   w.window = w.self = w.globalThis = w;
   vm.createContext(w);
+  vm.runInContext(fs.readFileSync(path.join(DIR, '..', 'state.js'), 'utf8'), w);
   vm.runInContext(read('rom.js'), w);
   vm.runInContext(read('apple2.js'), w);
   vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(read('index.html'))[1], w);

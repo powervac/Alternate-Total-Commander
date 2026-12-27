@@ -24,7 +24,7 @@ const msg = document.getElementById('msg'), canvas = document.getElementById('ca
 const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('Cannot read ' + u); return new Uint8Array(await r.arrayBuffer()); };
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const say = (t, stay) => { msg.textContent = t; msg.style.opacity = 1; if (!stay) setTimeout(() => { msg.style.opacity = 0; }, 7000); };
-let apple = null, disk = null, wrote = false; // disk = { name, read() -> the data now, start, all = the whole file, at = where the data begins in it }
+let apple = null, disk = null, inside = null; // disk = { read() -> the data now, all = the whole file, at = where the data begins in it }, inside = the card with the disk
 
 /** the letters as the screen of the emulator wants them: 256 x 8 lines; the IIe: lowest bit on the left, 0 = lit, 00-7F dark on light */
 function letters(font, e, enhanced) {
@@ -72,7 +72,8 @@ function reorder(d, toBlocks) {
 }
 /** does block 2 hold the directory of a ProDOS volume? */
 const volume = (d) => d.length >= 2048 && d[0x400] === 0 && d[0x401] === 0 && (d[0x404] & 0xf0) === 0xf0 && d[0x423] === 0x27 && d[0x424] === 0x0d;
-async function insert(file, d) {
+/** the same, with = the card that has the disk of the running game: another disk goes into the same one */
+async function insert(file, d, running) {
   let kind = (/\.([a-z0-9]+)$/i.exec(file.name) || ['', ''])[1].toLowerCase(), at = 0, all = d;
   if (kind === '2mg') {
     const v = new DataView(d.buffer);
@@ -83,14 +84,62 @@ async function insert(file, d) {
     if (!kind) throw new Error('unknown type of disk');
   }
   // The start of ProDOS uses parts of the ROM of Apple's disk controller, which is not here: its disks go into the card for hard disks
-  const swap = kind !== 'po' && d.length === 143360 && volume(reorder(d, true));
+  let swap = kind !== 'po' && d.length === 143360 && volume(reorder(d, true));
   if (kind === 'dsk') kind = volume(d) ? 'po' : 'do';
+  if (running === apple.drive) { swap = false; if (d.length > 232960 && kind !== 'woz') throw new Error('it is too big for this drive'); }
+  else if (running) { if (kind === 'nib' || kind === 'woz') throw new Error('this game runs from a hard disk'); swap = kind === 'do'; }
   const blocks = swap ? reorder(d, true) : d;
-  const card = kind === 'hdv' || swap || (kind === 'po' && (d.length > 143360 || volume(d))) ? apple.newHardDisk() : apple.drive;
-  await card.setBinary(1, file.name, card === apple.drive ? kind : 'po', Uint8Array.from(blocks).buffer);
+  const card = running || (kind === 'hdv' || swap || (kind === 'po' && (d.length > 143360 || volume(d))) ? apple.newHardDisk() : apple.drive);
+  if ((await card.setBinary(1, file.name, card === apple.drive ? kind : 'po', Uint8Array.from(blocks).buffer)) === false) throw new Error('this is not a disk of the Apple II');
+  inside = card;
+  disk = null;
   if (kind === 'woz') return;
   const read = async () => { const x = new Uint8Array((await card.getBinary(1)).data); return swap ? reorder(x, false) : x; };
-  disk = { name: file.name, read, start: await read(), all, at };
+  disk = { read, all, at };
+}
+
+/** some games want a second drive: the last disk of the set lies in it, only to be read (what is written goes to the disk in the first one) */
+async function secondDrive() {
+  const d = emuStates.disks().map((x) => x.disk).pop();
+  if (!d || d.own) return;
+  try {
+    const kind = (/\.([a-z0-9]+)$/i.exec(d.name) || ['', ''])[1].toLowerCase(), data = await get(d.url);
+    if (!['dsk', 'do', 'po', 'nib', 'woz'].includes(kind) || (kind !== 'woz' && data.length > 232960)) return;
+    await apple.drive.setBinary(2, d.name, kind === 'dsk' ? (volume(data) ? 'po' : 'do') : kind, data.buffer, true);
+    const s = apple.drive.getState();
+    s.drives[2].readOnly = true;
+    if (s.drives[2].disk) s.drives[2].disk.readOnly = true;
+    apple.drive.setState(s);
+  } catch (e) { console.error(e); }
+}
+
+/** our own ROM as the one of an Apple IIe with 128 KB: the same with the marks of this model and with the ways into the other 64 KB (C300) */
+function romOfE(own) {
+  const rom = new Uint8Array(16384);
+  rom.set(bytes(own.system), 4096);
+  rom.set(bytes(own.more), 0x300);
+  rom[0x3bb3] = 0x06;
+  rom[0x3bc0] = 0xea;
+  return rom;
+}
+/** a game that says somewhere on its disk "128K", "//e" or "IIe" (letters mostly have bit 7 set) gets the IIe */
+function wantsE(d) {
+  let t = '';
+  for (let i = 0; i < d.length; i += 8192) t += String.fromCharCode(...d.subarray(i, i + 8192).map((x) => x & 0x7f));
+  return /128 ?K\b|\/\/ ?[ce]\b|\bII ?[ce]\b/i.test(t);
+}
+/** it may also say so only on the screen: then the computer starts again as an IIe. The lines of the text page are 40 letters at 400 + 80h * (n % 8) + 28h * (n / 8) */
+function watchScreen(launch) {
+  let left = 60;
+  const t = setInterval(() => {
+    let text = '';
+    for (let n = 0; n < 24; n++) { for (let i = 0; i < 40; i++) text += String.fromCharCode(apple.cpu.read(0x400 + 0x80 * (n % 8) + 0x28 * (n >> 3) + i) & 0x7f); text += ' '; }
+    if (/128 ?K/i.test(text) || (/\/\/ ?[ce]\b|\bII ?[ce]\b/i.test(text) && /requir|need|must/i.test(text))) {
+      sessionStorage.setItem('again', JSON.stringify(launch));
+      location.reload();
+    }
+    if (!--left) clearInterval(t);
+  }, 500);
 }
 
 async function sound() {
@@ -144,13 +193,13 @@ async function loadState(s) {
   try { apple.machine.setState(s.machine); } finally { if (run) apple.machine.run(); }
 }
 
-window.openInEmulator = async function (launch) {
+window.openInEmulator = async function (launch, again) {
   try {
     const file = launch.files[0], own = window.APPLE2_ROM;
     const user = launch.bios ? checkRom(await get(launch.bios)) : null;
-    const { rom, e, enhanced } = user || { rom: bytes(own.system), e: false, enhanced: false };
-    apple = await window.createApple2({ canvas, system: rom, font: letters(bytes(own.font), e, enhanced), disk: bytes(own.disk), diskMore: bytes(own.diskMore), e, enhanced, onWrite: () => { wrote = true; } });
-    const data = await get(file.url);
+    const data = await get(file.url), big = !user && (again || wantsE(data));
+    const { rom, e, enhanced } = user || { rom: big ? romOfE(own) : bytes(own.system), e: big, enhanced: false };
+    apple = await window.createApple2({ canvas, system: rom, font: letters(bytes(own.font), e, enhanced), disk: bytes(own.disk), diskMore: bytes(own.diskMore), e, enhanced, onWrite: () => {} });
     await insert(file, data);
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
@@ -161,7 +210,9 @@ window.openInEmulator = async function (launch) {
     apple.machine.run();
     canvas.focus();
     window.__apple = apple;
-    emuStates({ id: emuStates.sum(data) + (user ? '-' + emuStates.sum(rom) : ''), save: saveState, load: loadState });
+    emuStates({ id: emuStates.sum(data) + (user ? '-' + emuStates.sum(rom) : big ? '-e' : ''), save: saveState, load: loadState, disks: { ext: ['dsk', 'do', 'po', 'nib', 'woz', '2mg', 'hdv'], name: file.name, data, near: launch.near, read: written, put: (d) => insert(d, d.now || d.data, inside) } });
+    if (inside === apple.drive) await secondDrive();
+    if (!e && !user) watchScreen(launch);
     window.__emuStarted = true;
     say('Joystick: keypad 2 4 6 8, buttons: left and right Alt. Ctrl+F12: Reset');
   } catch (e) {
@@ -169,15 +220,18 @@ window.openInEmulator = async function (launch) {
     say('The game cannot be started: ' + (e && e.message ? e.message : e), true);
   }
 };
-/** see plugins/README.md: the disk in its new state when a program has written to it (not .woz) */
-window.emuChanges = async () => {
-  if (!disk) return [];
-  const now = await disk.read();
-  if (now.length === disk.start.length && now.every((x, i) => x === disk.start[i])) return [];
+/** the file of the disk in the drive in its new state (not .woz) */
+async function written() {
+  if (!disk) return null;
   const all = Uint8Array.from(disk.all);
-  all.set(now, disk.at);
-  return [{ name: disk.name, data: all, replaces: true }];
-};
+  all.set(await disk.read(), disk.at);
+  return all;
+}
+/** see plugins/README.md */
+window.emuChanges = () => emuStates.changes();
+const again = sessionStorage.getItem('again');
+sessionStorage.removeItem('again');
+if (again) window.openInEmulator(JSON.parse(again), true);
 window.__emuReady = true;
 </script>
 </body>

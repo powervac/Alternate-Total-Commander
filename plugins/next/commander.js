@@ -131,10 +131,31 @@ function quickDisks() {
   }, 20);
 }
 
+/** another disk or tape into the running computer; nothing starts again */
+function putMedia(d) {
+  const m = window.machine;
+  if (m.next) throw new Error('the Spectrum Next has no disk drive here');
+  let ext = d.name.split('.').pop().toLowerCase();
+  if (/^(tap|tzx|wav)$/.test(ext)) {
+    const dt = new DataTransfer();
+    dt.items.add(new File([d.data], d.name));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    return;
+  }
+  if (!d.disk) {                                 // it stays the same one, with everything written on it
+    let data = d.data.slice();
+    if (ext === 'fdi' || ext === 'hob') [data, ext] = [CONVERT[ext][0](data), CONVERT[ext][1]];
+    if (ext === 'scl') [data, ext] = [window.Disk.sclToTrd(data), 'trd'];
+    d.disk = new window.Disk(data, d.name.replace(/[^.]*$/, ext));
+  }
+  m.fdc.drives[0] = d.disk;
+}
+const MEDIA = ['trd', 'scl', 'fdi', 'hob', 'kdi', 'img', 'tap', 'tzx', 'wav'];
+
 window.openInEmulator = async function (launch) {
   let id = 'basic';
   const dt = new DataTransfer();
-  let ext = '';
+  let ext = '', opened = null;
   for (const f of launch.files) {
     const r = await fetch(f.url);
     if (!r.ok) continue;
@@ -142,6 +163,7 @@ window.openInEmulator = async function (launch) {
     if (!dt.items.length) {
       id = emuStates.sum(new Uint8Array(data));
       ext = name.split('.').pop().toLowerCase();
+      opened = new Uint8Array(data);
       if (CONVERT[ext]) {
         try { data = CONVERT[ext][0](new Uint8Array(data)); } catch (e) { alert(name + ': ' + e.message); return; }
         name = name.replace(/[^.]*$/, CONVERT[ext][1]);
@@ -150,7 +172,8 @@ window.openInEmulator = async function (launch) {
     dt.items.add(new File([data], name));
   }
   document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-  emuStates({ id, save: saveState, load: loadState, busy: () => (window.machine.auto ? 'The state is saved as soon as the disk has started' : '') });
+  const near = launch.near || [], first = launch.files[0];
+  emuStates({ id, save: saveState, load: loadState, disks: { ext: MEDIA, where: /^(tap|tzx|wav)$/.test(ext) ? 'recorder' : 'drive', pass: true, name: first ? first.name : '', data: opened, near, put: putMedia, out: (d) => { if (d && !d.disk && window.machine.fdc && !/\.(tap|tzx|wav|sna|z80|nex|nxs)$/i.test(d.name)) d.disk = window.machine.fdc.drives[0]; } }, busy: () => (window.machine.auto ? 'The state is saved as soon as the disk has started' : '') });
   if (/^(tap|tzx|wav)$/.test(ext)) { await pause(300); await startTape(); }
   if (sound) {
     const m = window.machine;
@@ -169,6 +192,7 @@ if (byId('scr')) {
 body:not(.panel) { overflow:hidden; background:#000; }
 body:not(.panel) main { padding:0; justify-content:center; align-items:center; height:100vh; }
 body:not(.panel) #screenWrap { flex:0 1 auto; width:min(100vw, calc(100vh * var(--ratio, 1.25))); max-width:none; border-radius:0; box-shadow:none; }
+#scr, #scr:focus, #scr:focus-visible { outline:none; }
 #panelButton { position:fixed; left:8px; top:8px; z-index:10000; width:36px; height:32px; padding:0; font-size:18px; line-height:1; opacity:.35; }
 #panelButton:hover, .panel #panelButton { opacity:1; }
 .panel header { padding-left:54px; }

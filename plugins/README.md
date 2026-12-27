@@ -33,6 +33,8 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
 | `cores` | page `ejs`: the cores that are tried one after another; the page reads in the log of the core whether the game started and says what is missing |
 | `near` | the page gets the addresses of the other .zip files of the folder (`launch.near`): arcade games may need `neogeo.zip` or the zip of their first version; a list of extensions (`["cas"]`): the other files of the folder with the same extension as the opened one (the next cassettes of a game) |
+| `disks` | page `ejs`: the extensions of disks that can be changed while the computer runs, see "Changing disks"; `disksByState`: the core cannot do it itself, the state is loaded with another disk in the drive (Amiga) |
+| `altIs` | page `ejs`: the key of the computer that Alt is (the C= of the C64); Ctrl is then only the fire button |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
 | `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |
@@ -48,6 +50,18 @@ and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the fi
 A page may also have `window.emuChanges()` -> `[{ name, data: Uint8Array, replaces }]` (or a promise of it): the files that were written in the emulator, `replaces`
 = the opened file in its new state. The program asks for them when the window closes or another game is started in it, and offers to save them
 (`src/main/emusave.js`). An empty list = nothing to save, no question.
+
+## Changing disks: F9, drag and drop
+
+`state.js` does it for every page that gives it `disks`: F9 (Alt+F9 on a computer that has the key itself) puts in the next disk of the game, and a file that is dragged
+from a panel onto the window goes into the drive, too, also one in a .zip. The computer goes on. The disks of a game are the files beside the opened one (`near`) whose
+names differ only in the number or in the letter of the side (`diskSet`). What was written on a disk stays on it while others are in the drive, and all written ones
+are offered for saving at the end (`emuStates.changes()`). A saved state knows which disk was in the drive. Which machines can do it also stands in `PLUGIN_MEDIA` of
+`src/renderer/pluginkeys.js`: the window with the keys tells it.
+
+- `ejs` (C64, Amiga): only when a disk was opened, not with a program or a cartridge. The Amiga core stops when a disk is taken out, so the disk is changed through a state.
+- `msx`, `bbc`, `next`: disks and cassettes. `atari8`: disks, through a state. `apple2`: disks; the last disk of a set also lies in the second drive, only to be read.
+- Consoles, MAME and the two DOSBox have nothing to change.
 
 ## Saved states: F7 and F8
 

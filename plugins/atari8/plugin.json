@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.4",
+  "version": "1.1.0",
   "share": ["state.js"],
   "id": "atari8",
   "name": "Atari 800 / XL / XE",
@@ -8,6 +8,7 @@
   "startLabel": "Start BASIC",
   "ext": ["atr", "xex", "atx", "xfd", "cas"],
   "menuExt": ["car", "com"],
+  "near": ["atr", "atx", "xfd"],
   "magic": { "cas": ["46554a49"], "com": ["ffff"] },
   "license": "GPL-2.0 (Atari800), all-permissive (AltirraOS, Altirra BASIC)",
   "source": "https://github.com/libretro/libretro-atari800 https://atari800.github.io"

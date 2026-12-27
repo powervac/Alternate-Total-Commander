@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld('api', {
   pluginsRun: inv('plugins:run'),
   pluginsIsDos: inv('plugins:isDos'),
   pluginsByContent: inv('plugins:byContent'),
+  pluginsIsArcade: inv('plugins:isArcade'),
   pluginsIsMsxBasic: inv('plugins:isMsxBasic'),
   pluginsBios: inv('plugins:bios'),
   pluginsMachine: inv('plugins:machine'),

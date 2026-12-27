@@ -1030,6 +1030,7 @@ class Panel {
     }
     const full = P.join(this.dir, it.name);
     if (it.isDir) return this.load(full);
+    if (isZip(it.name) && (await arcadeOpen(it.name, full))) return; // the game of an arcade machine: MAME or the archive?
     if (isArc(it.name)) return this.loadArc(full, '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
     if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins

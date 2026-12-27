@@ -211,6 +211,10 @@ test('computers with the same extension: the start of the file tells which one i
   assert.deepStrictEqual(await run.byContent(list, file('c.cas', '')), ['msx']);
   assert.deepStrictEqual(await run.byContent(list.slice(1), file('d.cas', 'FUJ')), []);
   assert.deepStrictEqual(await run.byContent(list, file('e.atr', 'FUJI')), ['msx', 'atari8']); // nothing is known about this extension
+  const com = [{ id: 'dos' }, { id: 'atari8', magic: { com: ['ffff'] } }];
+  const atari = file('g.com', Buffer.from('ffffd00578', 'hex')), dos = file('h.com', Buffer.from('b409cd21c3', 'hex'));
+  assert.deepStrictEqual([await run.byContent(com, atari), await run.byContent(com, dos)], [['atari8'], ['dos']]);
+  assert.deepStrictEqual([await run.isDosProgram(atari), await run.isDosProgram(dos)], [false, true]);
   assert.deepStrictEqual(await run.byContent([{ id: 'x', magic: { cas: ['', 'zz'] } }], file('f.cas', 'abc')), ['x']);
 });
 

@@ -40,7 +40,7 @@
  {
   "id": "atari8",
   "name": "Atari 800 / XL / XE",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "ext": [
    "atr",
    "xex",
@@ -49,11 +49,15 @@
    "cas"
   ],
   "menuExt": [
-   "car"
+   "car",
+   "com"
   ],
   "magic": {
    "cas": [
     "46554a49"
+   ],
+   "com": [
+    "ffff"
    ]
   },
   "format": 1,

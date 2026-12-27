@@ -117,7 +117,7 @@ async function isDosProgram(file) {
     const b = Buffer.alloc(64);
     const { bytesRead } = await fh.read(b, 0, 64, 0);
     const mz = bytesRead > 1 && /^(MZ|ZM)$/.test(b.toString('latin1', 0, 2));
-    if (!mz) return ext === 'com' && size > 0 && size <= 65280; // plain code of a .com file
+    if (!mz) return ext === 'com' && size > 0 && size <= 65280 && !(b[0] === 0xff && b[1] === 0xff); // plain code of a .com file; FF FF = a program of the Atari 800
     if (bytesRead < 64) return true;
     const at = b.readUInt32LE(60);
     if (at < 64 || at + 2 > size) return true;

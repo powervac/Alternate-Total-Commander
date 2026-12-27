@@ -1,5 +1,5 @@
 'use strict';
-// Plugins (src/main/plugins.js): the page Configuration > Download additional software, Enter on a file of an emulator plugin, Files > Run in Emulator.
+// Plugins (src/main/plugins.js): the page Configuration > Download additional software, Enter on a file of an emulator plugin or on an arcade game (.zip), Files > Run in Emulator.
 let pluginsAsked = false; // the site was asked for newer versions since the program started
 const pluginsTried = new Set(); // plugins that were updated (or could not be) since then
 let pluginState = []; // what api.pluginsList returned last; the built-in list is enough to know the extensions
@@ -128,6 +128,11 @@ async function pluginOpen(name, getFile, local) {
     if (!all.length) { msg(name, 'No emulator knows this type of file.'); return true; }
   }
   let p = all[0];
+  // .com: DOS and Atari; a plugin that has it only for the menu is taken when the start of the file is right
+  if (!p && local && ext === 'com') {
+    const sure = pluginState.filter((x) => !x.hidden && x.menuExt.includes(ext) && x.magic && x.magic[ext]);
+    if (sure.length) p = (await pluginsFit(sure, local))[0];
+  }
   if (!p && local && (ext === 'exe' || ext === 'com')) {
     const dos = await api.pluginsIsDos({ file: local });
     if (dos) p = pluginDos(dos.go32);
@@ -139,6 +144,18 @@ async function pluginOpen(name, getFile, local) {
   const t = got || (await getFile());
   if (t.error) msg(p.name, t.error);
   else await pluginRun(p, t.file);
+  return true;
+}
+
+/** Enter on a zip: when it looks like the game of an arcade machine, the user chooses -> false = open the archive */
+async function arcadeOpen(name, file) {
+  if (!(await api.pluginsIsArcade({ file }))) return false;
+  await pluginsReady;
+  const p = pluginState.find((x) => x.id === 'mame');
+  if (!p) return false;
+  const d = await dialog({ title: 'Arcade game', text: 'This archive looks like a game for MAME.', note: name, buttons: [{ label: 'Run in MAME', value: 'run', primary: true }, { label: 'Enter the archive', value: 'enter' }, { label: 'Cancel', value: 'no', cancel: true }] });
+  if (d.value === 'enter') return false;
+  if (d.value === 'run' && (await pluginNeed(p, name))) await pluginRun(p, file);
   return true;
 }
 

@@ -8,4 +8,5 @@ the emulator, so no ROM file of an Atari is needed.
 - `core/host.c`: a frontend for the libretro core in 130 lines: one call per frame, a picture, the sound, keys, joysticks.
 - Cassettes (`.cas` that begin with `FUJI`; the MSX has the same extension) start by themselves. Cassettes and copy-protected disks
   need the slow, exact way of loading (`atari800_sioaccel` disabled), so the page runs at full speed while the motor of the recorder or the drive is on.
+- `.com` is a program of the Atari when it begins with FF FF (DOS programs have the same extension), else it is not taken.
 - PAL is the default, F10 changes to NTSC and back, kept for each game.

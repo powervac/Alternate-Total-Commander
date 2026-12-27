@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('api', {
   pluginsRemove: inv('plugins:remove'),
   pluginsRun: inv('plugins:run'),
   pluginsIsDos: inv('plugins:isDos'),
+  pluginsByContent: inv('plugins:byContent'),
   pluginsIsMsxBasic: inv('plugins:isMsxBasic'),
   pluginsBios: inv('plugins:bios'),
   pluginsMachine: inv('plugins:machine'),

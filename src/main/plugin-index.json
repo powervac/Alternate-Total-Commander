@@ -38,6 +38,29 @@
   "source": "https://github.com/EmulatorJS/stella2014-libretro https://github.com/EmulatorJS/a5200 https://github.com/EmulatorJS/prosystem-libretro https://github.com/EmulatorJS/libretro-handy"
  },
  {
+  "id": "atari8",
+  "name": "Atari 800 / XL / XE",
+  "version": "1.0.1",
+  "ext": [
+   "atr",
+   "xex",
+   "atx",
+   "xfd",
+   "cas"
+  ],
+  "menuExt": [
+   "car"
+  ],
+  "magic": {
+   "cas": [
+    "46554a49"
+   ]
+  },
+  "format": 1,
+  "license": "GPL-2.0 (Atari800), all-permissive (AltirraOS, Altirra BASIC)",
+  "source": "https://github.com/libretro/libretro-atari800 https://atari800.github.io"
+ },
+ {
   "id": "c64",
   "name": "Commodore 64",
   "version": "1.0.1",

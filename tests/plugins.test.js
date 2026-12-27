@@ -201,6 +201,19 @@ test('DOSBox: names, arguments, go32 programs', async (t) => {
   assert.deepStrictEqual([await isGo32(path.join(dir, 'q.exe')), await isGo32(path.join(dir, 'e.exe'))], [true, false]);
 });
 
+test('computers with the same extension: the start of the file tells which one it is', async (t) => {
+  const dir = tmp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = (n, b) => { const f = path.join(dir, n); fs.writeFileSync(f, b); return f; };
+  const list = [{ id: 'msx' }, { id: 'atari8', magic: { cas: ['46554a49'] } }];
+  assert.deepStrictEqual(await run.byContent(list, file('a.cas', 'FUJI\0\0\0\0baud')), ['atari8']);
+  assert.deepStrictEqual(await run.byContent(list, file('b.CAS', Buffer.from('1fa6debacc137d74', 'hex'))), ['msx']);
+  assert.deepStrictEqual(await run.byContent(list, file('c.cas', '')), ['msx']);
+  assert.deepStrictEqual(await run.byContent(list.slice(1), file('d.cas', 'FUJ')), []);
+  assert.deepStrictEqual(await run.byContent(list, file('e.atr', 'FUJI')), ['msx', 'atari8']); // nothing is known about this extension
+  assert.deepStrictEqual(await run.byContent([{ id: 'x', magic: { cas: ['', 'zz'] } }], file('f.cas', 'abc')), ['x']);
+});
+
 test('plugins/ and the list inside the program agree (node tools/plugins.js --index)', () => {
   assert.strictEqual(fs.readFileSync(tool.INDEX, 'utf8').replace(/\r\n/g, '\n'), tool.indexText());
   const seen = new Map();
@@ -209,6 +222,7 @@ test('plugins/ and the list inside the program agree (node tools/plugins.js --in
     assert.strictEqual(manifestProblem(m), '', id);
     assert.ok(m.license && m.source, id + ': license and source');
     for (const f of m.fetch || []) assert.match(f.sha256 || '', /^[0-9a-f]{64}$/, f.url);
-    for (const x of m.ext || []) { assert.ok(!seen.has(x), `.${x}: ${id} and ${seen.get(x)}`); seen.set(x, id); }
+    for (const x of m.ext || []) { const k = x + ((m.magic && m.magic[x]) || ''); assert.ok(!seen.has(k), `.${x}: ${id} and ${seen.get(k)}`); seen.set(k, id); }
+    for (const v of Object.values(m.magic || {})) for (const h of v) assert.match(h, /^([0-9a-f]{2})+$/, id);
   }
 });

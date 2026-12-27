@@ -20,6 +20,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 |---|---|
 | `ext` | Enter on such a file starts the plugin (one plugin per extension) |
 | `menuExt` | only through Files > Run in Emulator, for extensions that mean many things (zip, bin, exe) |
+| `magic` | how a file starts when other computers use the same extension: `{ "cas": ["46554a49"] }` (hex); a plugin that says nothing gets the rest |
 | `requires` | other plugins it needs; their files are served under the same address, its own files win |
 | `hidden` | a common part, not shown in the list, removed with the last plugin that needs it |
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |

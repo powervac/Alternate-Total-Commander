@@ -83,6 +83,20 @@ async function siblings(file) {
   return out;
 }
 
+/**
+ * Different computers use the same extension (.cas: MSX and Atari). list = [{ id, magic: { cas: ["46554a49"] } }], magic = how such a file starts (hex).
+ * -> the ids that fit: those whose start is right, else those that say nothing about this extension
+ */
+async function byContent(list, file) {
+  const ext = extOf(file);
+  const starts = (m) => [].concat((m.magic && Object.hasOwn(m.magic, ext) && m.magic[ext]) || []).map((x) => Buffer.from(String(x), 'hex')).filter((b) => b.length && b.length <= 64);
+  const h = await fsp.open(file, 'r');
+  let head;
+  try { const { buffer, bytesRead } = await h.read(Buffer.alloc(64), 0, 64, 0); head = buffer.subarray(0, bytesRead); } finally { await h.close(); }
+  const sure = list.filter((m) => starts(m).some((b) => head.subarray(0, b.length).equals(b)));
+  return (sure.length ? sure : list.filter((m) => !starts(m).length)).map((m) => m.id);
+}
+
 /** a DOS program? A Windows program starts with the same "MZ", but has a second header (PE, or NE for Windows 3) */
 /** .bas: BASIC with line numbers, as text or in the short form of the MSX (the programs of QBasic, Visual Basic ... are not taken) */
 async function isMsxBasic(file) {
@@ -269,4 +283,4 @@ async function closeWindow(id) {
   await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(() => p.kill('SIGKILL'), 2000); setTimeout(r, 4000); })));
 }
 
-module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isMsxBasic, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isMsxBasic, byContent, isGo32, dosName, dosboxArgs };

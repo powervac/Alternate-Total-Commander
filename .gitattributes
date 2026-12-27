@@ -5,3 +5,4 @@
 *.png binary
 plugins/** text eol=lf
 plugins/**/*.rom binary
+plugins/**/*.wasm binary

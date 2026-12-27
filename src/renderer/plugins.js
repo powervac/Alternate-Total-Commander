@@ -105,6 +105,12 @@ function pluginDos(go32) {
   return [fast, ...all].find((x) => x && x.installed && x.ready) || fast || all[0];
 }
 
+/** the plugins that fit the contents of a file (src/main/pluginrun.js, byContent) */
+async function pluginsFit(list, file) {
+  const ids = await api.pluginsByContent({ file, list: list.map((x) => ({ id: x.id, magic: x.magic })) });
+  return list.filter((x) => ids.includes(x.id));
+}
+
 /**
  * Enter on a file: false when no plugin is meant for it. getFile() -> { file } or { error }: a copy of a file from an archive or a server.
  * local = the path of a file on a disk: a DOS program (.exe, .com) starts in DOSBox, a Windows program as before
@@ -112,7 +118,16 @@ function pluginDos(go32) {
 async function pluginOpen(name, getFile, local) {
   await pluginsReady;
   const ext = splitExt(name)[1].toLowerCase();
-  let p = ext && (pluginState.find((x) => !x.hidden && x.ext.includes(ext)) || pluginState.find((x) => !x.hidden && (x.newExt || []).includes(ext)));
+  const takes = (list) => pluginState.filter((x) => !x.hidden && (x[list] || []).includes(ext));
+  let all = ext ? takes('ext') : [], got = null;
+  if (ext && !all.length) all = takes('newExt');
+  if (all.some((x) => x.magic && x.magic[ext])) { // computers with the same extension: the start of the file tells
+    got = local ? { file: local } : await getFile();
+    if (got.error) { msg(name, got.error); return true; }
+    all = await pluginsFit(all, got.file);
+    if (!all.length) { msg(name, 'No emulator knows this type of file.'); return true; }
+  }
+  let p = all[0];
   if (!p && local && (ext === 'exe' || ext === 'com')) {
     const dos = await api.pluginsIsDos({ file: local });
     if (dos) p = pluginDos(dos.go32);
@@ -121,7 +136,7 @@ async function pluginOpen(name, getFile, local) {
   if (!p && local && ext === 'bas' && (await api.pluginsIsMsxBasic({ file: local }))) p = pluginState.find((x) => !x.hidden && (x.menuExt.includes(ext) || (x.newMenuExt || []).includes(ext)));
   if (!p) return false;
   if (!(await pluginNeed(p, name))) return true;
-  const t = await getFile();
+  const t = got || (await getFile());
   if (t.error) msg(p.name, t.error);
   else await pluginRun(p, t.file);
   return true;
@@ -135,9 +150,10 @@ async function pluginChoose() {
   if (pan.arc || pan.rem || (pan.list && it.arc)) return msg('Run in Emulator', 'Copy the file to a local disk first.');
   await pluginsReady;
   const ext = splitExt(it.name)[1].toLowerCase();
-  const fits = pluginState.filter((p) => !p.hidden && (it.isDir ? p.folders : p.ext.includes(ext) || p.menuExt.includes(ext)));
-  if (!fits.length) return msg('Run in Emulator', 'No emulator knows this type of file.');
+  let fits = pluginState.filter((p) => !p.hidden && (it.isDir ? p.folders : p.ext.includes(ext) || p.menuExt.includes(ext)));
   const file = P.join(pan.dir, it.name);
+  if (!it.isDir && fits.some((x) => x.magic && x.magic[ext])) fits = await pluginsFit(fits, file);
+  if (!fits.length) return msg('Run in Emulator', 'No emulator knows this type of file.');
   let p = fits[0];
   if (fits.length > 1) {
     const id = await pluginPick(fits, it.name);

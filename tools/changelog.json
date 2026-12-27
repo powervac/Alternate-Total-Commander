@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.958",
+    "date": "2026-12-27",
+    "items": [
+      "MSX cartridges and MSX games in archives start with Enter, also games for MSX-DOS",
+      "LZH (LHA) archives open like folders",
+      "Atari 800: F7 saves the state of the game, F8 brings it back",
+      "the copy window is not cut off when a file name is long"
+    ]
+  },
+  {
     "version": "0.1.957",
     "date": "2026-12-27",
     "items": [

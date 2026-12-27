@@ -5,8 +5,8 @@ $exe = Join-Path $toolsDir 'Alternate-Commander.exe'
 $packageArgs = @{
   packageName  = $env:ChocolateyPackageName
   fileFullPath = $exe
-  url64bit     = 'https://github.com/powervac/Alternate-Total-Commander/releases/download/v0.1.956/Alternate-Commander-0.1.956-Windows-portable.exe'
-  checksum64   = 'af42df2454a6da2f5bdefa041f3c89703a4357efd0237dbfe3076b490d2be60f'
+  url64bit     = 'https://github.com/powervac/Alternate-Total-Commander/releases/download/v0.1.957/Alternate-Commander-0.1.957-Windows-portable.exe'
+  checksum64   = '5fd501f5a51aaec52a66a0be68c0af9440198f9f74562bc082dc8280435c41ee'
   checksumType64 = 'sha256'
 }
 Get-ChocolateyWebFile @packageArgs

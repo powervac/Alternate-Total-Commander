@@ -138,14 +138,32 @@ function watchStart(emu, cores, t, files) {
 // starts with a list (.m3u) of the opened disk and of some more files: a disk that goes in is written into one of these first.
 /** The core of the Amiga cannot take a disk out (that part of the pinned build is broken). But when it gets a state back it opens the file of the drive anew: so
  *  the new disk is written into this file, and the state of right now is loaded. In it (chunk DSK0, flags: bit 3) the drive says that its disk was changed */
-function diskByState(gm, path, data) {
-  const s = Uint8Array.from(gm.getState());
-  let at = -1;
-  for (let i = s.indexOf(0x44); i >= 0 && at < 0; i = s.indexOf(0x44, i + 1)) if (s[i + 1] === 0x53 && s[i + 2] === 0x4b && s[i + 3] === 0x30) at = i;
-  if (at < 0) throw new Error('the emulator cannot do it right now');
-  s[at + 16] |= 8;                               // name, length and flags of the chunk (4 bytes each), number of the drive (4 bytes), then the bits
+async function diskByState(gm, path, data, change) {
+  const reopen = () => {
+    const s = Uint8Array.from(gm.getState());
+    let at = -1;
+    for (let i = s.indexOf(0x44); i >= 0 && at < 0; i = s.indexOf(0x44, i + 1)) if (s[i + 1] === 0x53 && s[i + 2] === 0x4b && s[i + 3] === 0x30) at = i;
+    if (at < 0) throw new Error('the emulator cannot do it right now');
+    s[at + 16] |= 8;                             // name, length and flags of the chunk (4 bytes each), number of the drive (4 bytes), then the bits
+    return () => gm.loadState(s);
+  };
+  // A program that asks for a disk first waits until the old one is out (Flashback), so the drive stays empty for three seconds of the Amiga. Without the file the
+  // core only waits for a disk (time = -1) and a step of the head would say "there is one": change in plugin.json is where it keeps changed, time and ready (4 bytes each)
+  if (change) {
+    const out = reopen(), start = gm.getFrameNum(), late = Date.now() + 8000;
+    gm.FS.unlink(path);
+    try {
+      out();
+      for (let now = start; now >= start && now < start + 150 && Date.now() < late; now = gm.getFrameNum()) {
+        const mem = window.EJS_emulator.Module.HEAPU8, v = new DataView(mem.buffer, mem.byteOffset);
+        if (v.getInt32(change + 4, true) < 0) { v.setInt32(change + 4, 0, true); mem[change] = 1; mem[change + 8] = 0; }
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    } finally { gm.FS.writeFile(path, data); }
+  }
+  const put = reopen();
   gm.FS.writeFile(path, data);
-  gm.loadState(s);
+  put();
 }
 const SLOTS = 3;
 let drive = null; // what state.js needs
@@ -158,13 +176,14 @@ function manyDisks(emu, plugin, launch) {
       if (!plugin.disksByState) for (const x of plugin.disks) for (let i = 1; i <= SLOTS; i++) { slots.push({ path: `/slot${i}.${x}`, ext: x, used: 0 }); FS.writeFile(`/slot${i}.${x}`, data); }
       if (!plugin.disksByState) { FS.writeFile('/disks.m3u', slots.map((s) => s.path + '\n').join('')); this.fileName = 'disks.m3u'; }
       let count = 0, now = 0;
-      const packed = file.slice(cut) !== launch.files[0].name; // from an archive: the others are in it, too
+      const opened = launch.files[0].name, plain = file.slice(cut) === encodeURIComponent(opened) || file.slice(cut) === encodeURI(opened) ? opened : file.slice(cut); // spaces are %20 here
+      const packed = plain !== opened; // from an archive: the others are in it, too
       drive = {
-        ext: plugin.disks, name: file.slice(cut), data,
+        ext: plugin.disks, name: plain, data,
         near: packed ? FS.readdir(dir).filter((n) => plugin.disks.includes(n.split('.').pop().toLowerCase()) && !/^slot\d/.test(n)).map((n) => ({ name: n, data: FS.readFile(dir + n) })) : launch.near || [],
         out(d) { if (d && plugin.disksByState) d.now = FS.readFile('/' + file).slice(); },
         put(d) {
-          if (plugin.disksByState) { diskByState(gm, '/' + file, d.now || d.data); return; }
+          if (plugin.disksByState) return diskByState(gm, '/' + file, d.now || d.data, plugin.drive && plugin.drive.change);
           if (d.own) d.slot = 0;
           if (d.slot === undefined || (d.want !== undefined && d.want !== d.slot)) {
             const x = d.name.split('.').pop().toLowerCase();

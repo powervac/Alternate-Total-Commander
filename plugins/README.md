@@ -59,7 +59,9 @@ names differ only in the number or in the letter of the side (`diskSet`). What w
 are offered for saving at the end (`emuStates.changes()`). A saved state knows which disk was in the drive. Which machines can do it also stands in `PLUGIN_MEDIA` of
 `src/renderer/pluginkeys.js`: the window with the keys tells it.
 
-- `ejs` (C64, Amiga): only when a disk was opened, not with a program or a cartridge. The Amiga core stops when a disk is taken out, so the disk is changed through a state.
+- `ejs` (C64, Amiga): only when a disk was opened, not with a program or a cartridge. The Amiga core stops when a disk is taken out, so the disk is changed through a state. The drive is empty
+  for three seconds in between: programs wait until the old disk is out (Flashback). `drive.change` in `plugin.json` is the address of "disk changed", the time and
+  "ready" of the drive DF0 in the memory of the pinned core.
 - `msx`, `bbc`, `next`: disks and cassettes. `atari8`: disks, through a state. `atarist`: disks, the second one of a set also lies in the drive B. `apple2`: disks; the last disk of a set also lies in the second drive, only to be read.
 - Consoles, MAME and the two DOSBox have nothing to change.
 

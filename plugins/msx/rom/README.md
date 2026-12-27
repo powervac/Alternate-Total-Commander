@@ -79,7 +79,7 @@ command line, 3 = the command line on a machine with a disk.
   with 60, too. TIME and ON INTERVAL count interrupts, as on the original.
 - CIRCLE with a radius above 8191 draws nothing.
 - Speed: 52 small loops (arithmetic, functions, strings, arrays, jumps, text, graphics, sprites, sound) were timed with TIME in December 2026, this ROM in the emulator of the
-  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them are faster here, PRINT of numbers takes the same time. Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster but PRINT, which takes about 5 % longer. Shares of the time of the
+  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them were faster here, PRINT of numbers took the same time (before it became faster). Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster, 1.6 times on average, PRINT 1.64 times: it writes letters straight into the video memory (`puts` in `stmt.c`) and leaves the ends of lines, control codes and scrolling to the BIOS. Shares of the time of the
   original: FOR 0.25 (with a whole-number variable 0.8), whole-number arithmetic 0.6, multiplication and division 0.5 to 0.7, TAN and LOG 0.3, SIN 0.7, GOSUB 0.45, strings 0.7,
   arrays 0.65 to 0.9, LINE 0.9, CIRCLE 0.4, arcs 0.6, PAINT 0.5, PUT SPRITE 0.6. The two emulators are different programs, so take differences of a few percent for nothing.
 

@@ -260,7 +260,22 @@ again:
   }
   if (*q) outs("?Extra ignored\r\n");
 }
-static void outstr(void) { u8 i, n = a.u.s.n; u8 *p = a.u.s.p; for (i = 0; i < n; i++) out(p[i]); }
+/* PRINT writes letters into the video memory itself, as long as they stay in the line: through the BIOS every one of them costs two changes of the slots.
+   Not after CHR$(1) or ESC, with a visible cursor or when somebody wants to see the letters (H.CHPU) */
+static u8 direct1(void) { return !chan && SCRMOD < 2 && B(0xFDA4) == 0xC9 && !(B(0xFCA6) | B(0xFCA7) | B(0xFCA9)); }
+static void puts(const u8 *p, u8 n) {
+  u8 k, r;
+  while (n) {
+    k = 0;
+    if (direct1()) for (r = LINLEN - CSRX; k < r && k < n && p[k] >= 32 && p[k] != 127; k++); /* the last place of a line is for the BIOS */
+    if (k) { vcopy(place(CSRY, CSRX), p, k); B(0xF661) = CSRX += k; }
+    else out(p[k++]);
+    p += k; n -= k;
+  }
+}
+void line1(void) { if (direct1() && CSRY < B(0xF3B1)) { CSRX = 1; CSRY++; B(0xF661) = 1; } else nl(); }
+static void spaces(u8 n) { static const u8 sp[] = "              "; u8 k; for (; n; n -= k) { k = n > 14 ? 14 : n; puts(sp, k); } }
+static void outstr(void) { puts(a.u.s.p, a.u.s.n); }
 static u8 column(void) { return !chan ? CSRX - 1 : chan == 1 ? gx >> 3 : chan == 2 ? LPTPOS : pcol; }
 static void using(void) {
   u8 *f, *e, *p; u8 any, open = 0; u8 more = 1;
@@ -313,12 +328,12 @@ static void s_printc(void) {
     if (!c || c == ':' || c == 0xA1) break;
     end = 1;
     if (c == ';') { tp++; end = 0; continue; }
-    if (c == ',') { tp++; end = 0; c = column(); c = c - c % 14 + 14; if (!chan && c + 14 > LINLEN) nl(); else { static u8 k; for (k = column(); k < c; k++) out(' '); } continue; }
+    if (c == ',') { tp++; end = 0; c = column(); c = c - c % 14 + 14; if (!chan && c + 14 > LINLEN) nl(); else spaces(c - column()); continue; }
     if (c == 0xE4) { tp++; using(); chan = 0; return; }
     if (c == 0xDB || c == 0xDF) {
       u8 n; tp++; n = evb(); need(')'); end = 0;
       if (c == 0xDB) { c = column(); n = n > c ? n - c : 0; }
-      while (n--) out(' ');
+      spaces(n);
       continue;
     }
     ex();
@@ -326,10 +341,10 @@ static void s_printc(void) {
     else {
       static u8 n; numstr(); for (n = 0; nb[n]; n++);
       if (!chan && CSRX > 1 && CSRX - 1 + n > LINLEN) nl();
-      outs(nb); out(' ');
+      nb[n] = ' '; puts((u8 *)nb, n + 1);
     }
   }
-  if (end) nl();
+  if (end) line1();
   chan = 0;
 }
 /* ON INTERVAL: the next time after now. The ones that have passed count as one */

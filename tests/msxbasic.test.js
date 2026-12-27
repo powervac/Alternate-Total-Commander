@@ -1029,3 +1029,17 @@ test('WIDTH leaves the pictures of the letters and the registers of the screen',
   assert.strictEqual(n, 1);
   assert.strictEqual(m.r8(0xf3b0), 26);
 });
+
+test('PRINT: letters written straight into the video memory look as through the BIOS', () => {
+  const lines = ['PRINT STRING$(39,"A");"B";"C"', 'PRINT "ABC"+CHR$(127)+"D"+CHR$(9)+"E"+CHR$(1)+"A"+"F"', 'FOR I=1 TO 30:PRINT I;"MSX";I*1.5,:NEXT', 'PRINT STRING$(200,"x")', 'PRINT "";:PRINT:PRINT TAB(5);"a";SPC(20);"b",1,2,3',
+    'LOCATE 3,20:FOR I=1 TO 8:PRINT "LINE";I:NEXT', 'PRINT USING "##.# &";1.5;"abc"', 'PRINT STRING$(79,"y");"z";"w"', 'LOCATE 30,23:PRINT "over the end of the last line";:PRINT 12345', 'PRINT CHR$(27)+"x5 "+CHR$(27)+"Y%%here"+CHR$(255);', 'PRINT -1.5E+20;1/3;STRING$(20,"-");123456', 'LOCATE ,,1:PRINT "with a cursor":LOCATE ,,0:PRINT "and without"'];
+  for (const start of ['SCREEN 0:WIDTH 40', 'SCREEN 0:WIDTH 37', 'SCREEN 1:WIDTH 32', 'SCREEN 1:WIDTH 29', 'SCREEN 0:WIDTH 80', 'SCREEN 0:WIDTH 73']) {
+    const two = [0xc9, 0].map((hook) => {
+      const m = new Machine({ msx2: true }); m.run(); m.w8(0xfda4, hook); m.type(start);
+      const seen = lines.map((l) => { m.type(l); return m.screen().join('\n') + [m.r8(0xf3dc), m.r8(0xf3dd), m.log, ...m.mem.slice(0xfbb2, 0xfbca)].join(' '); });
+      return { seen, fast: m.fast };
+    });
+    assert.ok(two[0].fast > 50 && !two[1].fast, start + ' ' + two.map((x) => x.fast));
+    lines.forEach((l, i) => assert.strictEqual(two[0].seen[i], two[1].seen[i], start + ': ' + l));
+  }
+});

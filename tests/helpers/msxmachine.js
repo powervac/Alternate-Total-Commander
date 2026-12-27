@@ -10,6 +10,7 @@ const box = {};
 vm.createContext(box);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/main/ay/z80.js'), 'utf8') + ';globalThis.Z80 = Z80;', box);
 const CAS = [0x1f, 0xa6, 0xde, 0xba, 0xcc, 0x13, 0x7d, 0x74];
+const SYM = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins/msx/rom/symbols.json'), 'utf8'));
 const USUAL = { bios: '0', rom: '2', banks: '1', ram: '3', own: '2' };
 
 class Machine {
@@ -24,7 +25,7 @@ class Machine {
     this.printed = '';
     this.msx2 = msx2; this.vram = new Uint8Array(msx2 ? 131072 : 16384); this.reg = new Uint8Array(64); this.stat = new Uint8Array(16); this.pal = new Uint16Array(16); this.clock = [new Uint8Array(16), new Uint8Array(16), new Uint8Array(16), new Uint8Array(16)];
     this.keys = [];
-    this.log = '';
+    this.log = ''; this.fast = 0;
     this.expanded = [false, false, false, false];
     this.pages = new Map(); // "slot-subslot-page" -> { data, write }
     const where = { ...USUAL, ...slots }, no = (n) => { const [p, s] = String(n).split('-').map(Number); if (s !== undefined) this.expanded[p] = true; return [p, s || 0]; };
@@ -56,6 +57,7 @@ class Machine {
     this.z = new box.Z80(this.mem, { in: (p) => this.input(p & 255), out: (p, v) => this.output(p & 255, v) });
     for (let p = 0; p < 4; p++) this.w8(0xfcc1 + p, this.expanded[p] ? 128 : 0);
     for (let i = 0xfd9a; i < 0xffca; i++) this.w8(i, 0xc9);
+    for (const a of [0xfca6, 0xfca7, 0xfca9]) this.w8(a, 0); // GRPHED, ESCCNT, CSRSW: the BIOS clears them
     this.w8(0xf3b1, 24); this.mode(0);
     this.w16(0xfc4a, 0xf380);
     // the BIOS starts the cartridge; it only takes the hook H.STKE and comes back
@@ -93,6 +95,7 @@ class Machine {
   w16(a, v) { this.flat[a] = v; this.flat[a + 1] = v >> 8; }
   /** one instruction; writes into ROM have no effect except on the mapper, FFFFh is the register of the subslots */
   step() {
+    if (this.z.pc === SYM.vouts || this.z.pc === SYM.line1) this.direct();
     const z = this.z, op = this.flat[z.pc], wide = op === 0x32 ? this.w(z.pc + 1) : -1, read = op === 0x3a ? this.w(z.pc + 1) : -1;
     if (read === 0xffff) { z.a = this.r8(0xffff); z.pc = (z.pc + 3) & 65535; return; }
     if (wide === 0xffff && this.expanded[this.a8 >> 6]) { this.sub[this.a8 >> 6] = z.a; z.pc = (z.pc + 3) & 65535; this.show(); return; }
@@ -105,6 +108,16 @@ class Machine {
     if ((op === 0x77 || op === 0x70) && !this.now[z.hl >> 14].write) { z.pc++; return; } // the search for memory
     z.halted = false;
     z.step();
+  }
+  /** PRINT writes into the video memory without the BIOS: that belongs into the log, too */
+  direct() {
+    const m = this.flat, z = this.z;
+    if (this.now[0] !== this.pages.get(this.no(this.where.rom).join('-') + '-0') || m[0xfcaf] > 1) return;
+    if (z.pc === SYM.line1) { if (this.now[1] === this.pages.get(this.no(this.where.rom).join('-') + '-1') && !m[SYM.chan] && m[0xfda4] === 0xc9 && !(m[0xfca6] | m[0xfca7] | m[0xfca9]) && m[0xf3dc] < 24) { this.log += '\n'; this.fast++; } return; }
+    if (this.vad !== this.cell(m[0xf3dd], m[0xf3dc])) return;
+    if (m[0xf3dd] - 1 + z.de >= m[0xf3b0]) throw new Error('PRINT over the end of the line');
+    for (let i = 0; i < z.de; i++) this.log += String.fromCharCode(m[z.hl + i]);
+    this.fast++;
   }
   input(p) {
     if (p === 0xa8) return this.a8;

@@ -15,7 +15,8 @@ u8 skiptok(void); u8 *line(u16 n); void clearvars(void); void layout(void);
 
 /* ---- the editor ---- */
 static void cursor(u8 on) { out(27); out(on ? 'y' : 'x'); out('5'); }
-static u16 at(u8 r, u8 c) {
+#define at place
+u16 place(u8 r, u8 c) {                   /* the address of a place on the text screen */
   static u8 w;
   w = SCRMOD ? 32 : LINLEN > 40 ? 80 : 40;
   return W(0xF922) + (u16)(r - 1) * w + ((u8)(w - LINLEN + 1) >> 1) + c - 1;

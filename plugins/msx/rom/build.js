@@ -68,7 +68,7 @@ function index() {
   for (const [n, end] of [['_CODE', 0x4000], ['_CODE1', 0x8000], ['_CODE2', 0x18000], ['_CODE3', 0x28000], ['_CODE4', 0x38000], ['_CODE5', 0x44666], ['_CODE7', 0x44C64], ['_CODE6', 0x48000], ['_FIX', 0x41a0], ['_DATA', 0xF55E], ['_DATA2', 0xFAF5], ['_DATA3', 0xFBB0], ['_HOME', 0x4000]]) { const [a, l] = size(n); console.log(`${n} ${a.toString(16)} +${l} free ${end - a - l}`); if (a + l > end) process.exitCode = 1; }
   // tests/msxbasic.test.js calls the arithmetic of the finished ROM
   const map = fs.readFileSync(path.join(out, 'b.map'), 'latin1'), at = (n, u = '_') => parseInt(map.match(new RegExp('([0-9A-F]{8})\\s+' + u + n + '\\b'))[1], 16);
-  fs.writeFileSync(path.join(__dirname, 'symbols.json'), JSON.stringify(Object.fromEntries(['error', 'dadd', 'dsub', 'dmul', 'ddiv', 'dcmp', 'dsng', 'dfix', 'dmag', 'itod', 'utod'].map((n) => [n, at(n)]))) + '\n');
+  fs.writeFileSync(path.join(__dirname, 'symbols.json'), JSON.stringify(Object.fromEntries(['error', 'dadd', 'dsub', 'dmul', 'ddiv', 'dcmp', 'dsng', 'dfix', 'dmag', 'itod', 'utod', 'vouts', 'line1', 'chan'].map((n) => [n, at(n)]))) + '\n');
   for (const b of [0x10000, 0x20000, 0x30000, 0x40000]) { mem.copyWithin(b + 0x4002, 0x4002, 0x41a0); mem[b + 0x4000] = 0x50; mem[b + 0x4001] = 0x42; } // "PB": the start looks for it
   // the last bank shows a loader the entries of a disk ROM: sectors, was the disk changed, (its data), BASIC, (format), motor off, BASIC (boot.s)
   const go = (n) => { const x = at(n, ''); return [0xC3, x & 255, (x >> 8) & 255]; };

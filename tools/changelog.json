@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.956",
+    "date": "2026-12-27",
+    "items": [
+      "Arcade games in newer sets of MAME are recognised too: Enter on the zip asks whether to run the game or to enter the archive"
+    ]
+  },
+  {
+    "version": "0.1.955",
+    "date": "2026-12-27",
+    "items": [
+      "New: Enter on the zip of an arcade game asks whether to run it in MAME or to enter the archive",
+      "The keys of an emulator are shown before a game starts",
+      "Arcade games: smooth scrolling",
+      "Programs of the Atari 800 with the extension .com start with Enter"
+    ]
+  },
+  {
     "version": "0.1.954",
     "date": "2026-12-27",
     "items": [

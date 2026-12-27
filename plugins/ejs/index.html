@@ -68,10 +68,11 @@ window.openInEmulator = async function (launch) {
   const fixed = { ...(plugin.keyboard ? { keyboardInput: 'enabled' } : {}), ...launch.options, ...(free ? free.options : {}) };
   Object.assign(window.EJS_defaultOptions, fixed);
   // the settings EmulatorJS has saved for this game must not bring back another model than the one chosen in the program
+  // (and they are without webgl2Enabled, because it is hidden: then EmulatorJS looks for the core for old graphics cards, which is not in the plugins)
   for (const key of Object.keys(localStorage)) {
     try {
       const saved = JSON.parse(localStorage.getItem(key));
-      if (key.startsWith('ejs-') && saved.settings) { Object.assign(saved.settings, fixed); localStorage.setItem(key, JSON.stringify(saved)); }
+      if (key.startsWith('ejs-') && saved.settings) { Object.assign(saved.settings, { webgl2Enabled: 'enabled' }, fixed); localStorage.setItem(key, JSON.stringify(saved)); }
     } catch (e) { /* not ours */ }
   }
   window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads', ...Object.keys(fixed)];

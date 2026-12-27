@@ -142,7 +142,7 @@
  {
   "id": "ejs",
   "name": "EmulatorJS",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "format": 1,
   "hidden": true,
   "license": "GPL-3.0",

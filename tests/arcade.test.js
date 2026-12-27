@@ -15,6 +15,19 @@ test('a set of chips is a game', () => {
   assert.strictEqual(isArcadeSet('kungfum.zip', GAME), true);
   assert.strictEqual(isArcadeSet('1942.ZIP', set(['srb-03.m3', 16384], ['sb-5.e8', 256])), true);
   assert.strictEqual(isArcadeSet('game.zip', [...GAME.slice(0, 3), { name: 'pal16l8.1a', size: 260 }]), true); // some chips have another size
+  // a newer set (Cadillacs and Dinosaurs): 17 big chips and 11 tiny files of the logic chips
+  const dino = [...Array.from({ length: 17 }, (_, i) => ({ name: `cd-${i}m.3a`, size: 524288 })), ...Array.from({ length: 11 }, (_, i) => ({ name: `bprg${i}.11d`, size: 279 }))];
+  assert.strictEqual(isArcadeSet('dino.zip', dino), true);
+  assert.strictEqual(isArcadeSet('sf2.zip', set(['a.1', 393216], ['b.2', 6144])), true); // several chips in one file
+});
+
+test('TorrentZip archives: one chip is enough, tiny files do not count', () => {
+  assert.strictEqual(isArcadeSet('puckmod.zip', GAME.slice(0, 1), true), true);
+  assert.strictEqual(isArcadeSet('small.zip', set(['a.1', 256], ['pal.2', 279], ['pal.3', 260]), true), true);
+  assert.strictEqual(isArcadeSet('small.zip', set(['a.1', 256], ['pal.2', 279], ['pal.3', 260])), false);
+  assert.strictEqual(isArcadeSet('small.zip', set(['pal.2', 279]), true), false);
+  assert.strictEqual(isArcadeSet('small.zip', set(['a.1', 8192], ['b.2', 100001]), true), false);
+  assert.strictEqual(isArcadeSet('a game.zip', GAME, true), false);
 });
 
 test('ordinary archives are not', () => {

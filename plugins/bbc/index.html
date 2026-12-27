@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BBC Micro</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { outline: 0; background: #000; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="1" width="1024" height="625" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="msg">Loading...</div>
+<script type="module">
+// Host page of jsbeeb (GPL-3.0), a BBC Micro Model B with 32 KB and a disc drive. The ROMs of Acorn are not in the plugin: the user chooses them.
+import { Boot, createBeeb } from './bundle/web/index.js';
+
+const msg = document.getElementById('msg');
+const canvas = document.getElementById('canvas');
+const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('Cannot read ' + u); return new Uint8Array(await r.arrayBuffer()); };
+const has = (d, text) => { const t = String.fromCharCode(...d.subarray(0, 0x4000)); return text.test(t); };
+/** what is wrong with the chosen ROMs, '' = nothing; roms = [OS, BASIC, DFS (not for a tape)] */
+function romProblem([os, basic, dfs]) {
+  if (os.length !== 16384 || !has(os, /BBC Computer/)) return 'the selected operating system is not the one of a BBC Micro (OS 1.20, 16 KB)';
+  if (basic.length !== 16384 || !has(basic, /BASIC\0?\(C\)198\d Acorn/)) return 'the selected BASIC is not the one of a BBC Micro (16 KB)';
+  if (dfs && ((dfs.length !== 8192 && dfs.length !== 16384) || !has(dfs, /DFS|DISC|DNFS/i))) return 'the selected disc ROM is not the Acorn DFS (8 or 16 KB)';
+  return '';
+}
+let beeb = null, disk = null; // disk = { name, start: the disc as the machine had it first }
+
+window.openInEmulator = async function (launch) {
+  try {
+    const file = launch.files[0];
+    const roms = await Promise.all([launch.bios, ...launch.moreBios].map(get));
+    const bad = romProblem(roms);
+    if (bad) throw new Error(bad);
+    const given = { 'roms/os.rom': roms[0], 'roms/BASIC.ROM': roms[1], 'roms/b/DFS-1.2.rom': roms[2] || new Uint8Array(16384) };
+    // the machine reads its ROMs by address: these addresses lead to the chosen files
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (how, u, ...more) { const rom = given[new URL(u, location.href).pathname.slice(1)]; return open.call(this, how, rom ? URL.createObjectURL(new Blob([rom])) : u, ...more); };
+    const data = file ? await get(file.url) : null, tape = file && /\.uef$/i.test(file.name);
+    const media = !file ? {} : tape ? { tape: { name: file.name, bytes: data } } : { disc1: { name: file.name, bytes: data } };
+    let failed = '';
+    beeb = await createBeeb({
+      canvas, media, assets: location.origin + '/', archives: false, start: false,
+      boot: !file ? Boot.none : tape ? Boot.tapeChain : Boot.disc,
+      sound: { discNoise: false }
+    });
+    beeb.addEventListener('mediaerror', (e) => { failed = e.message || String(e.error || 'the file cannot be read'); msg.textContent = 'The game cannot be started: ' + failed; msg.style.opacity = 1; });
+    if (file && !tape) disk = { name: file.name, start: written() };
+    const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
+    fit();
+    addEventListener('resize', fit);
+    canvas.addEventListener('mousedown', () => canvas.focus());
+    beeb.start();
+    canvas.focus();
+    beeb.focus();
+    window.__beeb = beeb;
+    window.__emuStarted = true;
+    if (!failed) msg.textContent = tape ? 'The tape starts by itself, loading takes some minutes as on the real machine' : file ? 'The disc starts by itself. F12: Break' : 'Type a program or a command, for example PRINT 2+2';
+    setTimeout(() => { if (!failed) msg.style.opacity = 0; }, 7000);
+  } catch (e) {
+    console.error(e);
+    msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
+  }
+};
+/** the disc in the drive as a file, null when it cannot be one (the machine is writing, or a disc with a protection) */
+function written() {
+  try { const d = beeb.media.saveDisc(0); return d && d.bytes; } catch (e) { return null; }
+}
+/** see plugins/README.md: the disc in its new state when a program has written to it */
+window.emuChanges = async () => {
+  if (!disk || !disk.start) return [];
+  let now = null;
+  for (let i = 0; i < 20 && !now; i++) { now = written(); if (!now) await new Promise((r) => setTimeout(r, 100)); }
+  if (!now) throw new Error('The disc cannot be saved as a file.');
+  now = new Uint8Array(now);
+  const old = new Uint8Array(disk.start);
+  return now.length === old.length && now.every((x, i) => x === old[i]) ? [] : [{ name: disk.name, data: now, replaces: true }];
+};
+window.__emuReady = true;
+</script>
+</body>
+</html>

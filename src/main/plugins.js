@@ -12,7 +12,7 @@ const path = require('path');
 const crypto = require('crypto');
 const yauzl = require('yauzl');
 
-const FORMAT = 2; // of plugin.json; a plugin with a higher number needs a newer program and is not shown. 2 = native plugins
+const FORMAT = 3; // of plugin.json; a plugin with a higher number needs a newer program and is not shown. 2 = native plugins, 3 = files told apart by their length (sizes)
 const DEFAULT_URL = 'https://altcom.cc/plugins/catalog.json';
 const ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 const RESERVED = new Set(['app']); // emu://app/ was the built-in ZX Spectrum emulator until 0.1.952

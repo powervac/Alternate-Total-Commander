@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "id": "bbc",
+  "name": "BBC Micro",
+  "title": "BBC Micro",
+  "startLabel": "Start BASIC",
+  "ext": ["ssd", "dsd", "uef"],
+  "menuExt": [],
+  "bios": {
+    "*": ["bbc-os.rom", "bbc-basic.rom", "bbc-dfs.rom"],
+    "uef": ["bbc-os.rom", "bbc-basic.rom"]
+  },
+  "biosNeeded": ["ssd", "dsd", "uef", ""],
+  "license": "GPL-3.0",
+  "source": "https://github.com/mattgodbolt/jsbeeb",
+  "fetch": [
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/bundle/web/index.js", "to": "bundle/web/index.js", "sha256": "6d00509bbd7e3a056c51fdda38190ac8274d5f7033844355b7b3c8920c8f1cc2" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/bundle/web/rolldown-runtime-DuJkD5qS.js", "to": "bundle/web/rolldown-runtime-DuJkD5qS.js", "sha256": "96c4e8e86356cf7a168171ec60f86043c00dfe643b7602902b82c7b324d1110e" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/bundle/web/smoothie-KFH4b1gK.js", "to": "bundle/web/smoothie-KFH4b1gK.js", "sha256": "0becfdc427204c153a1f48c56894c2429d93d34b056b8708c1c324b4dcbea59d" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/bundle/web/licenses.md", "to": "LICENSES-libraries.md", "sha256": "264c600fdd6400f6c1587576eaeb783105e4aaa42c0a8be91227d93c53910ca3" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/public/worklets/audio-renderer.js", "to": "worklets/audio-renderer.js", "sha256": "487164003126fa82e3a1c497f29d7bbc8d6774f02a451aef9548c10eb3916d85" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/public/sounds/tape/motor_on.mp3", "to": "sounds/tape/motor_on.mp3", "sha256": "c571f9278a60cadad4be65b56e139843d8bd5fcb8994c8901c8f5f1dcedbdac6" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/public/sounds/tape/motor_off.mp3", "to": "sounds/tape/motor_off.mp3", "sha256": "0e35dee2343c2a73294e8bbb7db88e2dea8bbf9b142041934d56072b1bffbb51" },
+    { "url": "https://cdn.jsdelivr.net/npm/jsbeeb@3.6.0/LICENSE", "to": "LICENSE.txt", "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903" }
+  ]
+}

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apple II</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { outline: 0; background: #000; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="1" width="592" height="416" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="msg">Loading...</div>
+<script src="rom.js"></script>
+<script src="apple2.js"></script>
+<script>
+'use strict';
+// Page of our own for the parts of apple2js (MIT). Without a ROM file of an Apple II the small replacement of rom/monitor.s runs: enough for games
+// that start by themselves, not for programs in BASIC. A ROM of 12 KB makes an Apple II Plus, one of 16 KB an Apple IIe with 128 KB.
+const msg = document.getElementById('msg'), canvas = document.getElementById('canvas');
+const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('Cannot read ' + u); return new Uint8Array(await r.arrayBuffer()); };
+const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const say = (t, stay) => { msg.textContent = t; msg.style.opacity = 1; if (!stay) setTimeout(() => { msg.style.opacity = 0; }, 7000); };
+let apple = null, disk = null, wrote = false; // disk = { name, read() -> the data now, start, all = the whole file, at = where the data begins in it }
+
+/** the letters as the screen of the emulator wants them: 256 x 8 lines; the IIe: lowest bit on the left, 0 = lit, 00-7F dark on light */
+function letters(font, e, enhanced) {
+  const out = new Uint8Array(2048);
+  const flip = (b) => { let r = 0; for (let i = 0; i < 7; i++) if (b & (1 << i)) r |= 64 >> i; return r; };
+  for (let c = 0; c < 256; c++) {
+    let k = c & 0x7f; // -> 20h-7Fh
+    if (e) k = c >= 0xe0 || (c >= 0x60 && c < 0x80) ? (c & 0x1f) + 0x60 : (c & 0x20 ? (c & 0x1f) + 0x20 : (c & 0x1f) + 0x40);
+    else k = (c & 0x3f) < 0x20 ? (c & 0x1f) + 0x40 : (c & 0x1f) + 0x20;
+    for (let y = 0; y < 8; y++) {
+      let g = font[(k - 0x20) * 8 + y] << 1;
+      if (e && enhanced && c >= 0x40 && c < 0x60) { out[c * 8 + y] = ~mouse(c & 0x1f, y) & 0x7f; continue; }
+      if (e) { g = flip(g); if (c >= 0x80) g = ~g & 0x7f; }
+      out[c * 8 + y] = g;
+    }
+  }
+  return out;
+}
+/** the signs for frames and menus of the enhanced IIe, only roughly: lines, corners, a block; lowest bit on the left */
+function mouse(c, y) {
+  if (c === 0x1f || c === 0x1a) return c === 0x1f ? 1 : 64;
+  if (c === 0x0c || c === 0x13) return y === (c === 0x0c ? 0 : 3) ? 127 : 0;
+  if (c === 0x14) return y === 7 ? 127 : 1;
+  if (c === 0x0e) return 127;
+  if (c === 0x16 || c === 0x17) return y & 1 ? 0x55 : 0x2a;
+  if (c === 0x08 || c === 0x15) return y === 3 ? 127 : (c === 0x08 ? 1 << Math.abs(y - 3) : 64 >> Math.abs(y - 3)) & 127;
+  if (c === 0x0a || c === 0x0b) return y === 7 ? 8 : 8 | ((c === 0x0a ? y : 7 - y) > 3 ? 0x1c : 0);
+  return y > 0 && y < 7 ? 0x3e : 0;
+}
+/** a ROM file -> { rom, e, enhanced } */
+function checkRom(d) {
+  if (d.length === 32768) d = d.slice(16384);
+  if (d.length === 20480) d = d.slice(8192); // with the ROM of the disk controller before it
+  const e = d.length === 16384, top = d.length - 0x10000;
+  const at = (a) => d[a + top];
+  if ((d.length !== 12288 && !e) || at(0xfffd) < 0xfa || (e ? at(0xfbb3) !== 0x06 : at(0xfbb3) === 0x06)) throw new Error('the selected ROM is not the one of an Apple II Plus (12 KB) or an Apple IIe (16 KB)');
+  return { rom: d, e, enhanced: e && at(0xfbc0) === 0xe0 };
+}
+// a block of ProDOS = two sectors; where they are in a file with the sectors in the order of DOS 3.3
+const PAIRS = [[0, 14], [13, 12], [11, 10], [9, 8], [7, 6], [5, 4], [3, 2], [1, 15]];
+function reorder(d, toBlocks) {
+  const out = new Uint8Array(d.length);
+  for (let t = 0; t < d.length; t += 4096) PAIRS.flat().forEach((s, i) => { const [from, to] = toBlocks ? [s, i] : [i, s]; out.set(d.subarray(t + from * 256, t + from * 256 + 256), t + to * 256); });
+  return out;
+}
+/** does block 2 hold the directory of a ProDOS volume? */
+const volume = (d) => d.length >= 2048 && d[0x400] === 0 && d[0x401] === 0 && (d[0x404] & 0xf0) === 0xf0 && d[0x423] === 0x27 && d[0x424] === 0x0d;
+async function insert(file, d) {
+  let kind = (/\.([a-z0-9]+)$/i.exec(file.name) || ['', ''])[1].toLowerCase(), at = 0, all = d;
+  if (kind === '2mg') {
+    const v = new DataView(d.buffer);
+    if (String.fromCharCode(...d.subarray(0, 4)) !== '2IMG' || d.length < 64) throw new Error('the file is damaged');
+    kind = ['do', 'po', 'nib'][v.getUint32(12, true)];
+    at = v.getUint32(24, true);
+    d = d.slice(at, at + (v.getUint32(28, true) || d.length));
+    if (!kind) throw new Error('unknown type of disk');
+  }
+  // The start of ProDOS uses parts of the ROM of Apple's disk controller, which is not here: its disks go into the card for hard disks
+  const swap = kind !== 'po' && d.length === 143360 && volume(reorder(d, true));
+  if (kind === 'dsk') kind = volume(d) ? 'po' : 'do';
+  const blocks = swap ? reorder(d, true) : d;
+  const card = kind === 'hdv' || swap || (kind === 'po' && (d.length > 143360 || volume(d))) ? apple.newHardDisk() : apple.drive;
+  await card.setBinary(1, file.name, card === apple.drive ? kind : 'po', Uint8Array.from(blocks).buffer);
+  if (kind === 'woz') return;
+  const read = async () => { const x = new Uint8Array((await card.getBinary(1)).data); return swap ? reorder(x, false) : x; };
+  disk = { name: file.name, read, start: await read(), all, at };
+}
+
+async function sound() {
+  const ctx = new AudioContext();
+  await ctx.audioWorklet.addModule('sound.js');
+  const node = new AudioWorkletNode(ctx, 'speaker', { outputChannelCount: [1] });
+  node.connect(ctx.destination);
+  apple.io.sampleRate(ctx.sampleRate, 128);
+  apple.io.addSampleListener((s) => { if (ctx.state === 'running') node.port.postMessage(Float32Array.from(s)); });
+  addEventListener('keydown', () => { if (ctx.state !== 'running') ctx.resume(); });
+}
+function keys(e2) {
+  const io = apple.io, special = { ArrowLeft: 8, ArrowRight: 21, ArrowUp: 11, ArrowDown: 10, Enter: 13, Escape: 27, Tab: 9, Backspace: e2 ? 127 : 8, Delete: 127 };
+  const stick = new Set(), move = { Numpad4: [0, 0], Numpad6: [0, 1], Numpad8: [1, 0], Numpad2: [1, 1] };
+  const joystick = () => { for (const axis of [0, 1]) { const on = [0, 1].map((v) => [...stick].some((k) => move[k][0] === axis && move[k][1] === v)); io.paddle(axis, on[0] === on[1] ? 0.5 : on[1] ? 1 : 0); } };
+  joystick();
+  const down = (e) => {
+    if (e.key === 'F12' && e.ctrlKey) { e.preventDefault(); return apple.machine.reset(); }
+    if (/^F\d+$/.test(e.key) || e.metaKey) return;
+    e.preventDefault();
+    if (move[e.code]) { stick.add(e.code); return joystick(); }
+    if (e.key === 'Alt' || e.key === 'AltGraph') return io.buttonDown(e.code === 'AltRight' ? 1 : 0);
+    if (e.key === 'Shift') return e2 ? io.buttonDown(2) : undefined;
+    let k = special[e.key];
+    const letter = /^Key([A-Z])$/.exec(e.code);
+    if (e.ctrlKey && letter) k = letter[1].charCodeAt(0) - 64;
+    else if (k === undefined && e.key.length === 1) {
+      k = e.key.charCodeAt(0);
+      if (k > 126 || k < 32) k = letter ? letter[1].charCodeAt(0) + (e.shiftKey ? 0 : 32) : 0; // another keyboard layout
+      if (!e2 && k >= 97 && k <= 122) k -= 32;
+    }
+    if (k) io.keyDown(k);
+  };
+  addEventListener('keydown', down);
+  addEventListener('keyup', (e) => {
+    e.preventDefault();
+    if (move[e.code]) { stick.delete(e.code); joystick(); } else if (e.key === 'Alt' || e.key === 'AltGraph') io.buttonUp(e.code === 'AltRight' ? 1 : 0); else if (e.key === 'Shift') { if (e2) io.buttonUp(2); } else io.keyUp();
+  });
+  addEventListener('blur', () => { stick.clear(); joystick(); io.keyUp(); io.buttonUp(0); io.buttonUp(1); });
+}
+
+window.openInEmulator = async function (launch) {
+  try {
+    const file = launch.files[0], own = window.APPLE2_ROM;
+    const user = launch.bios ? checkRom(await get(launch.bios)) : null;
+    const { rom, e, enhanced } = user || { rom: bytes(own.system), e: false, enhanced: false };
+    apple = await window.createApple2({ canvas, system: rom, font: letters(bytes(own.font), e, enhanced), disk: bytes(own.disk), diskMore: bytes(own.diskMore), e, enhanced, onWrite: () => { wrote = true; } });
+    await insert(file, await get(file.url));
+    const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
+    fit();
+    addEventListener('resize', fit);
+    await sound().catch((x) => console.error('no sound: ' + x.message));
+    keys(e);
+    apple.machine.reset();
+    apple.machine.run();
+    canvas.focus();
+    window.__apple = apple;
+    window.__emuStarted = true;
+    say('Joystick: keypad 2 4 6 8, buttons: left and right Alt. Ctrl+F12: Reset');
+  } catch (e) {
+    console.error(e);
+    say('The game cannot be started: ' + (e && e.message ? e.message : e), true);
+  }
+};
+/** see plugins/README.md: the disk in its new state when a program has written to it (not .woz) */
+window.emuChanges = async () => {
+  if (!disk) return [];
+  const now = await disk.read();
+  if (now.length === disk.start.length && now.every((x, i) => x === disk.start[i])) return [];
+  const all = Uint8Array.from(disk.all);
+  all.set(now, disk.at);
+  return [{ name: disk.name, data: all, replaces: true }];
+};
+window.__emuReady = true;
+</script>
+</body>
+</html>

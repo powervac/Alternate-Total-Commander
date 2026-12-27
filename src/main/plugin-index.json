@@ -21,6 +21,40 @@
   "source": "https://github.com/EmulatorJS/libretro-uae"
  },
  {
+  "id": "apple2",
+  "name": "Apple II",
+  "version": "1.0.0",
+  "ext": [
+   "nib",
+   "woz",
+   "do",
+   "po",
+   "2mg",
+   "dsk"
+  ],
+  "menuExt": [
+   "hdv"
+  ],
+  "sizes": {
+   "dsk": [
+    143360
+   ],
+   "do": [
+    143360
+   ],
+   "po": [
+    143360,
+    819200
+   ],
+   "nib": [
+    232960
+   ]
+  },
+  "format": 3,
+  "license": "MIT",
+  "source": "https://github.com/whscullin/apple2js"
+ },
+ {
   "id": "atari",
   "name": "Atari 2600 / 5200 / 7800 / Lynx",
   "version": "1.0.0",
@@ -63,6 +97,20 @@
   "format": 1,
   "license": "GPL-2.0 (Atari800), all-permissive (AltirraOS, Altirra BASIC)",
   "source": "https://github.com/libretro/libretro-atari800 https://atari800.github.io"
+ },
+ {
+  "id": "bbc",
+  "name": "BBC Micro",
+  "version": "1.0.0",
+  "ext": [
+   "ssd",
+   "dsd",
+   "uef"
+  ],
+  "menuExt": [],
+  "format": 1,
+  "license": "GPL-3.0",
+  "source": "https://github.com/mattgodbolt/jsbeeb"
  },
  {
   "id": "c64",

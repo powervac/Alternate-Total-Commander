@@ -1,0 +1,20 @@
+{
+  "format": 3,
+  "version": "1.0.0",
+  "id": "apple2",
+  "name": "Apple II",
+  "title": "Apple II",
+  "ext": ["nib", "woz", "do", "po", "2mg", "dsk"],
+  "menuExt": ["hdv"],
+  "sizes": {
+    "dsk": [143360],
+    "do": [143360],
+    "po": [143360, 819200],
+    "nib": [232960]
+  },
+  "bios": {
+    "*": "apple2.rom"
+  },
+  "license": "MIT",
+  "source": "https://github.com/whscullin/apple2js"
+}

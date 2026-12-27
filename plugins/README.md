@@ -21,6 +21,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `ext` | Enter on such a file starts the plugin (one plugin per extension) |
 | `menuExt` | only through Files > Run in Emulator, for extensions that mean many things (zip, bin, exe) |
 | `magic` | how a file starts when other computers use the same extension: `{ "cas": ["46554a49"] }` (hex); a plugin that says nothing gets the rest |
+| `sizes` | the same by the length of the file, when nothing at its start tells: `{ "dsk": [143360] }`; a `.po` of another length is no disk and opens as before; needs `format: 3` |
 | `requires` | other plugins it needs; their files are served under the same address, its own files win |
 | `hidden` | a common part, not shown in the list, removed with the last plugin that needs it |
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |
@@ -56,6 +57,16 @@ core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (
 
 Cassettes, disks and BASIC programs run with the free C-BIOS and our own BASIC (`msx/basic.rom`, sources, limits and tests in `msx/rom/README.md`). With a BIOS
 chosen by the user the original BASIC is used instead.
+
+## BBC Micro (`bbc`)
+
+jsbeeb (GPL-3.0) from its npm package with a page of our own: Model B, 32 KB, disc drive. The package holds the ROMs of Acorn, which are not free: only the listed
+files are taken, never `public/roms`. The user chooses three ROMs (OS 1.20, BASIC, DFS); a cassette needs no DFS. Discs start with Shift+Break, cassettes with
+`CHAIN ""`. A disc that was written to is offered for saving.
+
+## Apple II (`apple2`)
+
+See `apple2/README.md`. Games that start by themselves need no ROM of Apple, programs in BASIC do.
 
 ## Native plugins (`dosbox`)
 

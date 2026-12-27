@@ -6,7 +6,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lynx', 'Boot ROM'], 'disksys.rom': ['Famicom Disk System', 'BIOS'], 'msx.rom': ['MSX (.cas, .dsk, .bas)', 'BIOS, 32 KB'], 'msxdisk.rom': ['MSX (.dsk)', 'Disk ROM, 16 KB'] };
+const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lynx', 'Boot ROM'], 'disksys.rom': ['Famicom Disk System', 'BIOS'], 'msx.rom': ['MSX (.cas, .dsk, .bas)', 'BIOS, 32 KB'], 'msxdisk.rom': ['MSX (.dsk)', 'Disk ROM, 16 KB'],
+  'bbc-os.rom': ['BBC Micro', 'Operating system (OS 1.20), 16 KB'], 'bbc-basic.rom': ['BBC Micro', 'BASIC, 16 KB'], 'bbc-dfs.rom': ['BBC Micro (.ssd, .dsd)', 'Disc ROM (DFS), 8 or 16 KB'],
+  'apple2.rom': ['Apple II', 'ROM: Apple II Plus, 12 KB, or Apple IIe, 16 KB'] };
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const MAX = 16e6;
 

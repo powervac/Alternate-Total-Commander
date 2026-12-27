@@ -32,7 +32,7 @@ const publicPart = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => !
 
 /** the short list inside the program */
 function makeIndex(list) {
-  const keep = ['id', 'name', 'version', 'ext', 'menuExt', 'magic', 'folders', 'dosPrograms', 'native', 'format', 'hidden', 'license', 'source'];
+  const keep = ['id', 'name', 'version', 'ext', 'menuExt', 'magic', 'sizes', 'folders', 'dosPrograms', 'native', 'format', 'hidden', 'license', 'source'];
   return list.map((m) => Object.fromEntries(keep.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])));
 }
 const indexText = () => JSON.stringify(makeIndex(ids().map(read)), null, 1) + '\n';

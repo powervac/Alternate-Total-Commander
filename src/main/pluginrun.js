@@ -96,16 +96,18 @@ async function nearZips(file) {
 
 /**
  * Different computers use the same extension (.cas: MSX and Atari). list = [{ id, magic: { cas: ["46554a49"] } }], magic = how such a file starts (hex).
- * -> the ids that fit: those whose start is right, else those that say nothing about this extension
+ * sizes = the lengths of such a file: { dsk: [143360] } (a disk of an Apple II has nothing at its start that tells).
+ * -> the ids that fit: those whose start or size is right, else those that say nothing about this extension
  */
 async function byContent(list, file) {
   const ext = extOf(file);
   const starts = (m) => [].concat((m.magic && Object.hasOwn(m.magic, ext) && m.magic[ext]) || []).map((x) => Buffer.from(String(x), 'hex')).filter((b) => b.length && b.length <= 64);
+  const sizes = (m) => [].concat((m.sizes && Object.hasOwn(m.sizes, ext) && m.sizes[ext]) || []);
   const h = await fsp.open(file, 'r');
-  let head;
-  try { const { buffer, bytesRead } = await h.read(Buffer.alloc(64), 0, 64, 0); head = buffer.subarray(0, bytesRead); } finally { await h.close(); }
-  const sure = list.filter((m) => starts(m).some((b) => head.subarray(0, b.length).equals(b)));
-  return (sure.length ? sure : list.filter((m) => !starts(m).length)).map((m) => m.id);
+  let head, size;
+  try { size = (await h.stat()).size; const { buffer, bytesRead } = await h.read(Buffer.alloc(64), 0, 64, 0); head = buffer.subarray(0, bytesRead); } finally { await h.close(); }
+  const sure = list.filter((m) => sizes(m).includes(size) || starts(m).some((b) => head.subarray(0, b.length).equals(b)));
+  return (sure.length ? sure : list.filter((m) => !starts(m).length && !sizes(m).length)).map((m) => m.id);
 }
 
 /** a DOS program? A Windows program starts with the same "MZ", but has a second header (PE, or NE for Windows 3) */

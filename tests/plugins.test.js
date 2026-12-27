@@ -117,7 +117,7 @@ test('addresses and ids', () => {
   for (const f of ['https://evil.example/a.zip', '//evil.example/a.zip', '../a.zip', 'a.exe', '', null]) assert.throws(() => fileUrl(cat, f), String(f));
   assert.throws(() => create({ dir: 'x', url: 'http://altcom.cc/plugins/catalog.json' }), /https/);
   for (const id of ['app', 'A', '..', 'a/b', '']) assert.ok(manifestProblem(manifest(id)), id);
-  assert.match(manifestProblem(manifest('ok', { format: 3 })), /newer version/);
+  assert.match(manifestProblem(manifest('ok', { format: 4 })), /newer version/);
   assert.ok(isNewer('1.0.10', '1.0.9') && !isNewer('1.0', '1.0.0'));
 });
 
@@ -216,6 +216,10 @@ test('computers with the same extension: the start of the file tells which one i
   assert.deepStrictEqual([await run.byContent(com, atari), await run.byContent(com, dos)], [['atari8'], ['dos']]);
   assert.deepStrictEqual([await run.isDosProgram(atari), await run.isDosProgram(dos)], [false, true]);
   assert.deepStrictEqual(await run.byContent([{ id: 'x', magic: { cas: ['', 'zz'] } }], file('f.cas', 'abc')), ['x']);
+  const disks = [{ id: 'msx' }, { id: 'apple2', sizes: { dsk: [143360], po: [143360] } }]; // the disk of an Apple II is known by its length
+  assert.deepStrictEqual(await run.byContent(disks, file('g.dsk', Buffer.alloc(143360))), ['apple2']);
+  assert.deepStrictEqual(await run.byContent(disks, file('h.dsk', Buffer.alloc(737280))), ['msx']);
+  assert.deepStrictEqual(await run.byContent(disks.slice(1), file('i.po', 'msgid ""')), []); // a translation
 });
 
 test('every emulator has a list of its keys', () => {
@@ -235,7 +239,7 @@ test('plugins/ and the list inside the program agree (node tools/plugins.js --in
     assert.strictEqual(manifestProblem(m), '', id);
     assert.ok(m.license && m.source, id + ': license and source');
     for (const f of m.fetch || []) assert.match(f.sha256 || '', /^[0-9a-f]{64}$/, f.url);
-    for (const x of m.ext || []) { const k = x + ((m.magic && m.magic[x]) || ''); assert.ok(!seen.has(k), `.${x}: ${id} and ${seen.get(k)}`); seen.set(k, id); }
+    for (const x of m.ext || []) { const k = x + ((m.magic && m.magic[x]) || (m.sizes && m.sizes[x]) || ''); assert.ok(!seen.has(k), `.${x}: ${id} and ${seen.get(k)}`); seen.set(k, id); }
     for (const v of Object.values(m.magic || {})) for (const h of v) assert.match(h, /^([0-9a-f]{2})+$/, id);
   }
 });

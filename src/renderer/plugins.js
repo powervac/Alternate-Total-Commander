@@ -107,9 +107,11 @@ function pluginDos(go32) {
   return [fast, ...all].find((x) => x && x.installed && x.ready) || fast || all[0];
 }
 
+/** does the extension alone not tell whether the plugin can take a file? */
+const pluginLooks = (x, ext) => !!((x.magic && x.magic[ext]) || (x.sizes && x.sizes[ext]));
 /** the plugins that fit the contents of a file (src/main/pluginrun.js, byContent) */
 async function pluginsFit(list, file) {
-  const ids = await api.pluginsByContent({ file, list: list.map((x) => ({ id: x.id, magic: x.magic })) });
+  const ids = await api.pluginsByContent({ file, list: list.map((x) => ({ id: x.id, magic: x.magic, sizes: x.sizes })) });
   return list.filter((x) => ids.includes(x.id));
 }
 
@@ -123,10 +125,12 @@ async function pluginOpen(name, getFile, local) {
   const takes = (list) => pluginState.filter((x) => !x.hidden && (x[list] || []).includes(ext));
   let all = ext ? takes('ext') : [], got = null;
   if (ext && !all.length) all = takes('newExt');
-  if (all.some((x) => x.magic && x.magic[ext])) { // computers with the same extension: the start of the file tells
+  if (all.some((x) => pluginLooks(x, ext))) { // computers with the same extension: the start of the file tells
     got = local ? { file: local } : await getFile();
     if (got.error) { msg(name, got.error); return true; }
+    const sized = all.every((x) => x.sizes && x.sizes[ext]);
     all = await pluginsFit(all, got.file);
+    if (!all.length && sized) return false; // .po, .do: another kind of file, not the disk of a computer
     if (!all.length) { msg(name, 'No emulator knows this type of file.'); return true; }
   }
   let p = all[0];
@@ -171,7 +175,7 @@ async function pluginChoose() {
   const ext = splitExt(it.name)[1].toLowerCase();
   let fits = pluginState.filter((p) => !p.hidden && (it.isDir ? p.folders : p.ext.includes(ext) || p.menuExt.includes(ext)));
   const file = P.join(pan.dir, it.name);
-  if (!it.isDir && fits.some((x) => x.magic && x.magic[ext])) fits = await pluginsFit(fits, file);
+  if (!it.isDir && fits.some((x) => pluginLooks(x, ext))) fits = await pluginsFit(fits, file);
   if (!fits.length) return msg('Run in Emulator', 'No emulator knows this type of file.');
   let p = fits[0];
   if (fits.length > 1) {

@@ -233,7 +233,11 @@ class Machine {
   bios(ad) {
     const z = this.z, carry = (on) => { z.f = on ? z.f | 1 : z.f & 0xfe; };
     switch (ad) {
-      case 0x0c: z.a = 255; break; // RDSLT: there are no other cartridges
+      case 0x0c: case 0x14: { // RDSLT, WRSLT
+        const g = this.pages.get(`${z.a & 3}-${z.a & 128 ? (z.a >> 2) & 3 : 0}-${z.h >> 6}`), i = z.hl & 0x3fff;
+        if (ad === 0x0c) z.a = this.now[z.h >> 6] === g ? this.flat[z.hl] : g ? g.data[i] : 255; else if (g && g.write === true) { g.data[i] = z.e; if (this.now[z.h >> 6] === g) this.flat[z.hl] = z.e; }
+        break;
+      }
       case 0x30: { // CALLF: the slot and the address are behind the call; page 1 only
         const r = z.pop(), s = this.flat[r], k = s & 3;
         this.calls = this.calls || []; this.calls.push([this.a8, k, this.sub[k]]);
@@ -242,6 +246,15 @@ class Machine {
         z.push((r + 3) & 65535); z.push(0x1f0); z.push(this.w(r + 1)); this.show();
         break;
       }
+      case 0x1c: { // CALSLT: the slot in IYH, the address in IX
+        const s = z.iy >> 8, k = s & 3, p = z.ix >> 14, keep = ~(3 << (p * 2));
+        this.jumps = this.jumps || []; this.jumps.push([this.a8, k, this.sub[k], p]);
+        if (s & 128) this.sub[k] = (this.sub[k] & keep) | (((s >> 2) & 3) << (p * 2));
+        this.a8 = (this.a8 & keep) | (k << (p * 2));
+        z.push(0x1f8); z.push(z.ix); this.show();
+        break;
+      }
+      case 0x1f8: { const [a8, k, sub, p] = this.jumps.pop(), m = 3 << (p * 2); this.a8 = (this.a8 & ~m) | (a8 & m); this.sub[k] = (this.sub[k] & ~m) | (sub & m); this.show(); break; }
       case 0x1f0: { const [a8, k, sub] = this.calls.pop(); this.a8 = (this.a8 & 0xf3) | (a8 & 0x0c); this.sub[k] = (this.sub[k] & 0xf3) | (sub & 0x0c); this.show(); break; }
       case 0x24: { // ENASLT
         const p = z.h >> 6, s = z.a & 3, keep = ~(3 << (p * 2));
@@ -275,7 +288,7 @@ class Machine {
       case 0xea: if (!this.tape) { carry(true); break; } while (this.at % 8) this.tape[this.at++] = 0; for (const x of CAS) this.tape[this.at++] = x; carry(false); break;
       case 0xed: this.tape[this.at++] = z.a; carry(false); break;
       case 0xf0: carry(true); break; // as the emulator does it
-      case 0x144: if (!this.diskRom) throw new Error('PHYDIO without a disk ROM'); this.sectors(); break;
+      case 0x144: if (this.flat[0xffa7] !== 0xc9 && !this.diskRom) z.push(0xffa7); else if (!this.diskRom) throw new Error('PHYDIO without a disk ROM'); else this.sectors(); break; // the hook
       default: z.a = 0; carry(false);
     }
     return true;
@@ -296,7 +309,7 @@ class Machine {
         if (this.idle) return this;
         continue;
       }
-      if (z.pc === 0x4010) { if (this.diskRom) throw new Error('4010h in spite of a disk ROM'); this.sectors(); z.pc = z.pop(); continue; }
+      if (z.pc === 0x4010 && this.flat[0x4010] === 0xed) { if (this.diskRom) throw new Error('4010h in spite of a disk ROM'); this.sectors(); z.pc = z.pop(); continue; }
       this.step();
     }
     throw new Error('BASIC does not come back, PC=' + z.pc.toString(16) + '\n' + this.screen().join('\n'));

@@ -371,43 +371,12 @@ static void close(u8 n) {
 void closeall_(void) { u8 i; for (i = 0; opened && i < SYS; i++) close(i); opened = opend = 0; }
 void close0_(void) { close(0); }
 
-/* the functions of a disk ROM (called at F37Dh) that machine code uses for its files: rbc = function, rde = FCB or address, rhl = records; ra, rhl = the answer.
- * Nothing stays open in between: the FCB says where to go on */
-static u16 dta;
-void bdos_(void) {
-  u8 i, fn = rbc, wr = fn == 0x15 || fn == 0x26; u8 *b = (u8 *)rde, *to; u16 n, k, z; unsigned long pos;
-  ra = 0;
-  if (fn == 0x1A) { dta = rde; return; }
-  if (fn == 0x0D || fn == 0x0E || fn == 0x10 || fn == 0x19) { rhl = 0; return; } /* reset, drive, close */
-  if (fn != 0x0F && fn != 0x14 && fn != 0x15 && fn != 0x16 && fn != 0x26 && fn != 0x27) { ra = 0xFF; rhl = 0xFF; return; }
-  close(0);
-  drive = *b ? *b - 1 : 0; dev = DSK;
-  for (i = 0; i < 11; i++) name[i] = b[i + 1];
-  if (fn == 0x16) open(0, OUT | RAW, 0);
-  else {
-    if (!dirfind()) { ra = 0xFF; rhl = 0xFF; return; }
-    open(0, wr ? INP | OUT | RND | RAW : INP | RAW, 0);
-  }
-  if (fn == 0x0F || fn == 0x16) {
-    W(b + 12) = 0; W(b + 14) = 128; *(unsigned long *)(b + 16) = f.size; b[32] = 0;
-    close(0); rhl = 0; return;
-  }
-  if (fn < 0x26) { n = 1; z = 128; pos = ((unsigned long)W(b + 12) << 7) + b[32]; }
-  else { n = rhl; z = W(b + 14); pos = *(unsigned long *)(b + 33); if (z >= 64) pos &= 0xFFFFFF; }
-  pos *= z; to = (u8 *)dta;
-  for (k = 0; k < n; k++) {
-    f.pos = pos;
-    if (!wr) {
-      if (pos >= f.size) { ra = 1; break; }
-      if (pos + z > f.size) { __builtin_memset(to, 0, z); ra = 1; }
-      rdn(to, z);
-    } else wrn(to, z);
-    to += z; pos += z;
-  }
-  if (wr) *(unsigned long *)(b + 16) = f.size;
-  close(0);
-  if (fn < 0x26) { if (k && !(b[32] = (b[32] + 1) & 127)) W(b + 12)++; rhl = ra; }
-  else { *(unsigned long *)(b + 33) += k; rhl = k; }       /* a small record has a number of 4 bytes, a big one of 3: the 4th is 0 then */
+/* the disk functions for machine code (dos.c) use the buffer and may change the FAT while files of BASIC are open */
+void dossync_(u8 after) {
+  u8 i;
+  if (W(0xF37E) != 0xFEBC) return;                     /* a loader runs, not BASIC */
+  if (!after) { sel(SYS); flushfat(); f.bsec = NONE; return; }
+  if (opend && !mdrive) for (i = 0; i < fatn; i++) { sector(fat0 + i, 0); oc((void *)(OFAT + ((u16)i << 9)), secbuf, 512); }
 }
 
 static u8 number(void) { u8 n; have('#'); n = evb(); if (n > maxf) error(52); return n; }

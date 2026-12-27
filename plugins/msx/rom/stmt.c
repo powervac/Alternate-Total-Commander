@@ -7,6 +7,7 @@ static u8 *evl[8];
 #define trig B(0xFF4D)
 #define ivl W(0xFF4E)
 #define inext W(0xFF50)
+extern u8 spj, spw;                                    /* sprites: the clock of the last meeting, one waits (rom.s) */
 void restart(void); void run(void);
 /* the number + 80h, then the text */
 static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8c" "Illegal direct" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x8f" "String too long" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x92" "Undefined user function" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x98" "Missing operand" "\x99" "Line buffer overflow" "\xb2" "FIELD overflow" "\xb3" "Internal error" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xb8" "Bad file name" "\xb9" "Direct statement in file" "\xba" "Sequential I/O only" "\xbb" "File not OPEN" "\xbc" "Bad FAT" "\xbd" "Bad file mode" "\xbe" "Bad drive name" "\xbf" "Bad sector number" "\xc0" "File still open" "\xc1" "File already exists" "\xc2" "Disk full" "\xc3" "Too many files" "\xc4" "Disk write protected" "\xc5" "Disk I/O error" "\xc6" "Disk offline" "\xc7" "Rename across disk";
@@ -17,7 +18,7 @@ u8 *line(u16 n) {
   for (p = (u8 *)0x8001; W(p); p = (u8 *)W(p)) if (W(p + 2) == n) return p;
   return 0;
 }
-void hook(u16 addr); void bdosset(void);
+void hook(u16 addr); void bdosset(void); void boot(void);
 static u8 *target(void) {
   static u8 c; static u8 *p;
   c = ch();
@@ -331,6 +332,8 @@ static void s_printc(void) {
   if (end) nl();
   chan = 0;
 }
+/* ON INTERVAL: the next time after now. The ones that have passed count as one */
+static void tick(void) { u16 k = JIFFY - inext; if (ivl && (int)k >= 0) inext = JIFFY + ivl - k % ivl; }
 static u8 state(void) { u8 c = ch(); tp++; return c == 0x95 ? 1 : c == 0xEB ? 0 : c == 0x90 ? 2 : (syn(), 0); }
 static void evset(u8 bit) {
   u8 s = state();
@@ -423,8 +426,11 @@ static void s_width(void) {
   static u8 n;
   n = evb();
   if (!n || n > (!SCRMOD && slot0(0x2D) ? 80 : 40)) fc();
-  if (SCRMOD) B(0xF3AF) = n > 32 ? 32 : n; else B(0xF3AE) = n;
-  if (SCRMOD < 2) { ra = SCRMOD; bios(0x5F); }
+  if (SCRMOD && n > 32) n = 32;
+  if (SCRMOD) B(0xF3AF) = n; else B(0xF3AE) = n;
+  if (SCRMOD > 1 || n == B(0xF3B0)) return;            /* the pictures of the letters and the registers of the screen stay as they are */
+  if ((n > 40) != (B(0xF3B0) > 40)) { ra = SCRMOD; bios(0x5F); return; }
+  B(0xF3B0) = n; raf = 0; bios(0xC3);
 }
 static void s_locate(void) {
   static u8 x, y, c;
@@ -583,10 +589,10 @@ void stmt2(u8 c) {
     case 0xC4: s_sound(); return;
     case 0xC5: s_screen(); return;
     case 0xC6: s_vpoke(); return;
-    case 0xC7: if (ch() == '$') { tp++; s_sprite(); } else evset(6); return;
+    case 0xC7: if (ch() == '$') { tp++; s_sprite(); } else { if (!(ev_on & 64)) { spw = 0; spj = B(0xFC9E); } evset(6); } return;
     case 0xC8: vdpset(); return;
     case 0xC9: baseset(); return;
-    case 0xCB: need(0xEF); JIFFY = evu(); return;
+    case 0xCB: need(0xEF); { u16 t = evu(); inext += t - JIFFY; if (spj == (u8)JIFFY) spj = t; JIFFY = t; } return; /* ON INTERVAL counts for itself */
     case 0xCC: s_key(); return;
     case 0xCD: s_maxfiles(); relayout();
     case 0xCE: if (ch() == 0x95 || *tp == 0xEB) tp++; return;
@@ -596,7 +602,7 @@ void stmt2(u8 c) {
       c = *tp++;
       if (c == 0x83) { s_midlet(); return; }
       if (c == 0xA3) { u8 n; need('('); n = evb(); need(')'); if (n > 4) fc(); evset(n); return; }
-      if (c == 0x85) { need('E'); need('R'); need(0xFF); need(0x94); evset(5); inext = JIFFY + ivl; return; }
+      if (c == 0x85) { need('E'); need('R'); need(0xFF); need(0x94); { u8 was = ev_on & 32; evset(5); if (!was) tick(); } return; }
   }
   tp--;
   syn();
@@ -604,8 +610,14 @@ void stmt2(u8 c) {
 
 void events(void) {
   static u8 i, m;
-  if (ev_on & 32 && ivl && (int)(JIFFY - inext) >= 0) { inext += ivl; if (!(ev_str & 32) && evl[5]) { ev_str |= 32; gosub(evl[5], 6); return; } }
-  if (ev_on & 64 && !(ev_str & 64) && B(0xF3E7) & 0x20 && evl[6]) { ev_str |= 64; gosub(evl[6], 7); return; }
+  if (ev_on & 32 && ivl) {
+    if ((u16)(inext - JIFFY) > ivl && (int)(JIFFY - inext) < 0) inext = JIFFY + ivl; /* machine code has changed the clock */
+    if ((int)(JIFFY - inext) >= 0 && !(ev_str & 32) && evl[5]) { tick(); ev_str |= 32; gosub(evl[5], 6); return; }
+  }
+  if (ev_on & 64) {                                    /* sprites: once in a picture, and one that comes while it is stopped waits */
+    if (B(0xF3E7) & 0x20 && spj != B(0xFC9E)) { spj = B(0xFC9E); spw = 1; }
+    if (spw && !(ev_str & 64) && evl[6]) { spw = 0; ev_str |= 64; gosub(evl[6], 7); return; }
+  }
   for (i = 0, m = 1; i < 5; i++, m <<= 1) if (ev_on & m && evl[i]) {
     ra = i; bios(0xD8);
     if (!(raf >> 8)) trig &= ~m; else if (!(trig & m) && !(ev_str & m)) { trig |= m; ev_str |= m; gosub(evl[i], i + 1); return; }
@@ -682,17 +694,18 @@ void main(void) {
   B(0x8000) = 0; W(0x8001) = 0;
   vartab = (u8 *)0x8003;
   for (i = 0; i < 10; i++) USRTAB[i] = 0x4018;
-  FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
+  W(0xFCBC) = 0; ATRBYT = FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
   B(0xF3AE) = 37; B(0xF3AF) = 32;
   if (slot0(0x2D) && slot0(0x2B) & 0x80) vreg(9, B(0xFFE8) | 2);   /* 50 pictures in a second: C-BIOS says so, but does not switch it on */
   ra = 0; bios(0x5F);
   tp = zero; ln = 0;
   basesp = (u16)himem - 0x100;
   W(0xF676) = 0x8001;                                  /* TXTTAB */
-  outs("Custom open source basic by Powervac\r\n");
   for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
   for (i = 0, m = fkeys; *m; m++) if (*m == '|') i = (i + 16) & 0xF0; else B(0xF87F + i++) = *m;
   if (!findslot(1)) { outs("16 KB of memory are missing"); for (;;); }
+  if (disk == 1) boot();                               /* the first sector of the disk may be a loader */
+  outs("Custom open source basic by Powervac\r\n");
   finit(); if (disk == 1) bdosset();
   layout();
   tp = zero;

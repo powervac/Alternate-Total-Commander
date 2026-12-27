@@ -488,8 +488,70 @@ test('F37Dh: machine code opens, reads and writes files of the disk', () => {
     '500 FOR I=0 TO 36:POKE &HD100+I,0:NEXT:FOR I=1 TO 11:POKE &HD100+I,ASC(MID$(F$,I,1)):NEXT:RETURN',
     '600 POKE &HD000,D-INT(D/256)*256:POKE &HD001,INT(D/256):POKE &HD002,H AND 255:POKE &HD003,H\\256:POKE &HD004,FN:A=USR(0):R=PEEK(&HD005):H=PEEK(&HD006)+256*PEEK(&HD007):RETURN'];
   const got = m.type(...lines.map((l, i) => `${i + 1}0 ${l}`), ...sub.map((l) => l.replace(/\bFN\b/g, 'N')), 'RUN');
-  assert.strictEqual(got, ' 0  301\n 0  3 5 5\n 1  38\n 1  0\n 0  1 1\n 1\n 1\n 255\n 0\n 0  2\n 255\n 16 ABCDEFGH\n' + OK);
+  assert.strictEqual(got, ' 0  301\n 0  3 5 5\n 1  38\n 1  0\n 0  1 1\n 0\n 1\n 255\n 0\n 0  2\n 0\n 16 ABCDEFGH\n' + OK);
   checkDisk(m.disk);
+});
+
+const boots = (hex, files, more = {}) => {
+  const d = emptyDisk(), m = started({ kind: 3, disk: d, ...more }); // the files are written by BASIC itself, then the machine starts again with the loader
+  m.type(...files);
+  d.set(m.disk); d.fill(0, 30, 512); d.set(Buffer.from(hex.replace(/ /g, ''), 'hex'), 30);
+  return d;
+};
+const TEXTDAT = ['OPEN "TEXT.DAT" FOR OUTPUT AS #1:FOR I=0 TO 298:PRINT #1,CHR$(65+I MOD 26);:NEXT:CLOSE'];
+// a loader that calls the function in D000h (C, DE, HL) after every key
+const ASKS = 'D0 FD2AC0FC DD219F00 CD1C00 ED4B00D0 ED5B02D0 2A04D0 CD7DF3 3206D0 2204D0 18DF';
+
+test('a disk starts with its first sector: the functions of the disk answer as those of an original', () => {
+  for (const more of [{}, { msx2: true, slots: { ram: '3-2' } }]) {
+    const disk = boots(ASKS, TEXTDAT, more), m = new Machine({ kind: 3, disk, ...more }).run();
+    assert.ok(m.idle && !m.log.includes('basic'));
+    const call = (c, de = 0xd100, hl = 0) => { m.w16(0xd000, c); m.w16(0xd002, de); m.w16(0xd004, hl); m.press(32); return m.r8(0xd006); };
+    const fcb = (name) => { for (let i = 0; i < 37; i++) m.w8(0xd100 + i, i && i < 12 ? name.charCodeAt(i - 1) : 0); };
+    const size = () => m.w(0xd110), at = (n) => m.r8(0xd100 + n), hl = () => m.w(0xd004), text = (a, n) => Buffer.from(m.mem.subarray(a, a + n)).toString('latin1');
+    fcb('TEXT    DAT');
+    assert.deepStrictEqual([call(0x1a, 0x9000), call(0x0f), size(), at(15), at(24)], [0, 0, 300, 3, 0x40]);
+    assert.deepStrictEqual([call(0x14), call(0x14), at(32), call(0x14), at(32), call(0x14), at(32)], [0, 0, 2, 0, 3, 1, 3]);
+    assert.strictEqual(m.r8(0x9000 + 44), 0);                      // the last record is filled with zeros
+    m.w8(0xd121, 1); assert.deepStrictEqual([call(0x21), at(32), text(0x9000, 3)], [0, 1, 'YZA']);
+    m.w16(0xd10e, 1); m.w16(0xd121, 298); assert.deepStrictEqual([call(0x27, 0xd100, 10), hl(), m.w(0xd121)], [1, 2, 300]);
+    assert.deepStrictEqual([call(0x23), at(33), call(0x10)], [0, 3, 0]);
+    // the memory of the caller lies in pages 0 and 1, where the ROMs are now
+    fcb('TEXT    DAT'); call(0x1a, 0x3ff0); call(0x0f); m.w16(0xd10e, 1);
+    assert.deepStrictEqual([call(0x27, 0xd100, 0x300), hl()], [1, 300]);
+    const ram = (p) => m.pages.get(`${more.slots ? '3-2' : '3-0'}-${p}`).data;
+    assert.deepStrictEqual([ram(0)[0x3ff0], ram(0)[0x3fff], ram(1)[0]], [65, 80, 81]);
+    // new files: written, longer, shorter, another name, away
+    fcb('new     bin'); assert.deepStrictEqual([call(0x16), text(0xd101, 11)], [0, 'new     bin']);
+    call(0x1a, 0x9000); m.w8(0xd121, 9); assert.deepStrictEqual([call(0x22), size(), call(0x10)], [0, 1280, 0]);
+    fcb('NEW     BIN'); call(0x0f); m.w16(0xd10e, 1); m.w8(0xd121, 100); assert.deepStrictEqual([call(0x26, 0xd100, 0), size(), call(0x10)], [0, 100, 0]);
+    assert.deepStrictEqual(Object.entries(checkDisk(m.disk)).map(([n, b]) => [n, b.length]), [['TEXT.DAT', 300], ['NEW.BIN', 100]]);
+    fcb('????????DAT'); assert.deepStrictEqual([call(0x11), text(0x9000, 12), call(0x12)], [0, '\x01TEXT    DAT', 255]);
+    fcb('NEW     BIN'); 'TEXT    DAT'.split('').forEach((c, i) => m.w8(0xd111 + i, c.charCodeAt(0))); assert.strictEqual(call(0x17), 255);
+    m.w8(0xd111, 65); assert.deepStrictEqual([call(0x17), Object.keys(checkDisk(m.disk))], [0, ['TEXT.DAT', 'AEXT.DAT']]);
+    fcb('????????DAT'); assert.deepStrictEqual([call(0x13), call(0x13), Object.keys(checkDisk(m.disk))], [0, 255, []]);
+    assert.deepStrictEqual([call(0x1b, 0), hl(), call(0x18), call(0x19), call(0x0e, 0), call(0x55)], [2, 713, 3, 0, 2, 0]);
+    assert.deepStrictEqual([call(0x2f, 0, 0x100), text(0x9003, 8), call(0x30, 1439, 0x100), Buffer.from(m.disk.subarray(1439 * 512 + 3)).toString('latin1', 0, 8)], [0, 'TESTDISK', 0, 'TESTDISK']);
+  }
+});
+
+test('a loader calls other slots, switches pages and goes back to BASIC', () => {
+  // sectors at 4010h into page 1; RDSLT, WRSLT; memory into page 1, the BIOS into page 0 (ENASLT); CALLF; PHYDIO; the answers from D100h on
+  const hex = 'D0 311FF5 210150 110E00 01F902 AF CD1040 78 3200D1 CD6BF3 210150 1100D2 014000 EDB0 CD68F3' +
+    '3A42F3 210341 1E77 CD1400 3A42F3 210341 CD0C00 3201D1 3A42F3 2640 CD2400 3A0341 3202D1' +
+    'FD2AC0FC DD214401 210190 110100 01F901 AF CD1C00 3A0190 3203D1 3AC1FC 2600 CD2400 3E2A CDA200 CD68F3 C32240';
+  for (const more of [{}, { msx2: true, slots: { ram: '3-2' } }]) {
+    const disk = boots(hex, TEXTDAT, more), m = new Machine({ kind: 3, disk, ...more }).run();
+    assert.strictEqual(m.log, '*Custom open source basic by Powervac\nOk\n');
+    assert.deepStrictEqual([0, 1, 2, 3].map((i) => m.r8(0xd100 + i)), [0, 0x77, 0x77, 0xf9]);
+    assert.deepStrictEqual(Buffer.from(m.mem.subarray(0xd200, 0xd240)), Buffer.from(disk.subarray(14 * 512, 14 * 512 + 64)));
+    assert.strictEqual(m.type('SAVE "X":FILES'), 'TEXT    .DAT X\n' + OK);
+    checkDisk(m.disk);
+  }
+  // the sector of every formatted disk, one without a program and one that looks for MSX-DOS, is not started
+  for (const h of ['C9', '00', 'D0 1100C1 C9' + Buffer.from('MSXDOS  SYS').toString('hex')]) assert.strictEqual(new Machine({ kind: 3, disk: boots(h, []) }).run().log, 'Custom open source basic by Powervac\nOk\n');
+  vm.runInContext('Object.assign(api, { startsItself });', box);
+  assert.deepStrictEqual([hex, 'C9', '00', 'D0C9' + Buffer.from('MSXDOS  SYS').toString('hex')].map((h) => box.api.startsItself(boots(h, []))), [true, false, false, false]);
 });
 
 test('small programs print what an original MSX2 prints (written down in openMSX)', () => {
@@ -794,4 +856,41 @@ test('ON INT(X) GOTO is not ON INTERVAL', () => {
     m.type('10 ON ' + on + ' GOTO 30,40', '20 PRINT "NONE":END', '30 PRINT "A":END', '40 PRINT "B"');
     assert.strictEqual(m.type('RUN').split('\n')[0].trim(), want, on);
   }
+});
+
+// ---- found with 18 BASIC games, each compared with the original ----
+/** RUN with a clock -> the lines that follow */
+const timed = (m) => { m.type('CLS'); for (const c of 'RUN\r') m.keys.push(c.charCodeAt(0)); m.run(3e7, 4000); const l = m.screen(); return l.slice(l.indexOf('RUN') + 1).map((x) => x.trimEnd()).filter(Boolean); };
+test('TIME= does not disturb ON INTERVAL; one that comes while it is stopped waits', () => {
+  const m = msx2();
+  m.type('10 DEFINT A-Z:ON INTERVAL=10 GOSUB 100:INTERVAL ON:TIME=0', '20 IF TIME<45 THEN 20', '30 TIME=0', '60 IF TIME<41 THEN 60',
+    '70 INTERVAL OFF:PRINT K;:FOR I=1 TO K:PRINT T(I)\\10;:NEXT:END', '100 K=K+1:T(K)=TIME:RETURN');
+  assert.strictEqual(timed(m)[0], ' 8  1  2  3  4  0  1  2  3');
+  m.type('NEW', '10 DEFINT A-Z:ON INTERVAL=10 GOSUB 100:INTERVAL ON:TIME=0', '20 IF TIME<25 THEN 20', '30 INTERVAL STOP', '40 IF TIME<65 THEN 40', '50 INTERVAL ON:A=K:A=A+0:B=K',
+    '60 IF TIME<85 THEN 60', '70 INTERVAL OFF:PRINT A;B;K:END', '100 K=K+1:RETURN');
+  assert.strictEqual(timed(m)[0], ' 3  3  5');
+});
+
+test('ON SPRITE: once in a picture, not for one from before SPRITE ON', () => {
+  const m = msx2();                                          // F3E7h: the status of the last picture, bit 5 = two sprites met
+  m.type('10 DEFINT A-Z:ON SPRITE GOSUB 100:POKE &HF3E7,32:TIME=0:SPRITE ON:A=K:A=K:PRINT K', '20 PRINT 0:TIME=0',
+    '30 IF TIME<20 THEN 30', '40 SPRITE OFF:PRINT K>9;K<24', '50 END', '100 K=K+1:RETURN');
+  assert.deepStrictEqual(timed(m), [' 0', ' 0', '-1 -1', 'Ok']);
+});
+
+test('DRAW goes on with the last colour; A and S stay for the next DRAW', () => {
+  const colour = (what) => { const m = started(); m.cls = () => {}; m.type('10 COLOR 7:SCREEN 2:CLS:' + what + ':DRAW"BM20,100R40":A=POINT(40,100):SCREEN 0:PRINT A'); return +m.type('RUN').match(/\d+/)[0]; };
+  assert.deepStrictEqual(['PSET(5,5),10', 'LINE(0,0)-(9,9),8,BF', 'CIRCLE(50,50),9,6', 'DRAW"C5R5"', 'PSET(5,5),10:PSET(6,6)', 'PSET(5,5),10:COLOR 3', 'PSET(5,5),10:CLS'].map(colour), [10, 8, 6, 5, 7, 3, 10]);
+  const m = started(); m.cls = () => {};
+  m.type('10 SCREEN 2:CLS:DRAW"S8A1":DRAW"BM20,100R20":A=POINT(20,60):B=POINT(20,59):C=POINT(21,100):SCREEN 0:PRINT A=C;A=B');
+  assert.strictEqual(m.type('RUN').match(/[- ]\d [- ]?\d/)[0], ' 0  0');
+});
+
+test('WIDTH leaves the pictures of the letters and the registers of the screen', () => {
+  const m = started(), mode = m.mode.bind(m); let n = 0;      // only the change between 40 and 80 columns starts the screen anew
+  m.mode = (x) => { n++; mode(x); };
+  m.type('10 SCREEN 1:WIDTH 30:WIDTH 26:PRINT "OK"');
+  m.type('RUN');
+  assert.strictEqual(n, 1);
+  assert.strictEqual(m.r8(0xf3b0), 26);
 });

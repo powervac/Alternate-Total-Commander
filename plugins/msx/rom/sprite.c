@@ -95,13 +95,13 @@ void s_draw_(void) {
   static const signed char dirs[] = { 0, -1, 1, -1, 1, 0, 1, 1, 0, 1, -1, 1, -1, 0, -1, -1 };
   static const char names[] = "UERFDGLH";
   if (SCRMOD < 2) error(5); evs(); mp = a.u.s.p; me = mp + a.u.s.n;
-  col = mask(FORCLR); LOGOPR = 0; sc = 4; ang = 0; blank = stay = 0;
+  col = mask(ATRBYT); LOGOPR = 0; sc = B(0xFCBD); if (!sc) sc = 4; ang = B(0xFCBC) & 3; blank = stay = 0; /* A and S stay for the next DRAW */
   while ((c = mch())) {
     if (c == 'B') { blank = 1; continue; }
     if (c == 'N') { stay = 1; continue; }
-    if (c == 'C') { col = mask(mnum(15)); continue; }
-    if (c == 'S') { sc = mnum(4); if (!sc) sc = 4; continue; }
-    if (c == 'A') { ang = mnum(0) & 3; continue; }
+    if (c == 'C') { ATRBYT = col = mask(mnum(15)); continue; }
+    if (c == 'S') { sc = mnum(4); if (!sc) sc = 4; B(0xFCBD) = sc; continue; }
+    if (c == 'A') { B(0xFCBC) = ang = mnum(0) & 3; continue; }
     if (c == 'M') {
       static u8 rel;
       while (mp < me && *mp == ' ') mp++;
@@ -130,6 +130,7 @@ void s_color_(void) {
   if (c == '=') error(5);
   if (c != ',') FORCLR = mask(evb());
   if (have(',')) { if (ch() != ',') BAKCLR = mask(evb()); if (have(',')) B(0xF3EB) = mask(evb()); }
+  ATRBYT = FORCLR;
   if (SCRMOD > 4) { vreg(7, SCRMOD == 8 ? B(0xF3EB) : (FORCLR << 4) | (B(0xF3EB) & 15)); return; }
   ra = SCRMOD; bios(0x62);
 }

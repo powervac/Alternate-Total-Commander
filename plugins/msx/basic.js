@@ -251,6 +251,8 @@ function diskFiles(d) {
   return files;
 }
 const hasAutoexec = (d) => Object.keys(diskFiles(d)).some((n) => n === 'AUTOEXEC.BAS');
+/** has the disk a loader of its own in the first sector? The usual one only looks for MSXDOS.SYS. The same rule as boot_() in rom/dos.c */
+const startsItself = (d) => (d[0] === 0xeb || d[0] === 0xe9) && ![0, 0xc9, 0xff, 0xe5, 0xf6].includes(d[30]) && !String.fromCharCode(...d.subarray(30, 512)).includes('MSXDOS');
 /** programs that were saved as a text (SAVE "X",A) get the short form in place: it is read faster */
 function diskForOurs(disk) {
   const d = disk.slice();

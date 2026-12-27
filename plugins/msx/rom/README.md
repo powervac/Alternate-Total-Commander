@@ -29,9 +29,10 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 | `sprite.c` | SCREEN, COLOR, pages, sprites, VPOKE, DRAW, CALL, the entries for machine code |
 | `play.c`, `music.c` | PLAY and SOUND; the part in the interrupt, three voices |
 | `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
+| `dos.c`, `boot.s` | the disk functions for machine code; disks that start with their first sector |
 | `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
-`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one has only the entries for machine code) of 16 KB for page 1 of another slot, as a
+`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one has the entries for machine code, `dos.c` and `boot.s`) of 16 KB for page 1 of another slot, as a
 cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); they begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
 `build.js`.
 
@@ -59,8 +60,11 @@ command line, 3 = the command line on a machine with a disk.
 - The numbers of the disk errors (50 to 71) were written down from memory of the manuals and not checked against an original.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
   542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
-- Machine code finds the disk functions at F37Dh when the page gives the disk: open, close, create, read and write in sequence or by records (0Fh, 10h, 14h, 15h, 16h, 1Ah, 26h, 27h). The others
-  answer FFh. MSX-DOS itself does not run.
+- Machine code finds the disk functions at F37Dh when the page gives the disk: reading and writing in sequence, at random and by blocks, search, delete, rename,
+  free room, whole sectors, the console (00h-1Bh, 21h-24h, 26h-28h, 2Fh, 30h). An unknown one answers 0. MSX-DOS itself does not run.
+- A disk may start with its first sector (`boot.s`). The loader finds what the ROM of a disk drive gives: the first 512 bytes of the disk at C000h, C01Eh called twice (the second time with
+  the carry flag, HL = F323h, DE = F368h and memory in page 0), F365h-F37Fh, the functions above, sectors at 4010h and PHYDIO, 000Ch, 0014h, 001Ch, 0024h, 0030h, 0038h in memory;
+  4022h or RET starts BASIC. Below F380h it has memory up to EB00h. The usual first sector, which only looks for MSXDOS.SYS, is not started: such a disk goes straight to BASIC.
 - A `.bas` file gets the other files of its folder on its disk (`siblings` in plugin.json, `filesForDisk` in basic.js): up to 600 KB, the ones it names first. Other `.bas` files are not among them.
 - The page gives Japanese programs (it looks at their texts) the Japanese letters of C-BIOS (`../font_jp.bin`, BSD licence, see `cbios.txt`) and on the MSX2 60 pictures in a second.
 - SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases

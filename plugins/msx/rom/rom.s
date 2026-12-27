@@ -18,6 +18,8 @@ _cf2::	.ds 1
 _bank::	.ds 1			; the bank in page 1: 0-3
 _on::	.ds 2			; ocopy: how many bytes
 spsave:	.ds 2
+_spj::	.ds 1			; ON SPRITE (stmt.c)
+_spw::	.ds 1
 	.area _HDR (ABS)
 	.org 0x0000
 	jp 0x0000
@@ -167,12 +169,14 @@ _bdosin::
 	push af
 	xor a
 	call bankto
-	call _bdos
+	call _dos
 	pop af
 	call bankto
 	ld hl, #_pbios
 	call setp0
 	ei
+	ld bc, (_rbc)
+	ld de, (_rde)
 	ld hl, (_rhl)
 	ld a, (_ra)
 	ret
@@ -301,7 +305,7 @@ _bdosset::
 	inc hl
 	ld (hl), #0xC9
 	ret
-start:	di
+start::	di
 	ld sp, #STK
 	ld hl, #0xF41F		; the variables of this program lie in KBUF
 	ld de, #0xF420
@@ -580,7 +584,7 @@ _vouts::
 	ret
 
 ; page 1 gets the bank A. Keeps BC, DE
-bankto:	push bc
+bankto::	push bc
 	ld (_bank), a
 	ld hl, #_prom
 	or a
@@ -597,6 +601,9 @@ bankto:	push bc
 	ret
 
 ; a function of another bank; its arguments and its result are in registers
+far5:	push af
+	ld a, #4
+	jr far
 far4:	push af
 	ld a, #3
 	jr far
@@ -626,6 +633,11 @@ far:	push hl
 	.globl name'_
 name::	ld iy, #name'_
 	jp far2
+	.endm
+	.macro bank5 name
+	.globl name'_
+name::	ld iy, #name'_
+	jp far5
 	.endm
 	.macro bank4 name
 	.globl name'_
@@ -686,7 +698,17 @@ name::	ld iy, #name'_
 	bank3 _crunch
 	bank3 _listline
 	bank3 _s_open
-	bank3 _bdos
+	.area _FIX
+	bank5 _dos
+	bank5 _boot
+; under a loader (boot.s)
+dosgo::	ld a, #4
+	call bankto
+	jp _dos
+	.area _CODE5		; only dos.c calls these
+	bank3 _dossync
+	bank3 _dphy
+	.area _CODE
 	bank2 _entry
 	bank3 _s_close
 	bank3 _s_field
@@ -766,6 +788,7 @@ tape:	push ix
 	ret
 
 ; u8 phydio(u16 sector, u8 *to): 0 = done, else the number of the error + 1. rbc: drive, 1 = write; disk = 2: through the BIOS
+_dphy_::
 _phydio::
 	push ix
 	push iy

@@ -85,7 +85,7 @@ u8 mask_(u8 c) {                                 /* SCREEN 6 takes 0 to 31 and d
   if (c > (SCRMOD == 6 ? 31 : 15)) fc();
   return SCRMOD == 6 ? c & 3 : c;
 }
-static u8 colour(u8 c) { if (have(',') && ch() != ',') c = evb(); return mask(c); }
+static u8 colour(u8 c) { if (have(',') && ch() != ',') c = evb(); return ATRBYT = mask(c); }
 void s_pset_(u8 c) { gmode(); xy_(); c = colour(c); LOGOPR = 0; if (SCRMOD > 4 && have(',')) logop(); pset(gx, gy, c); }
 void s_line_(void) {                                    /* what lies outside goes to the edge of the screen: LINE (-9,-9)-(300,300),,B is a frame */
   static int x, y; static u8 c, filled;
@@ -242,6 +242,7 @@ void grpout_(u8 c) {
   if (SCRMOD < 2) error(5);
   if (c == 13) { gx = 0; gy += 8; return; }
   if (c < 32) return;
+  ATRBYT = FORCLR;
   if (gx > SW - 8) { gx = 0; gy += 8; }
   f = (slot0(4) | (slot0(5) << 8)) + ((u16)c << 3);
   if (SCRMOD > 4) { char2(gx, gy, f); gx += 8; return; }

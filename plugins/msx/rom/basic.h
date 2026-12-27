@@ -43,6 +43,7 @@ void text(void);
 u8 *var(u8 create);
 extern u8 vt;
 #define SCRMOD B(0xFCAF)
+#define ATRBYT B(0xF3F2)                 /* the colour that was used last: DRAW goes on with it */
 #define FORCLR B(0xF3E9)
 #define BAKCLR B(0xF3EA)
 #define JIFFY W(0xFC9E)

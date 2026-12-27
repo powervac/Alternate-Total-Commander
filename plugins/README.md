@@ -27,7 +27,7 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `ejs` | for `requires: ["ejs"]`: extension -> system of EmulatorJS, `*` = all others |
 | `threads` | the core needs SharedArrayBuffer |
 | `bios`, `biosNeeded` | extension -> the name the emulator knows the BIOS file by, a list of names when it needs several files: the page gets the others in `launch.moreBios` (the user chooses any file for it in Configuration > Download additional software and it is copied to user/bios; its label is in pluginbios.js); extensions that do not start without it |
-| `machines` | models of one computer, each with its own BIOS (`option`, `biosOption` of the core, `list`); `words` in the name of a game choose one, else `first` |
+| `machines` | models of one computer, each with its own BIOS (`option`, `biosOption` of the core, `list`); `words` in the name of a game choose one, else `first`; `options` of a model are settings of the core for it (Amiga 500: exact timing of the processor, demos need it) |
 | `keyboard` | a home computer: every key goes to it, without the hotkeys of RetroArch; arrows, Ctrl and Alt are the joystick too (page `ejs`) |
 | `maxSkew` | how much faster or slower (0.12 = 12 %) a game may run so that each of its pictures is one picture of the screen: arcade machines with 55 Hz jerk on 60 Hz otherwise |
 | `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |

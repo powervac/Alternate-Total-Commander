@@ -146,3 +146,23 @@ test('only archives with the name of a set are offered to an arcade game', async
   fs.mkdirSync(path.join(d, 'dir.zip'));
   assert.deepStrictEqual((await nearZips(path.join(d, 'game.zip'))).map((f) => path.basename(f)), ['neogeo.zip']);
 });
+
+// what the core gets as its settings on the start of a game
+async function coreSettings(id, launchOptions, saved) {
+  const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins', id, 'plugin.json'), 'utf8'));
+  const w = { console, sessionStorage: { getItem: () => null, removeItem() {} }, localStorage: {}, fetch: async () => ({ json: async () => plugin }),
+    document: { createElement: () => ({}), body: { appendChild() {} } }, AudioNode: class {}, EJS_GameManager: class {}, setInterval, addEventListener() {} };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(page)[1], w);
+  await w.openInEmulator({ files: [{ name: 'Demo.adf', url: '/f' }], bios: '/b', options: launchOptions });
+  w.EJS_emulator = { getCoreSettings: () => saved };
+  return w.EJS_emulator.getCoreSettings();
+}
+test('the first start of a game gets the settings too, an Amiga 500 with the exact timing of its processor', async () => {
+  const first = await coreSettings('amiga', { puae_model: 'A500', puae_kickstart: 'kick34005.A500' }, '');
+  for (const line of ['puae_model = "A500"', 'puae_kickstart = "kick34005.A500"', 'puae_cpu_compatibility = "exact"']) assert.ok(first.split('\n').includes(line), line);
+  assert.doesNotMatch(await coreSettings('amiga', { puae_model: 'A1200' }, ''), /cpu_compatibility/);
+  assert.strictEqual(await coreSettings('amiga', { puae_model: 'A500' }, 'saved = "1"\n'), 'saved = "1"\n');
+  assert.match(await coreSettings('c64', undefined, ''), /keyboardInput = "enabled"/);
+});

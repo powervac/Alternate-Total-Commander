@@ -341,13 +341,15 @@ static u8 *evline(void) { static u8 *p; u8 c = ch(); if (c != 0x0E && c != 0x0D)
 static void s_on(void) {
   u8 c = ch(), n, i; u8 *p;
   if (c == 0xA6) { tp++; need(0x89); if (ch() == 0x0E && !W(tp + 1)) { tp += 3; errtp = 0; if (inerr) { ln = errln; throw_(); } return; } p = target(); if (!p) error(8); errtp = p; return; }
-  if (c == 0xFF && tp[1] == 0x85) {                    /* INTERVAL, crunched as INT E R VAL */
-    tp += 2; need('E'); need('R'); need(0xFF); need(0x94); need(0xEF); ivl = evu(); if (!ivl) fc(); need(0x8D); evl[5] = evline(); inext = JIFFY + ivl; return;
+  p = tp;
+  if (c == 0xFF && tp[1] == 0x85 && (tp += 2, ch()) == 'E') {   /* INTERVAL, crunched as INT E R VAL; but ON INT(X) GOTO */
+    tp++; need('R'); need(0xFF); need(0x94); need(0xEF); ivl = evu(); if (!ivl) fc(); need(0x8D); evl[5] = evline(); inext = JIFFY + ivl; return;
   }
   if (c == 0xFF && tp[1] == 0xA3) { tp += 2; need(0x8D); for (i = 0; i < 5; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evl[i] = evline(); if (!have(',')) break; } return; }
   if (c == 0xC7) { tp++; need(0x8D); evl[6] = evline(); return; }
   if (c == 0x90) { tp++; need(0x8D); evl[7] = evline(); return; }
   if (c == 0xCC) { tp++; need(0x8D); for (i = 0; i < 10; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evk[i] = (u16)evline(); if (!have(',')) break; } return; }
+  tp = p;
   n = evb();
   c = ch(); tp++;
   if (c != 0x89 && c != 0x8D) syn();

@@ -304,6 +304,23 @@ function newDisk(files = {}) {
 }
 
 /**
+ * The files beside a program that go on its disk, because it may load them (BLOAD "ALIEN.SCR",S). beside = [{ name, size }] -> [{ at: the number in beside,
+ * name: as it is on the disk, named: the program has the name in quotes }], the named ones first, and only what leaves some room for files that are written.
+ */
+function filesForDisk(program, beside) {
+  let text = '', room = 600 * 1024;
+  for (const b of program) text += String.fromCharCode(b);
+  text = text.toUpperCase();
+  const seen = new Set(['AUTOEXEC.BAS']);
+  return beside.map((f, at) => ({ at, size: f.size, name: f.name.toUpperCase() }))
+    .filter((f) => /^[A-Z0-9_$#&!%'(){}@^~-]{1,8}(\.[A-Z0-9_$#&!%'(){}@^~-]{1,3})?$/.test(f.name) && !seen.has(f.name) && seen.add(f.name))
+    .map(({ at, size, name }) => ({ at, size, name, named: text.includes('"' + name + '"') || text.includes(':' + name + '"') }))
+    .sort((a, b) => b.named - a.named)
+    .filter((f) => f.size <= room && (room -= Math.ceil(f.size / 1024) * 1024) >= 0)
+    .slice(0, 90).map(({ at, name, named }) => ({ at, name, named }));
+}
+
+/**
  * C-BIOS 0.23 with a better keyboard: it takes ; : ' " and ` for the function keys F3 to F5 (it only counts the rows of the key matrix, and the counter
  * starts again for the rows 6 to 10), and HOME, INS, DEL and SELECT have wrong codes or none. Another version stays as it is.
  */

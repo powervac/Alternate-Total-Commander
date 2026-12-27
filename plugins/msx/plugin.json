@@ -1,12 +1,13 @@
 {
   "format": 1,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
   "title": "MSX",
   "startLabel": "Start BASIC",
   "ext": ["mx1", "mx2", "cas", "dsk"],
   "menuExt": ["rom", "bas"],
+  "siblings": ["bas"],
   "bios": {
     "cas": "msx.rom",
     "bas": "msx.rom",

@@ -773,3 +773,25 @@ test('page: which programs need an MSX2', () => {
   assert.strictEqual(box.api.tapeWantsMsx2(tapeForOurs(basicTape(latin('10 SCREEN 1')))), false);
   assert.match(box.api.OUR_MACHINE2, /V9938[\s\S]*128kB[\s\S]*slot 3=1[\s\S]*cbios_logo_msx2\.rom[\s\S]*cbios_sub\.rom/);
 });
+
+test('files beside a program: those with a name for the MSX go on its disk, the ones it names first, and never more than fits', () => {
+  vm.runInContext('Object.assign(api, { filesForDisk });', box);
+  const pick = (text, files) => Array.from(box.api.filesForDisk(latin(text), files.map(([name, size]) => ({ name, size }))), (f) => f.name + (f.named ? '!' : ''));
+  assert.deepStrictEqual(pick('10 BLOAD"A:alien.scr",S:BLOAD"MIRA",R', [['note.txt', 10], ['Alien.scr', 16391], ['MIRA', 5], ['a long name.txt', 5], ['x.jpeg', 5], ['autoexec.bas', 5]]), ['ALIEN.SCR!', 'MIRA!', 'NOTE.TXT']);
+  assert.deepStrictEqual(pick('10 BLOAD"B.BIN"', [['A.BIN', 500 * 1024], ['B.BIN', 200 * 1024], ['C.BIN', 1000]]), ['B.BIN!', 'C.BIN']);
+  assert.strictEqual(pick('10 END', Array.from({ length: 200 }, (_, i) => ['F' + i, 10])).length, 90);
+});
+
+test('a program shows the picture that lies beside it', () => {
+  const pic = Uint8Array.from([0xfe, 0, 0x18, 2, 0x18, 0, 0, 65, 66, 67]);
+  const m = msx2({ kind: 1, disk: diskForOurs(newDisk({ 'AUTOEXEC.BAS': latin('10 BLOAD"A:P.SCR",S\r\n20 PRINT VPEEK(&H1800);VPEEK(&H1802)\r\n'), 'P.SCR': pic })) });
+  assert.match(m.screen().join('\n'), /65 +67/);
+});
+
+test('ON INT(X) GOTO is not ON INTERVAL', () => {
+  for (const [on, want] of [['INT (1.5)+1', 'B'], ['INT(2.5)', 'B'], ['INT (RND(1)*0)+1', 'A'], ['INT(-1)', 'Illegal function call in 10']]) {
+    const m = msx2();
+    m.type('10 ON ' + on + ' GOTO 30,40', '20 PRINT "NONE":END', '30 PRINT "A":END', '40 PRINT "B"');
+    assert.strictEqual(m.type('RUN').split('\n')[0].trim(), want, on);
+  }
+});

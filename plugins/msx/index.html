@@ -52,7 +52,9 @@ window.openInEmulator = async function (launch) {
     const basic = /\.bas$/i.test(game.name);
     const file = empty ? null : await get(game.url);
     // our own BASIC has a disk for a program and for the command line, so that it can write files; a program that is too long for it comes from a tape
-    const made = empty ? newDisk() : basic && !launch.bios ? newDisk({ 'AUTOEXEC.BAS': file }) : null;
+    const more = basic ? await beside(file, launch.files.slice(1)) : null;
+    if (more && more.named) launch.bios = null;        // it loads files of its folder: from a disk, which the BIOS of the user does not have here
+    const made = empty ? newDisk() : basic && !launch.bios ? newDisk({ 'AUTOEXEC.BAS': file, ...more.files }) || newDisk({ 'AUTOEXEC.BAS': file }) : null;
     const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom').replace(/\.bas$/i, made ? '.dsk' : '.cas');
     const data = made || (basic ? basicTape(file) : file);
     put(rom, data);
@@ -117,6 +119,13 @@ window.openInEmulator = async function (launch) {
     msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
   }
 };
+/** the files of the folder of a program -> { files: { NAME.EXT: bytes }, named: it says the name of one of them } */
+async function beside(program, list) {
+  const known = await Promise.all(list.map(async (f) => ({ name: f.name, size: +(await fetch(f.url, { method: 'HEAD' })).headers.get('content-length') })));
+  const take = filesForDisk(program, known), files = {};
+  await Promise.all(take.map(async (t) => { const b = await get(list[t.at].url); files[t.name] = b; }));
+  return { files, named: take.some((t) => t.named) };
+}
 // ---- what was written ----
 let left = null, opened = '';
 /**

@@ -61,6 +61,7 @@ command line, 3 = the command line on a machine with a disk.
   542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
 - Machine code finds the disk functions at F37Dh when the page gives the disk: open, close, create, read and write in sequence or by records (0Fh, 10h, 14h, 15h, 16h, 1Ah, 26h, 27h). The others
   answer FFh. MSX-DOS itself does not run.
+- A `.bas` file gets the other files of its folder on its disk (`siblings` in plugin.json, `filesForDisk` in basic.js): up to 600 KB, the ones it names first. Other `.bas` files are not among them.
 - The page gives Japanese programs (it looks at their texts) the Japanese letters of C-BIOS (`../font_jp.bin`, BSD licence, see `cbios.txt`) and on the MSX2 60 pictures in a second.
 - SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases
   seen: 2.5 units of the last digit for TAN and ATN). The original is less exact in places: it prints 2.7182818284588 for EXP(1), this BASIC 2.718281828459. A single-precision 999999.5

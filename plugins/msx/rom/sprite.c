@@ -64,7 +64,8 @@ void s_sprite_(void) {
   static u16 ad; static u8 i, n;
   need('('); n = evb(); need(')'); need(0xEF); evs(); if (!SCRMOD) fc();
   if (B(0xF3E0) & 2) { ad = sprpt() + ((u16)(n & 63) << 5); n = 32; } else { ad = sprpt() + ((u16)n << 3); n = 8; }
-  for (i = 0; i < n; i++) vput(ad + i, i < a.u.s.n ? a.u.s.p[i] : 0);
+  i = a.u.s.n < n ? a.u.s.n : n; if (i) vcopy(ad, a.u.s.p, i);   /* in one piece */
+  for (; i < n; i++) vput(ad + i, 0);
 }
 
 /* two functions for texts that found no room in expr.c */

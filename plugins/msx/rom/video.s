@@ -177,9 +177,8 @@ _fill8::
 ; u8 same8(u16 ad, int step, u8 max): how many of the next bytes are the same as pp, pk
 _same8::
 	pop iy
+	dec sp			; B = max; what lies above it on the stack is never below SP: an interrupt would write there
 	pop bc
-	dec sp
-	ld b, c
 	ld c, #0
 	inc b
 1$:	dec b

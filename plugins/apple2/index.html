@@ -13,6 +13,7 @@
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="1" width="592" height="416" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="msg">Loading...</div>
+<script src="state.js"></script>
 <script src="rom.js"></script>
 <script src="apple2.js"></script>
 <script>
@@ -131,13 +132,26 @@ function keys(e2) {
   addEventListener('blur', () => { stick.clear(); joystick(); io.keyUp(); io.buttonUp(0); io.buttonUp(1); });
 }
 
+// The state (state.js: F7, F8). The card for hard disks answers with a promise, because it reads its blocks one by one
+async function saveState() {
+  const s = apple.machine.getState();
+  s.io = { ...s.io, cards: await Promise.all(s.io.cards) };
+  return { machine: s };
+}
+async function loadState(s) {
+  const run = apple.machine.isRunning();
+  apple.machine.stop();
+  try { apple.machine.setState(s.machine); } finally { if (run) apple.machine.run(); }
+}
+
 window.openInEmulator = async function (launch) {
   try {
     const file = launch.files[0], own = window.APPLE2_ROM;
     const user = launch.bios ? checkRom(await get(launch.bios)) : null;
     const { rom, e, enhanced } = user || { rom: bytes(own.system), e: false, enhanced: false };
     apple = await window.createApple2({ canvas, system: rom, font: letters(bytes(own.font), e, enhanced), disk: bytes(own.disk), diskMore: bytes(own.diskMore), e, enhanced, onWrite: () => { wrote = true; } });
-    await insert(file, await get(file.url));
+    const data = await get(file.url);
+    await insert(file, data);
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);
@@ -147,6 +161,7 @@ window.openInEmulator = async function (launch) {
     apple.machine.run();
     canvas.focus();
     window.__apple = apple;
+    emuStates({ id: emuStates.sum(data) + (user ? '-' + emuStates.sum(rom) : ''), save: saveState, load: loadState });
     window.__emuStarted = true;
     say('Joystick: keypad 2 4 6 8, buttons: left and right Alt. Ctrl+F12: Reset');
   } catch (e) {

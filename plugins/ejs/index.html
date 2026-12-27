@@ -12,6 +12,7 @@
 </head>
 <body>
 <div id="wrap"><div id="game"></div></div>
+<script src="state.js"></script>
 <script>
 // Host page of the plugins that run on EmulatorJS (GPL-3.0). It is served for every plugin that "requires" ejs; the core and the settings
 // come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads, keepZip, newerCore, noBios }.
@@ -32,8 +33,26 @@ function volumeOf(emu) {
   };
 }
 
+// The state (state.js: F7, F8). It fits only the core and the model that it was saved with.
+async function keepStates(launch, plugin) {
+  const gm = window.EJS_emulator.gameManager, file = launch.files[0];
+  if (!gm.supportsStates()) return;
+  const kind = JSON.stringify([window.EJS_core, !!launch.bios, launch.options || {}]);
+  // the folder of a DOS game is packed anew at every start and may have changed: it goes by its name
+  const id = plugin.dosPrograms ? 'dos-' + launch.name : emuStates.sum(new Uint8Array(await (await fetch(file.url)).arrayBuffer()));
+  const through = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+  emuStates({
+    id,
+    save: async () => ({ kind, state: await through(gm.getState(), new CompressionStream('gzip')) }),
+    load: async (s) => {
+      if (s.kind !== kind) throw new Error('it was saved with another model or BIOS');
+      gm.loadState(await through(s.state, new DecompressionStream('gzip')));
+    }
+  });
+}
+
 // Without the BIOS of the user (noBios in plugin.json) a free one is used, which needs long to start: the first "frames" run at full speed.
-function fastStart(frames) {
+function fastStart(frames, then) {
   const note = document.createElement('div');
   note.id = 'boot';
   note.textContent = 'Starting, please wait...';
@@ -46,7 +65,25 @@ function fastStart(frames) {
     clearInterval(t);
     gm.toggleFastForward(0);
     note.remove();
+    then();
   }, 50);
+}
+
+// While the computer reads its disk it works as fast as this one can. The drive itself stays as exact as it was, so protected disks and loaders of their own go
+// on working. The core does not tell when it reads, but the head of the drive moves then: drive in plugin.json says where the core keeps its position
+// and the switches of the sound channels (valid for exactly the core that is pinned there: plugins/README.md). One second (50 pictures) without a move, or music
+// while it loads, and the program runs at its own speed again.
+function quickLoading({ head: at, sound }, start) {
+  const emu = window.EJS_emulator, gm = emu.gameManager;
+  let head = 0, last = start, on = false;             // the first pictures: the computer starts
+  const t = setInterval(() => {
+    const now = gm.getFrameNum(), mem = emu.Module.HEAPU8, is = mem[at], wrong = is > 85;
+    if (is !== head) { head = is; last = Math.max(last, now + 50); }
+    if (last > now + 50 && now > start) last = now;   // the counter began anew
+    const quick = !wrong && now < last && !(mem[sound] & 15);
+    if (quick !== on) { on = quick; gm.setFastForwardRatio(0); gm.toggleFastForward(on ? 1 : 0); }
+    if (wrong) clearInterval(t);
+  }, 15);
 }
 
 // Arcade games: the zip fits one version of an emulator, and a clone or a Neo Geo game also needs another zip (neogeo.zip). The core tells in its log what it
@@ -116,7 +153,7 @@ window.openInEmulator = async function (launch, again) {
   window.EJS_defaultOptions = { webgl2Enabled: 'enabled' }; // only the WebGL2 cores are in the plugins (Electron always has WebGL2)
   const free = !launch.bios && plugin.noBios;
   const model = plugin.machines && plugin.machines.list.find((m) => m.id === (launch.options || {})[plugin.machines.option]); // a model may need settings of its own
-  const fixed = { ...(plugin.keyboard ? { keyboardInput: 'enabled' } : {}), ...launch.options, ...(model && model.options), ...(free ? free.options : {}) };
+  const fixed = { ...(plugin.keyboard ? { keyboardInput: 'enabled' } : {}), ...(plugin.options && (plugin.options[file.name.split('.').pop().toLowerCase()] || plugin.options['*'])), ...launch.options, ...(model && model.options), ...(free ? free.options : {}) };
   Object.assign(window.EJS_defaultOptions, fixed);
   // the settings EmulatorJS has saved for this game must not bring back another model than the one chosen in the program
   // (and they are without webgl2Enabled, because it is hidden: then EmulatorJS looks for the core for old graphics cards, which is not in the plugins)
@@ -127,16 +164,19 @@ window.openInEmulator = async function (launch, again) {
     } catch (e) { /* not ours */ }
   }
   window.EJS_hideSettings = ['webgl2Enabled', 'ejs_threads', ...Object.keys(fixed)];
-  window.EJS_Buttons = { netplay: false };
+  window.EJS_Buttons = { netplay: false, saveState: false, loadState: false }; // state.js has the buttons for the state, they need no file
   window.EJS_onGameStart = function () {
     window.__emuStarted = true;
+    keepStates(launch, plugin);
     if (plugin.keyboard) homeComputer();
-    if (free && free.frames) fastStart(free.frames);
+    if (free && free.frames) fastStart(free.frames, () => { if (plugin.drive) quickLoading(plugin.drive, 0); });
+    else if (plugin.drive) quickLoading(plugin.drive, 180);
     // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
     setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
   };
   let more = '';
   if (plugin.maxSkew) more += `\naudio_max_timing_skew = "${plugin.maxSkew}"\n`; // how much faster or slower a game may run so that every picture of it is one picture of the screen
+  if (plugin.drive) more += '\naudio_fastforward_mute = "true"\nnotification_show_fast_forward = "false"\n';
   if (free) more += '\nvideo_font_enable = false\n'; // the core complains about the missing BIOS on the screen although the free one works
   // F1, P, Space, Esc ... are keys of the computer, not commands of RetroArch
   if (plugin.keyboard) more += '\n' + HOTKEYS.map((k) => `input_${k} = "nul"\n`).join('');

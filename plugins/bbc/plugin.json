@@ -1,6 +1,7 @@
 {
   "format": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "share": ["state.js"],
   "id": "bbc",
   "name": "BBC Micro",
   "title": "BBC Micro",

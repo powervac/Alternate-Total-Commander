@@ -1,6 +1,7 @@
 {
   "format": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "share": ["state.js"],
   "id": "next",
   "name": "ZX Spectrum, Byte, ZX Spectrum Next",
   "title": "ZX Spectrum",
@@ -44,6 +45,6 @@
     { "url": "https://raw.githubusercontent.com/powervac/byte01/f3768eb180c9a22e3a1231157d9a045e3a4b8aaf/web/roms/byte128/128-1.rom", "to": "roms/byte128/128-1.rom", "sha256": "8d93c3342321e9d1e51d60afcd7d15f6a7afd978c231b43435a7c0757c60b9a3" }
   ],
   "append": {
-    "index.html": "<script src=\"commander.js\"></script>"
+    "index.html": "<script src=\"state.js\"></script><script src=\"commander.js\"></script>"
   }
 }

@@ -13,6 +13,7 @@
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="1" width="1024" height="625" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="msg">Loading...</div>
+<script src="state.js"></script>
 <script type="module">
 // Host page of jsbeeb (GPL-3.0), a BBC Micro Model B with 32 KB and a disc drive. The ROMs of Acorn are not in the plugin: the user chooses them.
 import { Boot, createBeeb } from './bundle/web/index.js';
@@ -54,18 +55,32 @@ window.openInEmulator = async function (launch) {
     fit();
     addEventListener('resize', fit);
     canvas.addEventListener('mousedown', () => canvas.focus());
+    quickLoading();
     beeb.start();
     canvas.focus();
     beeb.focus();
     window.__beeb = beeb;
+    emuStates({ id: data ? emuStates.sum(data) : 'basic', save: () => ({ snapshot: beeb.saveSnapshot() }), load: (s) => beeb.loadSnapshot(s.snapshot) });
     window.__emuStarted = true;
-    if (!failed) msg.textContent = tape ? 'The tape starts by itself, loading takes some minutes as on the real machine' : file ? 'The disc starts by itself. F12: Break' : 'Type a program or a command, for example PRINT 2+2';
+    if (!failed) msg.textContent = tape ? 'The tape starts by itself and is read at full speed' : file ? 'The disc starts by itself. F12: Break' : 'Type a program or a command, for example PRINT 2+2';
     setTimeout(() => { if (!failed) msg.style.opacity = 0; }, 7000);
   } catch (e) {
     console.error(e);
     msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
   }
 };
+/** the machine works as fast as it can while it reads a tape or a disc. The disc turns for a while after the last byte, so what counts is that the
+ *  program talks to the controller: half a second without it (2 MHz) and the game runs at its own speed */
+function quickLoading() {
+  const { loop, processor } = beeb, { fdc } = processor;
+  let last = -1e9;
+  loop.fastTape = true;
+  for (const name of ['read', 'write']) {
+    const real = fdc[name].bind(fdc);
+    fdc[name] = (...a) => { last = beeb.cycles; return real(...a); };
+  }
+  loop.addEventListener('tick', () => { const gone = beeb.cycles - last; loop.fastAsPossible = gone >= 0 && gone < 1e6 && fdc.motorOn.some(Boolean); }); // a timer would not get its turn
+}
 /** the disc in the drive as a file, null when it cannot be one (the machine is writing, or a disc with a protection) */
 function written() {
   try { const d = beeb.media.saveDisc(0); return d && d.bytes; } catch (e) { return null; }

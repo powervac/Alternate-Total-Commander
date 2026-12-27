@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.2",
+  "version": "1.1.0",
   "id": "amiga",
   "name": "Commodore Amiga",
   "title": "Amiga",
@@ -11,6 +11,7 @@
     "*": "kick34005.A500"
   },
   "keyboard": true,
+  "drive": { "head": 23874276, "sound": 23349916 },
   "machines": {
     "option": "puae_model",
     "biosOption": "puae_kickstart",

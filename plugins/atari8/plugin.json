@@ -1,6 +1,7 @@
 {
   "format": 1,
-  "version": "1.0.3",
+  "version": "1.0.4",
+  "share": ["state.js"],
   "id": "atari8",
   "name": "Atari 800 / XL / XE",
   "title": "Atari 800XL",

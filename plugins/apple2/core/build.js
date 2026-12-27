@@ -29,11 +29,16 @@ const parts = {
       loader: 'ts',
       contents: "import { SystemROM, characterRom as ownFont } from 'appleroms';\n" + change(fs.readFileSync(a.path, 'utf8').replace(/\r/g, ''), [
         ['import(\n            `./roms/system/${options.rom}`\n        )', 'Promise.resolve({ default: SystemROM })'],
-        ['import(\n            `./roms/character/${options.characterRom}`\n        )', 'Promise.resolve({ default: ownFont })']
+        ['import(\n            `./roms/character/${options.characterRom}`\n        )', 'Promise.resolve({ default: ownFont })'],
+        // while a disk is read the computer works as fast as it can: 14 ms of every picture
+        ['            if (this.theDebugger) {\n                this.theDebugger.stepCycles(step);', '            for (const end = performance.now() + 14; this.loading() && performance.now() < end;) this.cpu.stepCycles(5000);\n            if (this.theDebugger) {\n                this.theDebugger.stepCycles(step);'],
+        ['    run() {\n', '    loading = () => false;\n\n    run() {\n']
       ], 'apple2.ts')
     }));
     // PLY and PLX are commands of the 65C02, the Apple II Plus has a 6502: PLA TAY PLA TAX instead (free bytes follow)
     b.onLoad({ filter: /roms[\\/]cards[\\/]smartport\.ts$/ }, (a) => ({ loader: 'ts', contents: change(fs.readFileSync(a.path, 'utf8').replace(/\r/g, ''), [['0x6a,0x7a,0xfa,0x68,0x60,0x00,0x00,0x00,', '0x6a,0x68,0xa8,0x68,0xaa,0x68,0x60,0x00,']], 'smartport.ts') }));
+    // a loaded state goes into the memory that is there: the screen looks at parts of it
+    b.onLoad({ filter: /[\\/]js[\\/]ram\.ts$/ }, (a) => ({ loader: 'ts', contents: change(fs.readFileSync(a.path, 'utf8').replace(/\r/g, ''), [['this.mem = new Uint8Array(state.mem);', '(this.mem as Uint8Array).set(state.mem);']], 'ram.ts') }));
     b.onLoad({ filter: /[\\/]cards[\\/]disk2\.ts$/ }, (a) => ({
       loader: 'ts',
       contents: "import { moreRom } from 'appleroms';\n" + change(fs.readFileSync(a.path, 'utf8').replace(/\r/g, ''), [

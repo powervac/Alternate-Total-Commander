@@ -17,6 +17,7 @@
 <body>
 <div id="wrap"><canvas id="canvas" tabindex="1" width="1024" height="768" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="msg">Loading...</div>
+<script src="state.js"></script>
 <script src="tape.js"></script>
 <script src="basic.js"></script>
 <script src="diskstart.js"></script>
@@ -117,6 +118,7 @@ window.openInEmulator = async function (launch) {
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);
+    emuStates({ id: alone ? emuStates.sum(alone) + (launch.bios ? '-bios' : '') : 'basic', save: () => saveState(rom), load: (s) => loadState(rom, s) });
     Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
     canvas.focus();
     window.__emuStarted = true;
@@ -137,6 +139,42 @@ window.openInEmulator = async function (launch) {
     msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
   }
 };
+// The state (state.js: F7, F8). RetroArch would write it into a file, a few KB with every picture (8 seconds); the functions of the core that it calls for that
+// give it at once. CORE is where RetroArch keeps their numbers and SAVER where the core keeps the number of the one that saves the machine: both are valid for the
+// core that is pinned in plugin.json, see plugins/README.md. With the state go the disk as it is now and the cassette in the recorder.
+const CORE = { size: 908432, save: 908436, load: 908440 }, SAVER = 3949392;
+const coreCall = (at, ...a) => wasmTable.get(new Uint32Array(HEAPU8.buffer)[at / 4])(...a);
+/** The core calls the function that saves the machine with one parameter, but it has none. That is all the same to a processor, not to WebAssembly: "null function or
+ *  function signature mismatch". A function in between takes the parameter away */
+function mendSaving() {
+  const n = new Uint32Array(HEAPU8.buffer)[SAVER / 4], f = n && n < wasmTable.length && wasmTable.get(n);
+  if (!f || f.length) return;
+  const code = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 2, 96, 0, 0, 96, 1, 127, 0, 2, 7, 1, 1, 97, 1, 97, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 98, 0, 1, 10, 6, 1, 4, 0, 16, 0, 11]);
+  wasmTable.set(n, new WebAssembly.Instance(new WebAssembly.Module(code), { a: { a: f } }).exports.b);
+}
+function saveState(rom) {
+  mendSaving();
+  const size = coreCall(CORE.size), at = _malloc(size);
+  let state = null;
+  try { if (coreCall(CORE.save, at, size)) state = HEAPU8.slice(at, at + size); } finally { _free(at); }
+  if (!state) return null;
+  const t = inside && findTape(inside.image.length);
+  const tape = t ? { parts: inside.parts, data: inside.data, image: inside.image, now: t.data.slice(), at: t.words[t.at] } : null;
+  return { state, disk: /\.dsk$/i.test(rom) ? FS.readFile(rom).slice() : null, tape };
+}
+function loadState(rom, s) {
+  if (s.disk) FS.writeFile(rom, s.disk);
+  const at = _malloc(s.state.length);
+  HEAPU8.set(s.state, at);
+  try { if (!coreCall(CORE.load, at, s.state.length)) throw new Error('the emulator does not take it'); } finally { _free(at); }
+  if (!s.tape) return;
+  const bytes = marked(s.tape.now);
+  const tapeAt = _malloc(bytes.length + 8), t = findTape(inside.image.length);
+  if (!t) throw new Error('the recorder does not answer');
+  HEAPU8.set(bytes, tapeAt);
+  t.words[t.at] = s.tape.at; t.words[t.at + 1] = bytes.length; t.words[t.at + 2] = tapeAt;
+  inside = { parts: s.tape.parts, data: s.tape.data, image: s.tape.image };
+}
 /** the files of the folder of a program -> { files: { NAME.EXT: bytes }, named: it says the name of one of them } */
 async function beside(program, list) {
   const known = await Promise.all(list.map(async (f) => ({ name: f.name, size: +(await fetch(f.url, { method: 'HEAD' })).headers.get('content-length') })));

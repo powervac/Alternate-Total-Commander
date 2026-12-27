@@ -22,7 +22,7 @@ const SRC = path.join(ROOT, 'plugins');
 const OUT = path.join(ROOT, 'dist-plugins');
 const CACHE = path.join(OUT, 'cache');
 const INDEX = path.join(ROOT, 'src', 'main', 'plugin-index.json');
-const BUILD_ONLY = ['fetch', 'append']; // fields the program does not need
+const BUILD_ONLY = ['fetch', 'append', 'share']; // fields the program does not need
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const log = (...a) => console.log('[plugins]', ...a);
 
@@ -124,6 +124,7 @@ async function build(id, pin) {
 
 async function pack(id, m, list, file) {
   const files = new Map([['plugin.json', Buffer.from(JSON.stringify(publicPart(m), null, 1))], ...list]);
+  for (const f of m.share || []) files.set(f, fs.readFileSync(path.join(SRC, f))); // the parts that several plugins have in common
   for (const f of ownFiles(path.join(SRC, id))) files.set(f, fs.readFileSync(path.join(SRC, id, f)));
   for (const [f, text] of Object.entries(m.append || {})) files.set(f, Buffer.concat([files.get(f), Buffer.from('\n' + text + '\n')]));
   const zip = new yazl.ZipFile();

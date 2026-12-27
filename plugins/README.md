@@ -38,7 +38,9 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |
 | `minApp` | the oldest version of the program that can run it |
 | `license`, `source` | required |
-| `fetch`, `append` | only for the build |
+| `options` | settings of the core by the extension of the game, `*` = all others |
+| `drive` | page `ejs`: the disks of the Amiga at full speed, see "Quick loading" |
+| `fetch`, `append`, `share` | only for the build; `share` = files of the folder `plugins/` itself that go into the zip, too (`state.js`) |
 
 The page (`index.html`) runs at `emu://<id>/` in a sandboxed window without network and without access to the program. It sets `window.__emuReady = true`
 and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the first file is the one that was started.
@@ -46,6 +48,28 @@ and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the fi
 A page may also have `window.emuChanges()` -> `[{ name, data: Uint8Array, replaces }]` (or a promise of it): the files that were written in the emulator, `replaces`
 = the opened file in its new state. The program asks for them when the window closes or another game is started in it, and offers to save them
 (`src/main/emusave.js`). An empty list = nothing to save, no question.
+
+## Saved states: F7 and F8
+
+`state.js` is the same in every plugin with a page: F7 saves, F8 loads, two buttons appear when the mouse moves. One state for each game, kept in the IndexedDB of
+the plugin (`states`), so it is still there after the window was closed. A page gives it `save()`, `load(state)` and the name of the game (from its contents).
+A computer that has the keys F7 and F8 itself gets them with Alt. `src/renderer/pluginkeys.js` adds the keys to every list. DOSBox Staging has no states.
+
+- `ejs`: one kind of state per core, model and BIOS; with another one the page says so.
+- `msx`: the core is asked directly, through the numbers of its functions in the memory (`CORE`, `SAVER` in `msx/index.html`), because RetroArch needs 8 seconds for its
+  file. They are valid for the pinned core only. For a new core: `SAVER` is the pointer `boardInfo.saveState`, `CORE` are `retro_serialize_size`, `retro_serialize` and
+  `retro_unserialize` in the list of functions of the core; save and load a cartridge, a disk and a cassette to test it.
+- `next`: a snapshot (.sna) and what has no place in it: sound chip, disk, position of the tape.
+
+## Quick loading
+
+While a computer reads a disk or a tape it runs as fast as this one can, then at its own speed. The drives stay exact, so protected disks work as before.
+
+- `atari8`, `bbc`, `apple2`, `next`: the page sees that the program talks to the drive. `msx`: its disks and tapes have no waiting in this emulator.
+- `c64`: the core does it (`vice_autoloadwarp`), but only without the noise of the drive and, for disks, only while no music plays.
+- `amiga`: the core does not tell. `drive.head` in `plugin.json` is the address of the position of the head in its memory, `drive.sound` the one of DMACON: when music
+  plays, the program keeps its speed (demos load while they run). Both are valid for the pinned core only. For a new core compare the memory with a saved state
+  (`DSK0`: the sixth byte of the data, `CHIP`: bytes 6 and 7) while a disk loads.
 
 ## Amiga without a Kickstart ROM
 

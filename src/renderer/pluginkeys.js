@@ -13,7 +13,7 @@ const PLUGIN_KEYS = {
   atari: (ext) => (/^(a52|a78|lnx)$/.test(ext)
     ? [['Arrows', 'Joystick'], ['X  Z', 'Fire buttons'], ['Enter', 'Start'], ['V', 'Select'], PAD_NOTE]
     : [['Arrows', 'Joystick'], ['X', 'Fire'], ['Enter', 'Reset: starts the game'], ['V', 'Select: another variant of the game'], PAD_NOTE]),
-  atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F7', 'Save the state'], ['F8', 'Load the state'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
+  atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
   c64: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
   amiga: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['Mouse', 'Mouse of the Amiga'], 'All other keys are the keyboard of the Amiga.'],
   msx: (ext) => [['Arrows', 'Direction'], ['Space', 'Fire'], ['Enter', 'Return'], ...(ext === 'cas' ? [['Ctrl+End', 'Another cassette'], ['Ctrl+Home', 'The cassette to its start']] : []), 'All other keys are the keyboard of the MSX.'],
@@ -21,8 +21,14 @@ const PLUGIN_KEYS = {
   bbc: (ext) => [['Z  X', 'Left and right in most games'], ["'  /", 'Up and down (the keys * and ? of the BBC)'], ['Enter', 'Return: fire in many games'], ['Space', 'Start or fire'], ...(ext === 'uef' ? [] : [['Shift+F12', 'Start the disc again']]), ['F12', 'Break'], 'All other keys are the keyboard of the BBC Micro. The games show their own keys.'],
   next: () => [['Arrows', 'Kempston joystick'], ['Right Alt', 'Fire'], ['Shift', 'Caps Shift'], ['Ctrl', 'Symbol Shift'], ['Esc', 'Break'], 'All other keys are the keyboard of the Spectrum. When a game asks for the controls, choose Kempston.'],
   dos: () => ['The keyboard and the mouse work as in DOS. The keys depend on the game: arrows, Ctrl, Alt, Space, Enter and Esc in most of them.'],
-  dosbox: () => [['Alt+Enter', 'Full screen and back'], ['Ctrl+F10', 'Release the mouse'], ['Ctrl+F9', 'Quit'], 'The keyboard and the mouse work as in DOS. The keys depend on the game: arrows, Ctrl, Alt, Space, Enter and Esc in most of them.'],
+  dosbox: () => [['Alt+Enter', 'Full screen and back'], ['Ctrl+F10', 'Release the mouse'], ['Ctrl+F9', 'Quit'], 'The keyboard and the mouse work as in DOS. The keys depend on the game: arrows, Ctrl, Alt, Space, Enter and Esc in most of them. The state cannot be saved here, DOSBox Pure can do it.'],
 };
+// F7 and F8 are the same everywhere (plugins/state.js); a computer that has these keys itself gets them with Alt
+for (const [id, list] of Object.entries(PLUGIN_KEYS)) {
+  if (id === 'dosbox') continue;               // the program has no saved states
+  const state = [['F7', 'Save the state'], ['F8', 'Load the state'], ...(/^(c64|amiga|bbc|dos)$/.test(id) ? [['Alt+F7  Alt+F8', 'The keys F7 and F8 of the computer']] : [])];
+  PLUGIN_KEYS[id] = (ext) => { const rows = list(ext); return [...rows.filter(Array.isArray), ...state, ...rows.filter((r) => !Array.isArray(r))]; };
+}
 
 /** -> true = start. always = also when the user does not want to see it (Files > Run in Emulator) */
 function pluginKeys(p, file, always) {

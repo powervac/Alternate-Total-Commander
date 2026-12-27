@@ -74,7 +74,7 @@ HELP_TEXT.de = {
 <tr><th>Format</th><th>Durchsuchen und herauskopieren</th><th>Direkt ändern</th><th>Packen</th></tr>
 <tr><td>zip</td><td>ja</td><td>ja (hinzufügen, löschen, umbenennen, neuer Ordner, Datei bearbeiten und speichern)</td><td>ja</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>ja</td><td>nein (nur lesen)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>ja</td><td>nein</td><td>nein (nur entpacken)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>ja</td><td>nein</td><td>nein (nur entpacken)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>packt</b> die markierten Dateien (Format und Name wählen; Fortschritt und Abbruch wie beim Kopieren). <kbd>Alt+F9</kbd> <b>entpackt</b> die markierten Archive oder nur die markierten Dateien eines geöffneten Archivs.</li>

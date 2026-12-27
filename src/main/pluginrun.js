@@ -88,6 +88,12 @@ async function siblings(file) {
   return out;
 }
 
+/** the other files of the folder with the same extension: the next cassettes of a game */
+async function nearSame(file) {
+  const list = await fsp.readdir(path.dirname(file), { withFileTypes: true });
+  return list.filter((d) => d.isFile() && d.name !== path.basename(file) && extOf(d.name) === extOf(file)).slice(0, 2000).map((d) => path.join(path.dirname(file), d.name));
+}
+
 /** the other archives of the folder: an arcade game may need the one of its first version or of the machine (neogeo.zip) */
 async function nearZips(file) {
   const list = await fsp.readdir(path.dirname(file), { withFileTypes: true });
@@ -119,6 +125,25 @@ async function isMsxBasic(file) {
     if (b[0] === 0xff) return n > 5 && b[2] >= 0x80; // the address of the second line, programs start at 8001h
     const lines = b.subarray(0, n).toString('latin1').split(/\r?\n|\r/).slice(0, 10).filter((x) => x.trim() && x !== '\x1a');
     return lines.length > 0 && lines.every((x) => /^\s*\d+/.test(x));
+  } finally { await h.close(); }
+}
+/**
+ * .rom: a cartridge of the MSX? "AB" and the addresses of its parts are at its start, or at 4000h when it fills the memory from 0 on.
+ * (Such files are also the ROMs of other computers and the BIOS files of the emulators.)
+ */
+async function isMsxRom(file) {
+  const h = await fsp.open(file, 'r');
+  try {
+    const size = (await h.stat()).size;
+    if (size < 0x2000 || size > 0x1000000) return false;
+    for (const at of [0, 0x4000]) {
+      const { buffer: b, bytesRead: n } = await h.read(Buffer.alloc(16), 0, 16, at);
+      if (n < 16 || b[0] !== 0x41 || b[1] !== 0x42) continue;
+      // INIT, STATEMENT, DEVICE, TEXT: at least one, and none in the RAM at the top
+      const parts = [2, 4, 6, 8].map((i) => b.readUInt16LE(i));
+      if (parts.some((x) => x) && parts.every((x) => x < 0xc000)) return true;
+    }
+    return false;
   } finally { await h.close(); }
 }
 async function isDosProgram(file) {
@@ -283,7 +308,7 @@ async function open({ id, file, copy, dir }, { plugins, BrowserWindow, dialog, b
 
   const map = new Map();
   const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
-  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options, near: m.near && st && st.isFile() && !copy ? (await nearZips(file)).map((f) => give(f)) : [] };
+  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options, near: st && st.isFile() && (!copy || copy === 'folder') ? (Array.isArray(m.near) ? (m.near.includes(ext) ? await nearSame(file) : []) : m.near ? await nearZips(file) : []).map((f) => give(f)) : [] };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {
@@ -333,4 +358,4 @@ async function closeWindow(id) {
   await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(() => p.kill('SIGKILL'), 2000); setTimeout(r, 4000); })));
 }
 
-module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, nearZips, packFolder, isDosProgram, isMsxBasic, byContent, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, nearZips, nearSame, packFolder, isDosProgram, isMsxBasic, isMsxRom, byContent, isGo32, dosName, dosboxArgs };

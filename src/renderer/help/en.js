@@ -74,7 +74,7 @@ HELP_TEXT.en = {
 <tr><th>Format</th><th>Browse and copy out</th><th>Change in place</th><th>Pack</th></tr>
 <tr><td>zip</td><td>yes</td><td>yes (add, delete, rename, new folder, edit and save a file)</td><td>yes</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>yes</td><td>no (read-only)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>yes</td><td>no</td><td>no (extract only)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>yes</td><td>no</td><td>no (extract only)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>packs</b> the selected files (choose the format and the name; progress and cancel as for copying). <kbd>Alt+F9</kbd> <b>unpacks</b> the selected archives, or only the selected files of an archive that is open.</li>

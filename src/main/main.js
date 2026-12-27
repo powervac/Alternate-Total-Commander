@@ -130,6 +130,7 @@ app.on('web-contents-created', (_e, contents) => {
   contents.on('did-create-window', (child) => {
     child.setMenu(null);
     popupWins.add(child);
+    child.on('will-resize', () => { if (!child.isDestroyed()) child.webContents.send('win:byUser'); }); // only when the user drags the edge (Windows, macOS)
     child.on('closed', () => popupWins.delete(child));
   });
 });
@@ -2543,6 +2544,14 @@ ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
 ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
 ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, dialog, bios: bios(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:msxArchive', async (_e, { file }) => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
+  let r = null;
+  try { r = await require('./msxarchive').find(file, dir, { sevenzip, isMsxRom: pluginrun.isMsxRom, isMsxBasic: pluginrun.isMsxBasic }); } catch { /* damaged, or with a password: it opens as an archive */ }
+  if (r) tempDirs.add(dir); else fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  return r;
+});
+ipcMain.handle('plugins:isMsxRom', async (_e, { file }) => { try { return await pluginrun.isMsxRom(file); } catch { return false; } });
 ipcMain.handle('plugins:isMsxBasic', async (_e, { file }) => { try { return await pluginrun.isMsxBasic(file); } catch { return false; } });
 ipcMain.handle('plugins:byContent', async (_e, { list, file }) => { try { return await pluginrun.byContent(list, file); } catch { return list.map((x) => x.id); } });
 ipcMain.handle('plugins:isArcade', async (_e, { file }) => { try { return await require('./arcade').isArcade(file); } catch { return false; } });

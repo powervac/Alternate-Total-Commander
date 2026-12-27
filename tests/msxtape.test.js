@@ -63,3 +63,19 @@ test('.bas: only BASIC with line numbers belongs to the MSX', async (t) => {
   assert.strictEqual(await is('Attribute VB_Name = "Module1"\n'), false);
   assert.strictEqual(await is(''), false);
 });
+
+test('.rom: a cartridge of the MSX is told from the ROMs of other computers', async (t) => {
+  const { isMsxRom } = require('../src/main/pluginrun');
+  const f = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'rom-')), 'a.rom');
+  t.after(() => fs.rmSync(path.dirname(f), { recursive: true, force: true }));
+  const is = (size, at, head) => { const b = Buffer.alloc(size); Buffer.from(head).copy(b, at); fs.writeFileSync(f, b); return isMsxRom(f); };
+  const AB = [0x41, 0x42];
+  assert.strictEqual(await is(0x40000, 0, [...AB, 0x31, 0x40]), true);
+  assert.strictEqual(await is(0x4000, 0, [...AB, 0, 0, 0, 0, 0, 0, 0x10, 0x80]), true);   // a program in BASIC
+  assert.strictEqual(await is(0xc000, 0x4000, [...AB, 0x10, 0x40]), true);                // fills the memory from 0 on
+  assert.strictEqual(await is(0x4000, 0, AB), false);                                     // nothing to start
+  assert.strictEqual(await is(0x4000, 0, [...AB, 0x10, 0xf0]), false);                    // an address in the RAM
+  assert.strictEqual(await is(0x8000, 0, [0xf3, 0xc3, 0xd7, 0x02]), false);               // a BIOS
+  assert.strictEqual(await is(0x80000, 0, [0x11, 0x11, 0x4e, 0xf9]), false);              // Kickstart
+  assert.strictEqual(await is(4, 0, [...AB, 0x10, 0x40]), false);
+});

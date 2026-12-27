@@ -48,7 +48,7 @@ const pluginsUsed = new Set(); // plugins that were started: an update would clo
 async function pluginRun(p, file, keys, copy) {
   if (keys !== 'no' && !(await pluginKeys(p, file, keys === 'always'))) return;
   pluginsUsed.add(p.id);
-  const r = await api.pluginsRun({ id: p.id, file, copy: !!copy, dir: A().dir || api.home });
+  const r = await api.pluginsRun({ id: p.id, file, copy: copy || false, dir: A().dir || api.home });
   if (!r || !r.error) return;
   const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
   if (!slot) { msg(p.name, r.error); return; }
@@ -145,6 +145,15 @@ async function pluginOpen(name, getFile, local) {
   }
   // .bas is also the type of QBasic, Visual Basic ...: the file is looked at
   if (!p && local && ext === 'bas' && (await api.pluginsIsMsxBasic({ file: local }))) p = pluginState.find((x) => !x.hidden && (x.menuExt.includes(ext) || (x.newMenuExt || []).includes(ext)));
+  // .rom is also a BIOS or a ROM of another computer: the file is looked at, in an archive or on a server, too
+  if (!p && ext === 'rom') {
+    const msx = pluginState.find((x) => !x.hidden && (x.menuExt.includes(ext) || (x.newMenuExt || []).includes(ext)));
+    if (msx && !local) {
+      got = await getFile();
+      if (got.error) { msg(name, got.error); return true; }
+    }
+    if (msx && (await api.pluginsIsMsxRom({ file: local || got.file }))) p = msx;
+  }
   if (!p) return false;
   if (!(await pluginNeed(p, name))) return true;
   const t = got || (await getFile());
@@ -162,6 +171,23 @@ async function arcadeOpen(name, file) {
   const d = await dialog({ title: 'Arcade game', text: 'This archive looks like a game for MAME.', note: name, buttons: [{ label: 'Run in MAME', value: 'run', primary: true }, { label: 'Enter the archive', value: 'enter' }, { label: 'Cancel', value: 'no', cancel: true }] });
   if (d.value === 'enter') return false;
   if (d.value === 'run' && (await pluginNeed(p, name))) await pluginRun(p, file);
+  return true;
+}
+
+/** Enter on an archive with a game of the MSX: the user chooses -> false = open the archive */
+async function msxOpen(name, file) {
+  if (!/\.(zip|lzh|lha|7z|rar)$/i.test(name)) return false;
+  const r = await api.pluginsMsxArchive({ file });
+  if (!r) return false;
+  await pluginsReady;
+  const p = pluginState.find((x) => x.id === 'msx');
+  if (!p) return false;
+  const d = await dialog({ title: 'MSX game', text: r.list.length > 1 ? 'There are games for the MSX in this archive.' : 'This archive holds a game for the MSX.', note: name, buttons: [{ label: 'Run', value: 'run', primary: true }, { label: 'Enter the archive', value: 'enter' }, { label: 'Cancel', value: 'no', cancel: true }] });
+  if (d.value === 'enter') return false;
+  if (d.value !== 'run') return true;
+  const at = r.list.length > 1 ? await pluginPick(r.list.map((g, i) => ({ id: String(i), name: g.label })), name) : '0';
+  const g = at === null ? null : r.list[+at];
+  if (g && (await pluginNeed(p, g.file))) await pluginRun(p, g.file, undefined, 'folder');
   return true;
 }
 

@@ -74,7 +74,7 @@ HELP_TEXT.pl = {
 <tr><th>Format</th><th>Przeglądanie i kopiowanie na zewnątrz</th><th>Zmiany w miejscu</th><th>Pakowanie</th></tr>
 <tr><td>zip</td><td>tak</td><td>tak (dodawanie, usuwanie, zmiana nazwy, nowy folder, edycja i zapis pliku)</td><td>tak</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>tak</td><td>nie (tylko odczyt)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>tak</td><td>nie</td><td>nie (tylko rozpakowywanie)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>tak</td><td>nie</td><td>nie (tylko rozpakowywanie)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>pakuje</b> zaznaczone pliki (wybierz format i nazwę; postęp i anulowanie jak przy kopiowaniu). <kbd>Alt+F9</kbd> <b>rozpakowuje</b> zaznaczone archiwa albo tylko zaznaczone pliki otwartego archiwum.</li>

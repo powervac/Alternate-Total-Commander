@@ -39,7 +39,7 @@ function dlgPopup(box) {
   const entry = { win: pw };
   dlgStack.push(entry);
   // the window takes the size of the dialog (and follows it when the dialog grows or shrinks)
-  let lastFit = null;
+  let lastFit = null, tries = 0;
   var userSized = false;
   const fit = () => {
     if (userSized) return;
@@ -48,7 +48,9 @@ function dlgPopup(box) {
       const r = box.getBoundingClientRect(); // fractions of a pixel count: the window is a whole pixel larger, so that no scroll bar can appear
       const w = Math.ceil(r.width) + 1, h = Math.ceil(r.height) + 1;
       if (!r.width || !r.height) return;
-      if (lastFit && lastFit.w === w && lastFit.h === h) return; // nothing changed: do not touch the window (no feedback between the window and the dialog)
+      if (lastFit && lastFit.w === w && lastFit.h === h) { // nothing changed: do not touch the window (no feedback between the window and the dialog) ...
+        if ((Math.abs(pw.innerWidth - w) <= 3 && Math.abs(pw.innerHeight - h) <= 3) || ++tries > 5) return; // ... unless it did not take the size
+      } else tries = 0;
       lastFit = { w, h };
       if (pw.api && pw.api.winFit) pw.api.winFit({ w, h }); // the window's own api: it sets the size of the content
       else pw.resizeTo(w + 16, h + 39);
@@ -66,12 +68,15 @@ function dlgPopup(box) {
     box.style.boxSizing = 'border-box';
     box.style.overflow = 'auto';
   };
+  let byUser = false;
+  try { pw.api.onWinByUser(() => { byUser = true; }); } catch { /* no preload */ }
   try {
     pw.addEventListener('resize', () => {
       if (done) return;
       if (!userSized) {
         if (!lastFit || (Math.abs(pw.innerWidth - lastFit.w) <= 3 && Math.abs(pw.innerHeight - lastFit.h) <= 3)) return; // our own fit, not the user
-        if (pw.innerWidth < lastFit.w - 3 || pw.innerHeight < lastFit.h - 3) { /* smaller than the dialog: it scrolls */ }
+        // the size of an earlier fit can arrive after the next one was asked for: only the system knows whether it was the user (there is no such event on Linux)
+        if (api.platform !== 'linux' && !byUser) return;
         userSized = true;
         if (ro) ro.disconnect();
       }

@@ -74,7 +74,7 @@ HELP_TEXT.pt = {
 <tr><th>Formato</th><th>Navegar e copiar para fora</th><th>Alterar no local</th><th>Compactar</th></tr>
 <tr><td>zip</td><td>sim</td><td>sim (adicionar, excluir, renomear, nova pasta, editar e salvar um arquivo)</td><td>sim</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>sim</td><td>não (somente leitura)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>sim</td><td>não</td><td>não (somente extrair)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>sim</td><td>não</td><td>não (somente extrair)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>compacta</b> os arquivos selecionados (escolha o formato e o nome; progresso e cancelamento como na cópia). <kbd>Alt+F9</kbd> <b>descompacta</b> os arquivos compactados selecionados ou apenas os arquivos selecionados de um arquivo compactado aberto.</li>

@@ -1,6 +1,6 @@
 'use strict';
 // Archives other than zip: 7z, tar, cab, tar.gz / tgz, tar.bz2, tar.xz, single-file gz / bz2 / xz / lzma (through the 7za binary of the 7zip-bin package) and RAR
-// (through node-unrar-js, extraction only). Browsing: list the entries, extract chosen names (read-only, like zip browsing). Also: unpack a whole archive
+// (through node-unrar-js, extraction only) and LZH / LHA (lzh.js, extraction only). Browsing: list the entries, extract chosen names (read-only, like zip browsing). Also: unpack a whole archive
 // with progress, and pack into 7z / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz.
 
 const { spawn } = require('child_process');
@@ -25,7 +25,8 @@ if (process.platform !== 'win32') {
   }
 }
 
-const EXT = /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|tar\.(gz|bz2|xz))$/i;
+const EXT = /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz))$/i;
+const lzh = require('./lzh');
 const isRar = (f) => /\.rar$/i.test(f);
 const SINGLE = /\.(gz|bz2|xz|lzma)$/i; // one compressed file (a tar inside is the .tar.* / .tgz case, handled by inner())
 const WRAPPED = /\.(tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i; // a tar inside a compressed file: unwrapped first
@@ -118,6 +119,7 @@ async function listRar(archive) {
 
 async function list(archive) {
   if (isRar(archive)) return listRar(archive);
+  if (lzh.isLzh(archive)) return lzh.list(archive);
   // -sccUTF-8: print names as UTF-8. Without it 7za on Windows writes them in the console code page and every non-ASCII letter becomes "_"
   const text = WRAPPED.test(archive)
     ? await pipeTwo(archive, ['l', '-slt', '-ba', '-spd', '-sccUTF-8', '-si', '-ttar'])
@@ -148,7 +150,7 @@ async function list(archive) {
  *  password (zip, 7z without encrypted names, most rar), so without this check a wrong one was found out only while copying. */
 async function checkPassword(archive, entry) {
   const pw = passwords.get(archive) || '';
-  if (checked.get(archive) === pw) return true;
+  if (checked.get(archive) === pw || lzh.isLzh(archive)) return true;
   try {
     if (isRar(archive)) {
       const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
@@ -184,6 +186,7 @@ async function extractRar(archive, paths, destDir, cancelled) {
 
 async function extract(archive, paths, destDir) {
   if (isRar(archive)) return extractRar(archive, paths, destDir);
+  if (lzh.isLzh(archive)) return lzh.extract(archive, paths, destDir);
   await fsp.mkdir(destDir, { recursive: true });
   if (WRAPPED.test(archive)) { await pipeTwo(archive, ['x', '-y', '-spd', '-si', '-ttar', '-o' + destDir, '--', ...paths]); return; }
   // a single compressed file has no inner names: it is unpacked whole
@@ -210,6 +213,7 @@ async function unpackAll(archive, destDir, { overwrite = 'skip', onPct, hold, ca
   if (password) setPassword(archive, password);
   await fsp.mkdir(destDir, { recursive: true });
   if (isRar(archive)) { await extractRar(archive, [], destDir, cancelled); if (onPct) onPct(100); return; }
+  if (lzh.isLzh(archive)) { await lzh.extract(archive, [], destDir, { overwrite, onPct, cancelled }); return; }
   if (WRAPPED.test(archive)) { await pipeTwo(archive, ['x', '-y', overwrite === 'all' ? '-aoa' : '-aos', '-spd', '-si', '-ttar', '-o' + destDir], onPct, hold); if (onPct) onPct(100); return; }
   // no -p: 7za would wait for a password on the console; -p with an empty password makes it fail at once with "Wrong password"
   await runProgress(['x', '-y', overwrite === 'all' ? '-aoa' : '-aos', '-spd', pwArg(archive), '-o' + destDir, '--', archive], undefined, onPct, hold);

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   arcPack: inv('arc:pack'),
   rarFind: inv('rar:find'),
   winFit: inv('win:fit'),
+  onWinByUser: (f) => ipcRenderer.on('win:byUser', () => f()),
   devSet: inv('dev:set'),
   debugShot: inv('debug:shot'),
   devBuffer: inv('dev:buffer'),
@@ -101,6 +102,8 @@ contextBridge.exposeInMainWorld('api', {
   pluginsByContent: inv('plugins:byContent'),
   pluginsIsArcade: inv('plugins:isArcade'),
   pluginsIsMsxBasic: inv('plugins:isMsxBasic'),
+  pluginsMsxArchive: inv('plugins:msxArchive'),
+  pluginsIsMsxRom: inv('plugins:isMsxRom'),
   pluginsBios: inv('plugins:bios'),
   pluginsMachine: inv('plugins:machine'),
   onPluginProgress: (cb) => {

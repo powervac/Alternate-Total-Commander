@@ -1031,6 +1031,7 @@ class Panel {
     const full = P.join(this.dir, it.name);
     if (it.isDir) return this.load(full);
     if (isZip(it.name) && (await arcadeOpen(it.name, full))) return; // the game of an arcade machine: MAME or the archive?
+    if (isArc(it.name) && (await msxOpen(it.name, full))) return; // a game of the MSX: the emulator or the archive?
     if (isArc(it.name)) return this.loadArc(full, '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
     if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins
@@ -1819,7 +1820,7 @@ async function deleteSel(permanent) {
 
 const OKCANCEL = [{ label: 'OK', value: 'ok', primary: true }, { label: 'Cancel', value: 'cancel', cancel: true }];
 const isZip = (n) => /\.zip$/i.test(n);
-const isSevenArc = (n) => /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|tar\.(gz|bz2|xz))$/i.test(n); // browsed read-only through 7za / unrar (sevenzip.js)
+const isSevenArc = (n) => /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz))$/i.test(n); // browsed read-only through 7za / unrar / lzh.js (sevenzip.js)
 const isDocFile = (n) => typeof V_DOC !== 'undefined' && !!V_DOC[splitExt(n)[1].toLowerCase()];
 const isArc = (n) => isZip(n) || isSevenArc(n);
 /** does Enter / a double click open this file in the built-in viewer? (Configuration > Settings can give it back to the system) */

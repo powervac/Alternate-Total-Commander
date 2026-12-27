@@ -74,7 +74,7 @@ HELP_TEXT.es = {
 <tr><th>Formato</th><th>Examinar y copiar hacia fuera</th><th>Cambiar en el sitio</th><th>Comprimir</th></tr>
 <tr><td>zip</td><td>sí</td><td>sí (añadir, eliminar, renombrar, carpeta nueva, editar y guardar un archivo)</td><td>sí</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>sí</td><td>no (solo lectura)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>sí</td><td>no</td><td>no (solo extraer)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>sí</td><td>no</td><td>no (solo extraer)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>comprime</b> los archivos seleccionados (elija el formato y el nombre; progreso y cancelación como al copiar). <kbd>Alt+F9</kbd> <b>descomprime</b> los archivos comprimidos seleccionados, o solo los archivos seleccionados de uno abierto.</li>

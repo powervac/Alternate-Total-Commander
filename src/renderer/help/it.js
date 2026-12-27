@@ -74,7 +74,7 @@ HELP_TEXT.it = {
 <tr><th>Formato</th><th>Sfogliare ed estrarre</th><th>Modificare sul posto</th><th>Comprimere</th></tr>
 <tr><td>zip</td><td>sì</td><td>sì (aggiungere, eliminare, rinominare, nuova cartella, modificare e salvare un file)</td><td>sì</td></tr>
 <tr><td>7z, tar, tar.gz (tgz), tar.bz2, tar.xz, cab, gz, bz2, xz</td><td>sì</td><td>no (sola lettura)</td><td>7z, tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz</td></tr>
-<tr><td>rar</td><td>sì</td><td>no</td><td>no (solo estrazione)</td></tr>
+<tr><td>rar, lzh (lha)</td><td>sì</td><td>no</td><td>no (solo estrazione)</td></tr>
 </table>
 <ul>
 <li><kbd>Alt+F5</kbd> <b>comprime</b> i file selezionati (scegli formato e nome; avanzamento e annullamento come per la copia). <kbd>Alt+F9</kbd> <b>estrae</b> gli archivi selezionati, oppure solo i file selezionati di un archivio aperto.</li>

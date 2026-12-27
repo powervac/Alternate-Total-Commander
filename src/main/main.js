@@ -2542,7 +2542,7 @@ ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
 }));
 ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
-ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, bios: bios(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, dialog, bios: bios(), tmpDir: os.tmpdir() })));
 ipcMain.handle('plugins:isMsxBasic', async (_e, { file }) => { try { return await pluginrun.isMsxBasic(file); } catch { return false; } });
 ipcMain.handle('plugins:byContent', async (_e, { list, file }) => { try { return await pluginrun.byContent(list, file); } catch { return list.map((x) => x.id); } });
 ipcMain.handle('plugins:isArcade', async (_e, { file }) => { try { return await require('./arcade').isArcade(file); } catch { return false; } });

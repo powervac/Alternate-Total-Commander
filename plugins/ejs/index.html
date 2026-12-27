@@ -6,6 +6,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #wrap { position: fixed; inset: 0; }
+  #sorry { position: fixed; inset: 0; z-index: 99999; background: #000; color: #ccc; font: 17px/1.6 sans-serif; display: flex; align-items: center; justify-content: center; text-align: center; white-space: pre-line; padding: 24px; }
   #boot { position: fixed; inset: auto 0 45%; text-align: center; color: #bbb; font: 18px sans-serif; pointer-events: none; }
 </style>
 </head>
@@ -48,13 +49,62 @@ function fastStart(frames) {
   }, 50);
 }
 
-window.openInEmulator = async function (launch) {
+// Arcade games: the zip fits one version of an emulator, and a clone or a Neo Geo game also needs another zip (neogeo.zip). The core tells in its log what it
+// looked for: the page starts again with that zip from the same folder (launch.near), then with the next core (plugin.json: "cores"), then it says what is missing.
+/** the log of a core -> { ok, missing: [files], sets: [other archives it wanted] } */
+function readLog(lines, core, game) {
+  const text = lines.join('\n'), all = (re) => [...new Set([...text.matchAll(re)].map((m) => m[1].trim()))];
+  return {
+    ok: !/\[Content\]: Failed to load content/.test(text) && (core !== 'fbneo' || /was successfully started/.test(text)),
+    missing: [...all(/with name (.+?) and CRC \w+ is required/g), ...all(/\] (\S+) +NOT FOUND/g)],
+    sets: all(/locations for romset (\S+)/g).filter((n) => n.toLowerCase() !== game.toLowerCase())
+  };
+}
+/** t = { launch, core: number in cores, extra: [names from launch.near], why: { missing, sets } } -> the next try; end = nothing is left */
+function nextTry(t, r, cores) {
+  const have = new Set((t.launch.near || []).map((f) => f.name.toLowerCase()));
+  const more = r.sets.map((n) => n.toLowerCase() + '.zip').filter((n) => have.has(n) && !t.extra.includes(n));
+  if (more.length) return { ...t, extra: [...t.extra, ...more] };
+  const why = t.why || { missing: r.missing, sets: r.sets.filter((n) => !have.has(n.toLowerCase() + '.zip')) };
+  return { ...t, core: t.core + 1, why, end: t.core + 1 >= cores.length };
+}
+function sorry(name, why) {
+  const lines = [name + ' cannot be started.'];
+  if (why.sets.length) lines.push('', 'It also needs ' + why.sets.map((n) => n + '.zip').join(', ') + (why.sets.includes('neogeo') ? ' (the BIOS of the Neo Geo)' : '') + '.', 'Put it into the folder of the game and start the game again.');
+  else if (why.missing.length) lines.push('', 'Files that are missing in the archive:', why.missing.slice(0, 12).join(', ') + (why.missing.length > 12 ? ' ...' : ''), '', 'The archive was made for another version of the emulator. A complete set of this game is needed.');
+  else lines.push('', 'The emulator does not know this game. The name of the archive must be the one that MAME uses.');
+  const box = document.createElement('div');
+  box.id = 'sorry';
+  box.textContent = lines.join('\n');
+  document.body.appendChild(box);
+}
+/** files = the other archives, [{ name, data }] */
+function watchStart(emu, cores, t, files) {
+  const start = emu.startGame;
+  emu.startGame = function () {
+    for (const f of files) this.gameManager.FS.writeFile('/' + f.name, f.data);
+    const lines = [], log = console.log;
+    console.log = (...a) => { lines.push(a.join(' ')); };
+    this.debug = true; // the core writes its log
+    try { start.call(this); } finally { this.debug = false; console.log = log; }
+    const name = t.launch.files[0].name, r = readLog(lines, cores[t.core], name.replace(/\.[^.]*$/, ''));
+    if (r.ok) return;
+    const next = nextTry(t, r, cores);
+    if (next.end) { sorry(name, next.why); try { this.Module.pauseMainLoop(); } catch (e) { /* it did not start */ } return; }
+    sessionStorage.setItem('again', JSON.stringify(next));
+    location.reload(); // a page can start a core only once
+  };
+}
+
+window.openInEmulator = async function (launch, again) {
   const plugin = await (await fetch('/plugin.json')).json();
   const file = launch.files[0];
   const ext = file.name.split('.').pop().toLowerCase();
   window.EJS_player = '#game';
   window.EJS_pathtodata = '/data/';
-  window.EJS_core = plugin.ejs[ext] || plugin.ejs['*'];
+  const attempt = again || { launch, core: 0, extra: [], why: null };
+  const extra = await Promise.all(attempt.extra.map(async (name) => ({ name, data: new Uint8Array(await (await fetch(launch.near.find((f) => f.name.toLowerCase() === name).url)).arrayBuffer()) })));
+  window.EJS_core = plugin.cores ? plugin.cores[attempt.core] : plugin.ejs[ext] || plugin.ejs['*'];
   window.EJS_gameName = file.name.replace(/\.[^.]*$/, ''); // saved games are found by this name
   window.EJS_gameUrl = file.url;
   if (launch.bios) window.EJS_biosUrl = launch.bios;
@@ -89,7 +139,7 @@ window.openInEmulator = async function (launch) {
   if (free) more += '\nvideo_font_enable = false\n'; // the core complains about the missing BIOS on the screen although the free one works
   // F1, P, Space, Esc ... are keys of the computer, not commands of RetroArch
   if (plugin.keyboard) more += '\n' + HOTKEYS.map((k) => `input_${k} = "nul"\n`).join('');
-  if (plugin.keepZip || plugin.newerCore || more) {
+  if (plugin.keepZip || plugin.newerCore || plugin.cores || more) {
     let emu;
     Object.defineProperty(window, 'EJS_emulator', { configurable: true, get: () => emu, set(e) {
       emu = e;
@@ -98,6 +148,7 @@ window.openInEmulator = async function (launch) {
         window.EJS_GameManager.prototype.getRetroArchCfg = function () { return cfg.call(this) + more; };
       }
       // the core was built for the next EmulatorJS and tested with this one
+      if (plugin.cores) watchStart(e, plugin.cores, attempt, extra);
       if (plugin.newerCore) { e.checkCoreCompatibility = function () {}; volumeOf(e); }
       if (!plugin.keepZip) return;
       // EmulatorJS unpacks every zip and starts one file of it; DOSBox Pure needs the whole zip: it becomes drive C:
@@ -134,6 +185,9 @@ const HOTKEYS = ['menu_toggle', 'exit_emulator', 'reset', 'pause_toggle', 'frame
   'cheat_index_minus', 'shader_toggle', 'shader_next', 'shader_prev', 'shader_hold', 'grab_mouse_toggle', 'game_focus_toggle', 'desktop_menu_toggle', 'toggle_fullscreen', 'toggle_statistics',
   'fps_toggle', 'osk_toggle', 'runahead_toggle', 'preempt_toggle', 'recording_toggle', 'streaming_toggle', 'netplay_game_watch', 'netplay_player_chat', 'netplay_host_toggle',
   'movie_bsv_record_toggle', 'play_replay', 'record_replay', 'halt_replay', 'disk_eject_toggle', 'disk_next', 'disk_prev'];
+const again = JSON.parse(sessionStorage.getItem('again') || 'null');
+sessionStorage.removeItem('again');
+if (again) window.openInEmulator(again.launch, again);
 window.__emuReady = true;
 </script>
 </body>

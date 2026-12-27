@@ -2,12 +2,15 @@
 // Windows of the emulator plugins (plugins.js). The page of a plugin runs from emu://<plugin id>/ : every plugin is an origin of its own, so
 // it has its own saved games. The page has no access to the program or to the network: it sees the files of its plugin (and of the plugins
 // it needs) and the files that were given to it (emu://<id>/files/<n>/<name>). Contract with the page: window.openInEmulator(launch), and
-// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null, moreBios: [url], options (of the core) }.
+// window.__emuReady = true when it may be called; launch = { name, files: [{ name, url }], bios: url|null, moreBios: [url], options (of the core),
+// near: [{ name, url }] = the other archives of the folder (plugin.json: near) }.
+// A page with window.emuChanges() has files to save when its window closes (emusave.js).
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const emusave = require('./emusave');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const HEADERS = {
@@ -25,6 +28,8 @@ const MAX_PACK = 1.5e9;
 const given = new Map(); // plugin id -> Map(number -> path of a file given to it)
 const windows = new Map(); // plugin id -> BrowserWindow
 const running = new Map(); // plugin id -> Set of the processes of a native plugin
+const sources = new Map(); // plugin id -> { file, stamp, dir, dialog }: where the written files of a page that has emuChanges() belong
+const asking = new Map(); // plugin id -> the question that is open
 const temps = new Map(); // plugin id -> temporary files that go away with the window
 
 const extOf = (n) => path.extname(n).slice(1).toLowerCase();
@@ -81,6 +86,12 @@ async function siblings(file) {
     out.push(full);
   }
   return out;
+}
+
+/** the other archives of the folder: an arcade game may need the one of its first version or of the machine (neogeo.zip) */
+async function nearZips(file) {
+  const list = await fsp.readdir(path.dirname(file), { withFileTypes: true });
+  return list.filter((d) => d.isFile() && d.name !== path.basename(file) && /^[a-z0-9_]{2,16}\.zip$/i.test(d.name)).slice(0, 20000).map((d) => path.join(path.dirname(file), d.name));
 }
 
 /**
@@ -220,8 +231,32 @@ async function waitReady(w) {
   return false;
 }
 
-/** o: { id, file }, file '' = the computer without a program (only a plugin with startLabel) ; env: { plugins, BrowserWindow, bios (pluginbios.create), tmpDir } */
-async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmpDir }) {
+/** asks what to do with the files that were written in the emulator -> false = the user wants to go on with it. must = there is no Cancel */
+function saveWritten(id, must) {
+  const w = windows.get(id), from = sources.get(id);
+  if (!w || w.isDestroyed() || !from) return Promise.resolve(true);
+  if (!asking.has(id)) asking.set(id, askWritten(w, from, must).finally(() => asking.delete(id)));
+  return asking.get(id);
+}
+async function askWritten(w, from, must) {
+  if (w.webContents.isCrashed()) return true;
+  const title = w.getTitle();
+  let list, timer;
+  try {
+    list = emusave.checked(await Promise.race([w.webContents.executeJavaScript('window.emuChanges()'), new Promise((_r, no) => { timer = setTimeout(() => no(new Error('The emulator does not answer.')), 10000); })]));
+  } catch (e) {
+    if (w.isDestroyed() || must) return true;
+    const a = await from.dialog.showMessageBox(w, { type: 'warning', title, message: 'Files that were written in the emulator cannot be saved. Close it?', detail: e.message, buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true });
+    return a.response === 0;
+  } finally { clearTimeout(timer); }
+  return emusave.askAndSave({ list, from, dialog: from.dialog, window: w, title, must });
+}
+
+/**
+ * o: { id, file, copy, dir }, file '' = the computer without a program (only a plugin with startLabel), copy = the file is a temporary copy (from an archive or
+ * a server), dir = the folder of the panel; env: { plugins, BrowserWindow, dialog, bios (pluginbios.create), tmpDir }
+ */
+async function open({ id, file, copy, dir }, { plugins, BrowserWindow, dialog, bios: biosFiles, tmpDir }) {
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
@@ -229,6 +264,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
   if (!file && !m.startLabel) return { error: 'Not a file' };
   const st = file ? await fsp.stat(file) : null;
   let main = file, extra = [];
+  if (!(await saveWritten(id))) return { ok: true }; // the program that is still open
   const newTemps = [];
   const ext = extOf(file);
   // a DOS program needs its folder: the folder is packed; the emulator starts the program, or shows a list when a folder was given
@@ -245,7 +281,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
 
   const map = new Map();
   const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
-  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options };
+  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options, near: m.near && st && st.isFile() && !copy ? (await nearZips(file)).map((f) => give(f)) : [] };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {
@@ -257,15 +293,26 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
     w.webContents.on('will-prevent-unload', (e) => e.preventDefault()); // a page must not keep its window open
     if (process.env.COMMANDER_EMU_SHOT) w.webContents.on('console-message', (_e, _l, t) => console.log('[emu page]', String(t).slice(0, 300)));
     const mine = w;
-    w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); dropTemps(id); } });
+    w.on('close', (e) => {
+      if (!sources.has(id) || windows.get(id) !== mine) return;
+      e.preventDefault();
+      if (asking.has(id)) return;
+      saveWritten(id).then((yes) => { if (yes && !mine.isDestroyed()) mine.destroy(); }, () => {});
+    });
+    w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); sources.delete(id); dropTemps(id); } });
     windows.set(id, w);
   } else w.focus();
   w.setTitle((m.title || m.name) + (file ? ' - ' + path.basename(file) : ''));
+  sources.delete(id);
   dropTemps(id);
   temps.set(id, newTemps);
   given.set(id, map);
   await w.loadURL(`emu://${id}/`); // a new game always starts in a fresh page
   if (!(await waitReady(w))) return w.isDestroyed() ? { ok: true } : { error: 'The emulator did not start' };
+  if (dialog && (await w.webContents.executeJavaScript("typeof window.emuChanges === 'function'"))) {
+    const own = main && main === file && !copy ? file : '';
+    sources.set(id, { file: own, stamp: own && (await emusave.stamp(own)), dir: own ? path.dirname(own) : String(dir || require('os').homedir()), dialog });
+  }
   await w.webContents.executeJavaScript(`void window.openInEmulator(${JSON.stringify(launch)})`, true);
   if (process.env.COMMANDER_EMU_SHOT) {
     await new Promise((r) => setTimeout(r, +process.env.COMMANDER_EMU_WAIT || 8000));
@@ -276,6 +323,7 @@ async function open({ id, file }, { plugins, BrowserWindow, bios: biosFiles, tmp
 
 /** before the files of a plugin are replaced or deleted */
 async function closeWindow(id) {
+  await saveWritten(id, true);
   const w = windows.get(id);
   if (w && !w.isDestroyed()) { w.destroy(); await new Promise((r) => setTimeout(r, 200)); }
   const list = [...(running.get(id) || [])];
@@ -283,4 +331,4 @@ async function closeWindow(id) {
   await Promise.all(list.map((p) => new Promise((r) => { p.once('exit', r); p.kill(); setTimeout(() => p.kill('SIGKILL'), 2000); setTimeout(r, 4000); })));
 }
 
-module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, packFolder, isDosProgram, isMsxBasic, byContent, isGo32, dosName, dosboxArgs };
+module.exports = { registerScheme, handleProtocol, respond, open, closeWindow, findFile, siblings, nearZips, packFolder, isDosProgram, isMsxBasic, byContent, isGo32, dosName, dosboxArgs };

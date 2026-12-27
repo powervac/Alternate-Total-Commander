@@ -30,6 +30,8 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 | `keyboard` | a home computer: every key goes to it, without the hotkeys of RetroArch; arrows, Ctrl and Alt are the joystick too (page `ejs`) |
 | `maxSkew` | how much faster or slower (0.12 = 12 %) a game may run so that each of its pictures is one picture of the screen: arcade machines with 55 Hz jerk on 60 Hz otherwise |
 | `noBios` | what changes without the BIOS file: `options` of the core, `frames` that run at full speed at the start |
+| `cores` | page `ejs`: the cores that are tried one after another; the page reads in the log of the core whether the game started and says what is missing |
+| `near` | the page gets the addresses of the other .zip files of the folder (`launch.near`): arcade games may need `neogeo.zip` or the zip of their first version |
 | `siblings` | the other files of the folder are given to the page too |
 | `packFolderFor`, `folders`, `dosPrograms` | DOS: the folder of the program goes to the emulator as a zip; folders can be started; Enter on a DOS .exe / .com |
 | `native` | a program of its own per system instead of a page: `{ "win32-x64": { "exe": "app/dosbox.exe" } }`; needs `format: 2` |
@@ -39,6 +41,10 @@ The emulators are not in this repository: `fetch` in `plugin.json` says where ev
 
 The page (`index.html`) runs at `emu://<id>/` in a sandboxed window without network and without access to the program. It sets `window.__emuReady = true`
 and gets `window.openInEmulator({ name, files: [{ name, url }], bios })`; the first file is the one that was started.
+
+A page may also have `window.emuChanges()` -> `[{ name, data: Uint8Array, replaces }]` (or a promise of it): the files that were written in the emulator, `replaces`
+= the opened file in its new state. The program asks for them when the window closes or another game is started in it, and offers to save them
+(`src/main/emusave.js`). An empty list = nothing to save, no question.
 
 ## Amiga without a Kickstart ROM
 

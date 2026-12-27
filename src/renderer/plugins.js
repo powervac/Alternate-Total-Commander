@@ -44,16 +44,16 @@ async function pluginInstall(p) {
 }
 
 const pluginsUsed = new Set(); // plugins that were started: an update would close their window
-/** keys: 'always' = the window with the keys is shown even when it was switched off, 'no' = it was shown already */
-async function pluginRun(p, file, keys) {
+/** keys: 'always' = the window with the keys is shown even when it was switched off, 'no' = it was shown already; copy = file is a temporary copy, nothing is saved into it */
+async function pluginRun(p, file, keys, copy) {
   if (keys !== 'no' && !(await pluginKeys(p, file, keys === 'always'))) return;
   pluginsUsed.add(p.id);
-  const r = await api.pluginsRun({ id: p.id, file });
+  const r = await api.pluginsRun({ id: p.id, file, copy: !!copy, dir: A().dir || api.home });
   if (!r || !r.error) return;
   const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
   if (!slot) { msg(p.name, r.error); return; }
   const d = await dialog({ title: p.name, text: r.error, note: slot.machine + ': ' + slot.rom, buttons: [{ label: 'Select the file...', value: 'yes', primary: true }, { label: 'Cancel', value: 'no', cancel: true }] });
-  if (d.value === 'yes' && (await biosChoose(p.id, slot))) await pluginRun(p, file, 'no');
+  if (d.value === 'yes' && (await biosChoose(p.id, slot))) await pluginRun(p, file, 'no', copy);
 }
 
 /** asks for the BIOS file -> true when one was chosen */
@@ -145,7 +145,7 @@ async function pluginOpen(name, getFile, local) {
   if (!(await pluginNeed(p, name))) return true;
   const t = got || (await getFile());
   if (t.error) msg(p.name, t.error);
-  else await pluginRun(p, t.file);
+  else await pluginRun(p, t.file, undefined, !local);
   return true;
 }
 

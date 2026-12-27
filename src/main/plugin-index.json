@@ -142,7 +142,7 @@
  {
   "id": "ejs",
   "name": "EmulatorJS",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "format": 1,
   "hidden": true,
   "license": "GPL-3.0",
@@ -167,15 +167,15 @@
  },
  {
   "id": "mame",
-  "name": "Arcade machines (MAME 2003-Plus)",
-  "version": "1.0.1",
+  "name": "Arcade machines (FinalBurn Neo, MAME 2003-Plus)",
+  "version": "1.1.0",
   "ext": [],
   "menuExt": [
    "zip"
   ],
   "format": 1,
-  "license": "MAME license (non-commercial use only)",
-  "source": "https://github.com/EmulatorJS/mame2003-plus-libretro"
+  "license": "FBNeo and MAME licenses (non-commercial use only)",
+  "source": "https://github.com/EmulatorJS/FBNeo https://github.com/EmulatorJS/mame2003-plus-libretro"
  },
  {
   "id": "msx",

@@ -6,14 +6,17 @@
 #pragma constseg CODE4
 
 static u16 yp(int y) { return (u16)y | (u16)ACPAGE << 8; }
-/* the corners lie on the screen; x0 <= x1, y0 <= y1 */
+/* the corners lie on the screen; x0 <= x1, y0 <= y1. Whole bytes go faster than points; a big box has its edges as points and the rest as bytes */
+static void strip(int x, int w, u8 c, u8 cmd) { cbx(4) = x; cbx(8) = w; cb[12] = c; vcmd(cmd); }
 void box2(int x0, int y0, int x1, int y1, u8 c) {
-  u8 k = SCRMOD == 8 ? 0 : SCRMOD == 6 ? 3 : 1;
-  cbx(4) = x0; cbx(6) = yp(y0); cbx(8) = x1 - x0 + 1; cbx(10) = y1 - y0 + 1; cb[13] = 0;
-  if (!LOGOPR && !((u8)x0 & k) && !((u8)(x1 + 1) & k)) {   /* whole bytes: faster */
+  u8 k = SCRMOD == 8 ? 0 : SCRMOD == 6 ? 3 : 1, l = (u8)x0 & k, r = (u8)(x1 + 1) & k;
+  cbx(6) = yp(y0); cbx(10) = y1 - y0 + 1; cb[13] = 0;
+  if (!LOGOPR && (!(l | r) || (y1 - y0 > 3 && x1 - x0 > 15))) {
+    if (l) { l = k + 1 - l; strip(x0, l, c, 0x80); x0 += l; }
+    if (r) { x1 -= r; strip(x1 + 1, r, c, 0x80); }
     if (k == 1) c |= c << 4; else if (k) { c |= c << 2; c |= c << 4; }
-    cb[12] = c; vcmd(0xC0);
-  } else { cb[12] = c; vcmd(0x80 | LOGOPR); }
+    strip(x0, x1 - x0 + 1, c, 0xC0);
+  } else strip(x0, x1 - x0 + 1, c, 0x80 | LOGOPR);
 }
 /* both ends lie on the screen */
 void line2(int x0, int y0, int x1, int y1, u8 c) {
@@ -35,34 +38,43 @@ static int border(int x, int y, u8 left) {             /* the nearest border */
   if (a2 < 0) return a1;
   return left ? (a1 > a2 ? a1 : a2) : (a1 < a2 ? a1 : a2);
 }
-static int *q2;
-static void look2(int x, int x1, int y) {
-  while (x <= x1) {
+/* A part of a row that is to be filled: from x0 to x1, the border on both sides. It was found from the row y - d, that is filled from p0 to p1:
+   there only what lies beyond is still to be looked at (d = 0: the first row) */
+struct span { int x0, x1, p0, p1; u8 y; signed char d; };
+#define sp (*(struct span *)0xF820)                    /* the one at work; behind it the top of the others */
+#define top (*(struct span **)0xF82A)
+static void look2(int x, int xe, signed char d) {
+  int y = sp.y + d, from = x;
+  if (y < 0 || y >= sh()) return;
+  while (x <= xe) {
     u8 v = point2(x, y);
     if (v == pb || v == pc) { x = srch(x, y, v, 2); if (x < 0) return; }
     else {
-      if ((u8 *)q2 + 40 > cs) error(7);
-      *q2++ = x; *q2++ = y;
-      x = border(x, y, 0); if (x < 0) return;
+      struct span *s = top; int e = border(x, y, 0);
+      if ((u8 *)s + 40 > cs) error(7);
+      s->x0 = x == from ? border(x, y, 4) + 1 : x; s->x1 = e = e < 0 ? sw() - 1 : e - 1;
+      s->p0 = sp.x0; s->p1 = sp.x1; s->y = y; s->d = d;
+      top = s + 1; x = e + 2;
     }
   }
 }
 void paint2(u8 c, u8 b) {
   pc = c; pb = b; LOGOPR = 0;
   if (gx < 0 || gy < 0 || gx >= sw() || gy >= sh()) error(5);
-  q2 = (int *)strend; *q2++ = gx; *q2++ = gy;
-  while ((u8 *)q2 > strend) {
-    int y = *--q2, x = *--q2, x0, x1; u8 v;
+  top = (struct span *)strend; sp.y = gy; sp.x0 = sp.x1 = gx; look2(gx, gx, 0);
+  while ((u8 *)top > strend) {
+    u8 v;
     if (B(0xFC9B)) return;
-    v = point2(x, y);
-    if (v == pb || v == pc) continue;
-    x0 = border(x, y, 4) + 1; x1 = border(x, y, 0); x1 = x1 < 0 ? sw() - 1 : x1 - 1;
-    box2(x0, y, x1, y, pc);
-    vwait();
-    if (y > 0) look2(x0, x1, y - 1);
-    if (y < sh() - 1) look2(x0, x1, y + 1);
+    __builtin_memcpy(&sp, --top, sizeof sp);
+    v = point2(sp.x0, sp.y);
+    if (v == pb || v == pc) continue;                  /* filled from another side */
+    box2(sp.x0, sp.y, sp.x1, sp.y, pc);
+    if (sp.d) { look2(sp.x0, sp.p0 - 2, -sp.d); look2(sp.p1 + 2, sp.x1, -sp.d); look2(sp.x0, sp.x1, sp.d); }
+    else { look2(sp.x0, sp.x1, -1); look2(sp.x0, sp.x1, 1); }
   }
 }
+#undef sp
+#undef top
 /* a character for PRINT #: with its background, in the way of the last PSET */
 void char2(int x, int y, u16 f) {
   static u8 i, k, b;
@@ -78,59 +90,7 @@ void char2(int x, int y, u16 f) {
   }
 }
 
-/* ---- colours, pages, sprites ---- */
-static const u8 pal[] = { 0x00, 0, 0x00, 0, 0x11, 6, 0x33, 7, 0x17, 1, 0x27, 3, 0x51, 1, 0x27, 6, 0x71, 1, 0x73, 3, 0x61, 6, 0x64, 6, 0x11, 4, 0x65, 2, 0x55, 5, 0x77, 7 };
-/* where the picture of the palette lies in the video memory */
-static u16 paltab(void) { static const u16 t[] = { 0x0400, 0x2020, 0x1B80, 0x2020, 0x1B80, 0x7680, 0x7680, 0xFA80, 0xFA80 }; return SCRMOD || LINLEN <= 40 ? t[SCRMOD] : 0x0F00; }
-static void setpal(u8 n, u8 rb, u8 g) { vreg(16, n); __asm__("di"); VP = rb; VP = g; __asm__("ei"); vput(paltab() + (n << 1), rb); vput(paltab() + (n << 1) + 1, g); }
-void newpal(void) { u8 i; for (i = 0; i < 16; i++) setpal(i, pal[i << 1], pal[(i << 1) + 1]); }
-static u16 sprcol(void) { return SCRMOD == 4 ? 0x1C00 : SCRMOD < 7 ? 0x7400 : 0xF800; }
-u16 sprat(void) { return SCRMOD < 4 ? 0x1B00 : SCRMOD == 4 ? 0x1E00 : SCRMOD < 7 ? 0x7600 : 0xFA00; }
-u16 sprpt(void) { return SCRMOD < 5 ? 0x3800 : SCRMOD < 7 ? 0x7800 : 0xF000; }
-void sprline(u8 n, u8 c) { u8 i; u16 ad = sprcol() + ((u16)n << 4); for (i = 0; i < 16; i++) vput(ad + i, c); }
-/* the bit "32 points to the left" is in the colours here */
-void sprshift(u8 n, u8 e) { u8 i; u16 ad = sprcol() + ((u16)n << 4); if (SCRMOD > 3) for (i = 0; i < 16; i++) vput(ad + i, (vget(ad + i) & 0x7F) | e); }
-void page_(u8 d, u8 v) {
-  u8 k = SCRMOD < 7 ? 3 : 1;
-  if (d > k || v > k) fc();
-  DPPAGE = d; ACPAGE = v;
-  if (SCRMOD < 7) { vreg(6, 0x0F | d << 4); vreg(11, d); } else { vreg(6, 0x1E | d << 5); vreg(11, 1 | d << 1); }
-  vreg(2, 0x1F | d << 5);
-}
-/* after CHGMOD of the BIOS */
-void mode2(void) {
-  u8 i;
-  DPPAGE = ACPAGE = LOGOPR = 0;
-  if (!slot0(0x2D)) return;
-  newpal();
-  if (SCRMOD < 4) return;
-  if (SCRMOD > 4) { cls2_(); page_(0, 0); }
-  for (i = 0; i < 32; i++) { u16 ad = sprat() + (i << 2); vput(ad, 217); vput(ad + 1, 0); vput(ad + 2, B(0xF3E0) & 2 ? i << 2 : i); vput(ad + 3, FORCLR & 15); sprline(i, FORCLR & 15); }
-}
 void cls2_(void) { u8 o = LOGOPR; LOGOPR = 0; box2(0, 0, sw() - 1, sh() - 1, BAKCLR); LOGOPR = o; vwait(); }
-/* COLOR=... and COLOR SPRITE...; 0 = it is the usual COLOR */
-u8 color2(void) {
-  u8 n, r, g, b;
-  if (!slot0(0x2D)) return 0;
-  if (!ch() || *tp == ':' || *tp == 0xA1) { newpal(); return 1; }
-  if (have(0xEF)) {
-    if (have(0x94)) { newpal(); return 1; }
-    if (have(0x8C)) { u16 t = paltab(); for (n = 0; n < 16; n++) { r = vget(t + (n << 1)); setpal(n, r, vget(t + (n << 1) + 1)); } return 1; }
-    need('('); n = evb(); need(','); r = evb(); need(','); g = evb(); need(','); b = evb(); need(')');
-    if (n > 15 || r > 7 || g > 7 || b > 7) fc();
-    setpal(n, r << 4 | b, g);
-    return 1;
-  }
-  if (have(0xC7)) {
-    r = 0; if (*tp == '$') { tp++; r = 1; }
-    if (SCRMOD < 4) fc();
-    need('('); n = evb(); need(')'); need(0xEF); if (n > 31) fc();
-    if (r) { u16 ad = sprcol() + ((u16)n << 4); evs(); for (g = 0; g < a.u.s.n && g < 16; g++) vput(ad + g, a.u.s.p[g]); }
-    else sprline(n, evb());
-    return 1;
-  }
-  return 0;
-}
 /* the operation after a colour: XOR, TPSET, ... */
 void logop(void) {
   u8 t = 0, c;                                         /* TAND and TOR begin with TAN and TO for the tokens */
@@ -157,19 +117,95 @@ void arrayof_(void) {                            /* the numbers of an array as p
   if (have('(')) need(')');
 }
 static u8 bits2(void) { return SCRMOD == 8 ? 8 : SCRMOD == 6 ? 2 : 4; }
+static u16 bitsof(u16 n, u8 bi) { return bi == 4 ? n << 2 : bi == 8 ? n << 3 : n << 1; }
+/* bytes between the memory and the video memory without a command: many times faster than point after point */
+__sfr __at 0x98 VD;
+static void at2(u16 ad, u8 r14) { __asm__("di"); VC = r14; VC = 0x8E; VC = (u8)ad; VC = ad >> 8; __asm__("ei"); }
+/* the points under the mask in one byte */
+static void edge(u16 ad, u8 r14, u8 v, u8 m) { u8 o; at2(ad, r14); o = VD; at2(ad | 0x4000, r14); VD = (o & ~m) | (v & m); }
+/* The next row of a picture without a command: q_n = its bits, q_d = the bits of the first byte that are done, the place q_ad in 16 KB, q_r14 = which 16 KB,
+   q_s = the bits before the first point there */
+#define q_n (*(u16 *)0xF830)
+#define q_ad (*(u16 *)0xF832)
+#define q_c (*(u16 *)0xF834)
+#define q_s B(0xF836)
+#define q_d B(0xF837)
+#define q_r14 B(0xF838)
+#define q_m B(0xF839)
+#define q_r B(0xF83A)
+#define q_y B(0xF83B)
+#define q_bi B(0xF83C)
+#define q_all (*(u16 *)0xF83E)
+/* -> 0 = the points lie in another way in the memory than on the screen (SCREEN 6) */
+static u8 aim(struct pic *q) {
+  q_bi = bits2(); q_s = (u8)q->x; q_d = q->n; q_y = q->y;
+  if (q_bi == 8) q_s = 0; else if (q_bi == 4) q_s = (q_s & 1) << 2; else q_s = (q_s & 3) << 1;
+  if (q_bi == 2 && q_s != q_d) return 0;
+  q_ad = q_bi == 8 ? q->x : q_bi == 4 ? q->x >> 1 : q->x >> 2;
+  if (SCRMOD < 7) { q_r14 = q->page << 1 | q_y >> 7; q_ad += (u16)(q_y & 127) << 7; } else { q_r14 = q->page << 2 | q_y >> 6; q_ad += (u16)(q_y & 63) << 8; }
+  vwait();
+  return 1;
+}
+static void quick(u8 *p, u8 get) {
+  u16 ad = q_ad;
+  if (get) {
+    q_n += q_d; q_r = q_n & 7; at2(q_ad, q_r14);
+    if (q_s == q_d) {
+      u8 o = *p; q_c = (q_n + 7) >> 3; q_m = 0xFF >> q_s;
+      vrd(p, q_c); *p = (*p & q_m) | (o & ~q_m);
+      if (q_r) p[q_c - 1] &= ~(0xFF >> q_r);
+    } else {
+      cb[15] = q_s ? VD << 4 : *p & 0xF0;
+      q_c = q_n >> 3; if (q_c) vrd4(p, q_c);
+      if (q_r) p[q_c] = cb[15];
+    }
+    return;
+  }
+  q_n += q_s; q_r = q_n & 7; q_c = q_n >> 3;                       /* q_c = whole bytes from here on, q_r = the bits behind them */
+  q_m = ~(0xFF >> q_r);
+  if (q_s == q_d) {
+    if (q_s) {
+      if (!q_c) { edge(q_ad, q_r14, *p, q_m & (0xFF >> q_s)); return; }
+      edge(q_ad, q_r14, *p++, 0xFF >> q_s); ad++; q_c--;
+    }
+    if (q_c) { at2(ad | 0x4000, q_r14); vwr(p, q_c); }
+    if (q_r) edge(ad + q_c, q_r14, p[q_c], q_m);
+  } else {
+    if (q_s) { at2(q_ad, q_r14); cb[15] = VD & 0xF0; } else cb[15] = *p++ << 4;
+    if (q_c) { at2(ad | 0x4000, q_r14); vwr4(p, q_c); }
+    if (q_r) edge(ad + q_c, q_r14, cb[15], q_m);
+  }
+}
 /* the next row of a picture between the screen and the memory; its points lie one after the other, a row may begin within a byte
    -> how many bytes at p are done */
 static u16 row(struct pic *q, u8 *p, u8 get) {
   u8 bi = bits2(); u16 n = q->w, k; int x = q->x, y = q->y;
-  cbx(10) = 1; cb[13] = q->back; cb[15] = q->n;
-  if (get) { cbx(0) = x; cbx(2) = (u16)y | (u16)q->page << 8; cbx(8) = n; cb[12] = 0; cb[14] = 0xA0; rowget(p, bi); }
-  else if (y >= 0 && y < 256) {
+  if (y >= 0 && y < 256) {
     k = q->back ? x + 1 : sw() - x; if (k > n) k = n;
-    cbx(4) = x; cbx(6) = (u16)y | (u16)q->page << 8; cbx(8) = k; cb[14] = 0xB0 | LOGOPR; rowput(p, bi);
+    if (q->back || (!get && LOGOPR) || !aim(q)) {
+      cbx(10) = 1; cb[13] = q->back; cb[15] = q->n;
+      if (get) { cbx(0) = x; cbx(2) = (u16)y | (u16)q->page << 8; cbx(8) = n; cb[12] = 0; cb[14] = 0xA0; rowget(p, bi); }
+      else { cbx(4) = x; cbx(6) = (u16)y | (u16)q->page << 8; cbx(8) = k; cb[14] = 0xB0 | LOGOPR; rowput(p, bi); }
+    } else { q_n = bitsof(k, bi); quick(p, get); }
   }
   q->y = y + q->dy;
-  n = n * bi + q->n; q->n = n & 7;
+  n = bitsof(n, bi) + q->n; q->n = n & 7;
   return n >> 3;
+}
+/* all rows of a picture in an array */
+static void rows(struct pic *q, u8 *p, u8 get, int h) {
+  if (!q->back && (get || !LOGOPR) && aim(q) && (q_bi != 2 || !(q->w & 3))) {
+    u16 n = sw() - q->x, up = SCRMOD < 7 ? 128 : 256; int k;
+    if (n > q->w) n = q->w;
+    n = bitsof(n, q_bi); q_all = bitsof(q->w, q_bi);
+    k = q->dy < 0 ? q->y + 1 : 256 - q->y; if (h > k) h = k;
+    if (q->dy < 0) up = -up;
+    for (; h > 0; h--) {
+      q_n = n; quick(p, get);
+      q_ad += up; if (q_ad & 0xC000) { q_ad &= 0x3FFF; if (q->dy < 0) q_r14--; else q_r14++; }
+      k = q_all + q_d; p += (u16)k >> 3; q_d = k & 7;
+    }
+  } else while (h--) p += row(q, p, get);
 }
 /* for a picture in a file: file.c */
 u16 picrow_(u8 get) { return row(PIC, PICBUF, get); }
@@ -207,7 +243,7 @@ void copy2_(void) {
       q->x = kx0; q->y = ky0; q->w = w; q->h = h; q->back = n & 4; q->dy = dy; q->page = sp; q->n = 0;
       if (file) { picsave(); return; }
       W(pica) = w; W(pica + 2) = h; pica += 4;
-      while (h--) pica += row(q, pica, 1);
+      rows(q, pica, 1, h);
       return;
     }
     corner();
@@ -215,6 +251,17 @@ void copy2_(void) {
     if (have(',')) { if (ch() != ',') bi = evb(); if (have(',')) logop(); }
     if (bi > (SCRMOD < 7 ? 3 : 1)) fc();
     cbx(0) = kx0; cbx(2) = ky0 | (u16)sp << 8; cbx(4) = gx; cbx(6) = gy | (u16)bi << 8; cbx(8) = w; cbx(10) = h; cb[13] = n;
+    { u8 k = SCRMOD == 8 ? 0 : SCRMOD == 6 ? 3 : 1, l = (u8)gx & k, r = (u8)(gx + w) & k;
+      int ya = cbx(6) - cbx(2), xa = gx - kx0;
+      if (ya < 0) ya = -ya; if (xa < 0) xa = -xa;
+      /* whole bytes when both places do not touch each other and lie alike in their bytes */
+      if (!LOGOPR && !(n & 4) && !(xa & k) && (xa >= w || ya >= h) && gx + w <= sw() && w > 15 && (n ? gy - h >= -1 : gy + h <= 256)) {
+        if (l) { l = k + 1 - l; cbx(8) = l; vcmd(0x90); cbx(0) = kx0 + l; cbx(4) = gx + l; w -= l; }
+        w -= r; cbx(8) = w; vcmd(0xD0);
+        if (r) { cbx(0) += w; cbx(4) += w; cbx(8) = r; vcmd(0x90); }
+        return;
+      }
+    }
     vcmd(0x90 | LOGOPR);
     return;
   }
@@ -224,6 +271,6 @@ void copy2_(void) {
   #define q ((struct pic *)0xF820)
   q->w = W(pica); h = W(pica + 2); pica += 4;
   if ((((unsigned long)q->w * h * bits2() + 7) >> 3) + 4 > picn) fc();
-  while (h--) pica += row(q, pica, 0);
+  rows(q, pica, 0, h);
   #undef q
 }

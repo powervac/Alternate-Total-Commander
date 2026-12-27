@@ -407,7 +407,7 @@ for (const [name, slots] of Object.entries(PLACES)) {
     m.press(...Buffer.from('RUN'));
     m.keys.push(13);
     m.run(3e6, 997); m.run(3e6, 997);
-    assert.match(m.log, /\.8414709848079 {2}12 FF\nfile\n 123 *\nend\nOk\n/);
+    assert.match(m.log, /\.8414709848079 {2}12 FF\nfile\n 80 *\nend\nOk\n/);
     assert.strictEqual(checkDisk(m.disk).X.toString('latin1'), 'file\r\n\x1a');
   });
 }
@@ -415,7 +415,7 @@ for (const [name, slots] of Object.entries(PLACES)) {
 test('a disk drive with its own ROM: sectors through the BIOS, its memory is not touched', () => {
   const m = onDisk({ kind: 2, diskRom: true, slots: { ram: '3-0', own: '2' } });
   assert.strictEqual(m.type('10 PRINT "rom"', 'SAVE "R.BAS"', 'NEW', 'RUN "R.BAS"'), 'rom\n' + OK);
-  m.type('10 ON KEY GOSUB 100:KEY(1) ON:PLAY "C":OPEN "F" FOR OUTPUT AS #1:PRINT#1,"x":CLOSE', 'RUN');
+  m.type('10 ON KEY GOSUB 100:KEY(1) ON:PLAY "C":OPEN "F" FOR OUTPUT AS #1:PRINT#1,"x":CLOSE:END', '100 RETURN', 'RUN');
   assert.deepStrictEqual(Object.keys(checkDisk(m.disk)), ['R.BAS', 'F']);
   assert.ok(m.guarded());
 });
@@ -457,6 +457,69 @@ test('page: a tape comes back with its own blocks and the new ones; CLOAD with a
   const other = started({ tape: short });
   other.step8 = 1;
   assert.strictEqual(other.type('CLOAD "TWO"', 'LIST'), '10 PRINT "tape"\n20 PRINT "more"\n' + OK);
+});
+
+/** lines that put machine code into the memory */
+const code = (at, hex) => { const b = hex.replace(/ /g, '').match(/../g), l = []; for (let i = 0; i < b.length; i += 20) l.push(`FOR I=0 TO ${Math.min(20, b.length - i) - 1}:READ A$:POKE &H${(at + i).toString(16)}+I,VAL("&H"+A$):NEXT:DATA ${b.slice(i, i + 20)}`); return l; };
+
+test('CMD: a program adds statements to the BASIC and calls its entries', () => {
+  const m = started();
+  assert.strictEqual(m.type('CMD 1'), 'Illegal function call\n' + OK);
+  // POP AF; 542Fh: a number -> (D010h); the comma; 4C64h: a text; 67D0h: where it is -> (D012h); 4666h: the comma; 521Ch: a byte -> (D020h)
+  const hook = code(0xc100, 'F1 CD2F54 ED5310D0 23 CD644C E5 CDD067 4E 23 5E 23 56 EB 1112D0 0600 EDB0 E1 23 CD1C52 3220D0 7B 3221D0 C9');
+  const set = ['F1', 'C3', '00', 'C1'].slice(1).map((x, i) => `POKE &HFE0D+${i},&H${x}`).join(':');
+  const lines = [...hook, set, 'X=3:B$="bc"', 'CMD 60000-X , "a"+B$,2+X*4:PRINT "next"', 'PRINT PEEK(&HD010)+256*PEEK(&HD011);CHR$(PEEK(&HD012));CHR$(PEEK(&HD014));PEEK(&HD020);PEEK(&HD021)', 'CMD 1,B$+B$,256', 'PRINT "no"'];
+  assert.strictEqual(m.type(...lines.map((l, i) => `${i + 1}0 ${l}`), 'RUN'), `next\n 59997 ac 14  14\nIllegal function call in ${lines.length - 1}0\n` + OK);
+  assert.strictEqual(m.type('PRINT SIN(1)', 'POKE &HFE0D,201:CMD 1'), 'Illegal function call\n' + OK);
+});
+
+test('F37Dh: machine code opens, reads and writes files of the disk', () => {
+  const m = onDisk();
+  // DE = (D000h), HL = (D002h), C = (D004h); the answer to D005h and D006h
+  const lines = [...code(0xc100, 'ED5B00D0 2A02D0 3A04D0 4F CD7DF3 3205D0 2206D0 C9'), 'DEFUSR=&HC100:GOTO 100'];
+  const sub = ['100 F$="TEXT    DAT":GOSUB 500:OPEN "TEXT.DAT" FOR OUTPUT AS #1:FOR I=1 TO 300:PRINT #1,CHR$(48+I MOD 10);:NEXT:CLOSE',
+    '110 FN=&H1A:D=&HD200+65536!:GOSUB 600:FN=15:D=&HD100+65536!:GOSUB 600:PRINT R;PEEK(&HD110)+256*PEEK(&HD111)',
+    '120 POKE &HD10E,7:POKE &HD10F,0:POKE &HD121,2:H=3:FN=&H27:GOSUB 600:PRINT R;H;CHR$(PEEK(&HD200));PEEK(&HD121)',
+    '130 H=100:GOSUB 600:PRINT R;H:GOSUB 600:PRINT R;H',
+    '140 FN=&H14:GOSUB 600:PRINT R;PEEK(&HD120);CHR$(PEEK(&HD200)):GOSUB 600:GOSUB 600:PRINT R:GOSUB 600:PRINT R',
+    '150 F$="NEW     BIN":GOSUB 500:FN=15:GOSUB 600:PRINT R:FN=&H16:GOSUB 600:PRINT R',
+    '160 POKE &HD10E,4:FOR I=0 TO 7:POKE &HD200+I,65+I:NEXT:FN=&H26:H=2:GOSUB 600:PRINT R;H:POKE &HD121,3:H=1:GOSUB 600',
+    '170 FN=16:GOSUB 600:FN=&H55:GOSUB 600:PRINT R:OPEN "NEW.BIN" FOR INPUT AS #1:PRINT LOF(1);INPUT$(8,1):END',
+    '500 FOR I=0 TO 36:POKE &HD100+I,0:NEXT:FOR I=1 TO 11:POKE &HD100+I,ASC(MID$(F$,I,1)):NEXT:RETURN',
+    '600 POKE &HD000,D-INT(D/256)*256:POKE &HD001,INT(D/256):POKE &HD002,H AND 255:POKE &HD003,H\\256:POKE &HD004,FN:A=USR(0):R=PEEK(&HD005):H=PEEK(&HD006)+256*PEEK(&HD007):RETURN'];
+  const got = m.type(...lines.map((l, i) => `${i + 1}0 ${l}`), ...sub.map((l) => l.replace(/\bFN\b/g, 'N')), 'RUN');
+  assert.strictEqual(got, ' 0  301\n 0  3 5 5\n 1  38\n 1  0\n 0  1 1\n 1\n 1\n 255\n 0\n 0  2\n 255\n 16 ABCDEFGH\n' + OK);
+  checkDisk(m.disk);
+});
+
+test('small programs print what an original MSX2 prints (written down in openMSX)', () => {
+  const clean = (t) => t.split(/[\r\n\x0c]+/).map((l) => l.trimEnd()).filter((l) => l && l.trim() !== 'RUN').join('\n');
+  const bad = [];
+  let m = null;
+  JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/helpers/msx-original.json'), 'utf8')).forEach(([lines, want], i) => {
+    if (i % 30 === 0) m = started({ kind: 2, msx2: true });
+    m.type('SCREEN 0:WIDTH 80:KEY OFF', 'NEW', ...lines.split('|'), 'CLEAR 200');
+    const got = clean(m.type('RUN'));
+    if (got !== want + '\nOk') { bad.push([lines, got, want]); m = started({ kind: 2, msx2: true }); }
+  });
+  assert.deepStrictEqual(bad, []);
+});
+
+test('Japanese programs are recognized by their texts', () => {
+  vm.runInContext('Object.assign(api, { kana, isKana, japaneseBios });', box);
+  const prog = (...texts) => Buffer.concat([...texts.map((t) => Buffer.concat([Buffer.from([1, 128, 10, 0, 0x91]), Buffer.from('"'), Buffer.from(t), Buffer.from('"\0')])), Buffer.from([0, 0])]);
+  const is = (...texts) => box.api.isKana([box.api.kana(prog(...texts))]);
+  const name = [0xe5, 0xef, 0x94, 0x86, 0x20, 0x92, 0xfa, 0xe3, 0x98];
+  assert.strictEqual(is(name, name, name), true);
+  assert.strictEqual(is([0xb1, 0xb2, 0xb3], [0xb6, 0xc5, 0xdd], [0xc3, 0xbd, 0xc4]), true); // katakana
+  assert.strictEqual(is(name), false);                                                       // once can be chance
+  assert.strictEqual(is([0xf0, 0xf2, 0xe9, 0xf7, 0xe5, 0xf4], [0xcd, 0xc9, 0xd2, 0xd9], [0xc4, 0xc1, 0xd7]), false); // Cyrillic
+  assert.strictEqual(is([0xdb, 0xdc, 0xdd, 0xdb], [0xc0, 0xd2, 0xdf], [0x4e, 0x81, 0x4d]), false); // graphic signs, an accent
+  const rom = new Uint8Array(32768), font = new Uint8Array(2048).fill(7);
+  rom[4] = 0xbf; rom[5] = 0x1b; rom[0x2b] = 0xa1;
+  const j = box.api.japaneseBios(rom, font, true);
+  assert.deepStrictEqual([j[0x2b], j[0x1bbf], j[0x1bbf + 2047], j[0x1bbf + 2048], rom[0x1bbf]], [0x20, 7, 7, 0, 0]);
+  assert.strictEqual(box.api.japaneseBios(rom, font, false)[0x2b], 0xa0);
 });
 
 test('CLEAR with little memory; BLOAD ,R of a program that comes back', () => {
@@ -525,8 +588,10 @@ test('the functions are right to the 14th digit', () => {
   }
   assert.ok(off <= 8, `${off} of ${all} are not the nearest number`);
   assert.strictEqual(m.type('PRINT EXP(1);TAN(1);SQR(2)'), ' 2.718281828459  1.5574077246549\n 1.4142135623731\n' + OK);
-  assert.strictEqual(m.type('PRINT SQR(0);SQR(144);SQR(1E-30);SQR(.25);EXP(0);TAN(0);EXP(-200)'), ' 0  12  1E-15  .5  1  0  0\n' + OK);
+  assert.strictEqual(m.type('PRINT SQR(0);SQR(144);SQR(1E-30);SQR(.25);EXP(0);TAN(0);EXP(-147)>0'), ' 0  12  1E-15  .5  1  0 -1\n' + OK);
   assert.strictEqual(m.type('PRINT EXP(146)'), 'Overflow\n' + OK);
+  assert.strictEqual(m.type('PRINT EXP(-200)'), 'Overflow\n' + OK); // as in the original; .5^300 is 0
+  assert.strictEqual(m.type('PRINT .5^300'), ' 0\n' + OK);
 });
 
 test('powers: 14 digits, the last one may be the next one; whole powers, zero and negative numbers', () => {
@@ -630,6 +695,15 @@ const PICTURES = {
   ], 's45hph m90cg0 m90cg0 1u5s0xs vvaqyo rccveo 28575s 15l6dq8 15l6dq8 15l6dq8 19eu5kg pczpds 1vek380 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 cmrv3i fkbocg']
 };
 for (const [name, [lines, want]] of Object.entries(PICTURES)) test('MSX2: the picture "' + name + '" is that of the original', () => assert.strictEqual(picture(lines), want));
+
+// the quick ways: whole bytes of a box and of a copy, rows of an array without a command, PAINT that looks at a row only once
+const QUICK = ['CIRCLE(90,80),60,9:CIRCLE(110,90),30,9:LINE(20,60)-(170,75),9:LINE(60,20)-(75,140),9:PAINT(60,90),7,9:PAINT(110,100),3,9', 'COPY(41,30)-(120,99)TO(151,101):COPY(40,31)-(101,60)TO(1,150)',
+  'COPY(33,41)-(93,80)TOA%:COPYA%TO(100,2):COPYA%,1TO(250,60):COPYA%,2TO(181,50)', 'LINE(201,5)-(250,40),5,BF'];
+for (const [mode, want] of [[5, '1aimxvm umsuyd 1e61olh rm6iou 1vit9sj 9yka84 1np1zjo p1dswd n7di84 rd10ic dxva8t 143x8os 1ssdtho 4odoix 1r9zhp7 yg5hto 7junwi 12uqv6v 1jiiug6 1qmoteo htjqsd 1ls8dqw l4bjuo m90cg0 m90cg0 m90cg0 fkbocg'], [8, '132tmqq fg2ncu 1fw5jz6 1bkrsm3 14hlaio 1nzl534 p7x5ti op2ww0 1ips6zw 1s4mvui 3kroij pxloi4 1axefka 17g6fd6 2xrln8 v45uwd 1759g4l uuqxvh 16ahq1h wv8bbo vdewyz 5yjjl6 bzumi4 pljcow pljcow pljcow uk1ou8']]) {
+  test('MSX2: PAINT, boxes and copies in SCREEN ' + mode + ' are those of the original', () => assert.strictEqual(picture(['SCREEN ' + mode + ':COLOR 15,4,4:CLS:DIM A%(2000)', ...QUICK]), want));
+}
+
+test('MSX2: 50 pictures per second when the BIOS says so', () => assert.strictEqual(msx2().type('PRINT VDP(10) AND 2'), ' 2\n' + OK));
 
 test('MSX2: errors of the statements in SCREEN 5 and 8', () => {
   const list = [['PSET(3,3),16', 5, 0], ['PSET(3,3),4,TAND', 0, 0], ['PSET(3,3),4,TOR', 0, 0], ['LINE(0,0)-(3,3),4,,XOR', 0, 0], ['PAINT(3,3),1,16', 5, 0], ['COPY(0,0)-(300,9)TO(3,3)', 0, 0], ['COPY(0,0)-(99,99)TOA%', 5, 5],

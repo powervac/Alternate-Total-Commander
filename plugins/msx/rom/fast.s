@@ -55,14 +55,18 @@ _parsename::
 	ld h, #0xF6
 	ld b, (hl)
 	pop hl
-	ld d, #0
-	inc hl
+	ld d, #0		; spaces inside of a name do not count: A B$ is AB$
+3$:	inc hl
 	ld a, (hl)
+	cp #0x20
+	jr z, 3$
 	call alnum
 	jr nc, 2$
 	ld d, a
 1$:	inc hl
 	ld a, (hl)
+	cp #0x20
+	jr z, 1$
 	call alnum
 	jr c, 1$
 2$:	cp #0x26
@@ -493,7 +497,7 @@ _run::	ld hl, (_tp)
 	ld (_jump), a
 	ld hl, (_tp)
 	ld (_st), hl
-	call stmt
+14$:	call stmt
 	ld a, (_brk)
 	or a
 	jr z, 11$
@@ -503,8 +507,19 @@ _run::	ld hl, (_tp)
 	jp _run
 11$:	ld a, (_jump)
 	or a
-	jp nz, _run
-	ld hl, (_tp)
+	jr z, 15$
+	dec a
+	jp z, _run
+	skip			; 2: behind THEN or ELSE; for RESUME it is still the statement of the IF
+	or a
+	jp z, _run
+	cp #0x3A
+	jp z, _run
+	xor a
+	ld (_jump), a
+	ld (_sst_n), a
+	jr 14$
+15$:	ld hl, (_tp)
 12$:	ld a, (hl)
 	or a
 	jr z, 13$
@@ -518,7 +533,8 @@ _run::	ld hl, (_tp)
 	jr 12$
 13$:	jp 1$
 
-stmt:	ld a, (hl)
+stmt:	ld hl, (_tp)
+	ld a, (hl)
 	cp #0x41
 	jr c, 1$
 	cp #0x5B
@@ -640,7 +656,7 @@ sif:	call _ex
 	cp #0x0D
 	jr z, 2$
 	ld hl, #_jump
-	ld (hl), #1
+	ld (hl), #2
 	cp #0x0E
 	ret nz
 	jp _if2
@@ -865,6 +881,7 @@ _s_next::
 	jp _s_next
 
 ; void s_let(void)
+	.area _CODE1
 _s_let::
 	ld a, #1
 	call _var
@@ -873,8 +890,28 @@ _s_let::
 	push af
 	ld a, #0xEF
 	call _need
+	ld hl, (0xF6C4)		; ARYTAB
+	push hl
 	call _ex
+	pop de
+	ld hl, (0xF6C4)
+	or a
+	sbc hl, de
+	jr z, 2$
+	pop af			; a new variable was made: the arrays have moved up by HL
 	pop bc
+	push hl
+	ld h, b
+	ld l, c
+	sbc hl, de		; carry is clear
+	pop hl
+	jr c, 3$
+	add hl, bc
+	ld b, h
+	ld c, l
+3$:	push bc
+	push af
+2$:	pop bc
 	pop hl
 	ld a, (_a)
 	cp #2

@@ -205,18 +205,22 @@ static void look(void) {
   if (fpeek == 0x1A) fend = 1;
 }
 /* n bytes in one piece: a program, a record */
-static u8 rdn(u8 *to, u16 n) {
+/* the next bytes of the file, up to n, as they lie in the buffer: cp; 0 = the end */
+static u8 *cp;
+static u16 chunk(u16 n) {
   u16 k, o;
+  if (f.pos >= f.size) return 0;
+  at(0);
+  o = (u16)f.pos & 511; k = 512 - o;
+  if (k > n) k = n;
+  if (k > f.size - f.pos) k = f.size - f.pos;
+  cp = secbuf + o; f.pos += k;
+  return k;
+}
+static u8 rdn(u8 *to, u16 n) {
+  u16 k;
   if (f.dev == CAS) return tapeblk(to, n) == 0;
-  while (n) {
-    if (f.pos >= f.size) return 0;
-    at(0);
-    o = (u16)f.pos & 511; k = 512 - o;
-    if (k > n) k = n;
-    if (k > f.size - f.pos) k = f.size - f.pos;
-    __builtin_memcpy(to, secbuf + o, k);
-    to += k; f.pos += k; n -= k;
-  }
+  for (; n; to += k, n -= k) { if (!(k = chunk(n))) return 0; __builtin_memcpy(to, cp, k); }
   return 1;
 }
 static void wrn(const u8 *p, u16 n) {
@@ -367,6 +371,45 @@ static void close(u8 n) {
 void closeall_(void) { u8 i; for (i = 0; opened && i < SYS; i++) close(i); opened = opend = 0; }
 void close0_(void) { close(0); }
 
+/* the functions of a disk ROM (called at F37Dh) that machine code uses for its files: rbc = function, rde = FCB or address, rhl = records; ra, rhl = the answer.
+ * Nothing stays open in between: the FCB says where to go on */
+static u16 dta;
+void bdos_(void) {
+  u8 i, fn = rbc, wr = fn == 0x15 || fn == 0x26; u8 *b = (u8 *)rde, *to; u16 n, k, z; unsigned long pos;
+  ra = 0;
+  if (fn == 0x1A) { dta = rde; return; }
+  if (fn == 0x0D || fn == 0x0E || fn == 0x10 || fn == 0x19) { rhl = 0; return; } /* reset, drive, close */
+  if (fn != 0x0F && fn != 0x14 && fn != 0x15 && fn != 0x16 && fn != 0x26 && fn != 0x27) { ra = 0xFF; rhl = 0xFF; return; }
+  close(0);
+  drive = *b ? *b - 1 : 0; dev = DSK;
+  for (i = 0; i < 11; i++) name[i] = b[i + 1];
+  if (fn == 0x16) open(0, OUT | RAW, 0);
+  else {
+    if (!dirfind()) { ra = 0xFF; rhl = 0xFF; return; }
+    open(0, wr ? INP | OUT | RND | RAW : INP | RAW, 0);
+  }
+  if (fn == 0x0F || fn == 0x16) {
+    W(b + 12) = 0; W(b + 14) = 128; *(unsigned long *)(b + 16) = f.size; b[32] = 0;
+    close(0); rhl = 0; return;
+  }
+  if (fn < 0x26) { n = 1; z = 128; pos = ((unsigned long)W(b + 12) << 7) + b[32]; }
+  else { n = rhl; z = W(b + 14); pos = *(unsigned long *)(b + 33); if (z >= 64) pos &= 0xFFFFFF; }
+  pos *= z; to = (u8 *)dta;
+  for (k = 0; k < n; k++) {
+    f.pos = pos;
+    if (!wr) {
+      if (pos >= f.size) { ra = 1; break; }
+      if (pos + z > f.size) { __builtin_memset(to, 0, z); ra = 1; }
+      rdn(to, z);
+    } else wrn(to, z);
+    to += z; pos += z;
+  }
+  if (wr) *(unsigned long *)(b + 16) = f.size;
+  close(0);
+  if (fn < 0x26) { if (k && !(b[32] = (b[32] + 1) & 127)) W(b + 12)++; rhl = ra; }
+  else { *(unsigned long *)(b + 33) += k; rhl = k; }       /* a small record has a number of 4 bytes, a big one of 3: the 4th is 0 then */
+}
+
 static u8 number(void) { u8 n; have('#'); n = evb(); if (n > maxf) error(52); return n; }
 void s_open_(void) {
   u8 n, mode, add; u16 len;
@@ -389,7 +432,7 @@ void s_open_(void) {
     len83 = l; dev = d; drive = r;
   }
   if (dev == DSK && !len83) error(56);
-  if (dev >= GRP) mode = OUT;
+  if (dev >= GRP) { if (mode == INP) error(56); mode = OUT; }
   open(n, mode, add);
   f.len = len;
 }
@@ -558,9 +601,13 @@ static void loadbin(u8 run) {
   }
   sel(0);
   if (vram) {
-    u16 i, n; u8 b;
-    n = h[1] - h[0] + 1;
-    for (i = 0; i < n && rdn(&b, 1); i++) vput(h[0] + off + i, b);
+    u16 n = h[1] - h[0] + 1, k, ad = h[0] + off; u8 b;
+    for (; n; ad += k, n -= k) {
+      if (dev == CAS) { if (!rdn(&b, 1)) break; vput(ad, b); k = 1; continue; }
+      k = 0x4000 - (ad & 0x3FFF);
+      if (!(k = chunk(k > n ? n : k))) break;
+      vcopy(ad, cp, k);
+    }
   } else if (!rdn((u8 *)(h[0] + off), h[1] - h[0] + 1)) error(19);
   if (dev == CAS) bios(0xE7); else close(0);
   W(0xFCBF) = h[2] + off;
@@ -719,24 +766,4 @@ void s_copy_(void) {
     sel(15); wrn(strend, n);
   }
   close(15); close(0);
-}
-
-/* CALL name: the cartridges get the name in PROCNM. Only extensions that work with the BIOS alone can do something with it */
-#define PROCNM ((u8 *)0xFD89)
-u8 callext(u8 slot, u16 addr);           /* below: 0 = not known there */
-static u8 rds(u8 slot, u16 ad) { ra = slot; rhl = ad; bios(0x0C); return raf >> 8; }
-void s_call_(void) {
-  u8 i, p, s, c, id; u16 ad;
-  ch();
-  for (i = 0; (c = *tp) && c != '(' && c != ':' && c != ' '; tp++) { if (c >= 0x80) syn(); if (c >= 'a' && c <= 'z') c -= 32; if (i < 15) PROCNM[i++] = c; }
-  PROCNM[i] = 0;
-  if (!i) syn();
-  for (p = 0; p < 4; p++) for (s = 0; s < 4; s++) {
-    id = p;
-    if (B(0xFCC1 + p) & 0x80) id |= 0x80 | s << 2; else if (s) break;
-    if (rds(id, 0x4000) != 0x41 || rds(id, 0x4001) != 0x42) continue;
-    ad = rds(id, 0x4004) | rds(id, 0x4005) << 8;
-    if (ad && callext(id, ad)) return;
-  }
-  syn();
 }

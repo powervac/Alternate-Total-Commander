@@ -175,7 +175,14 @@ class Machine {
       case 9: for (let y = 0; y < ny; y++) for (let x = 0, p = dx, q = sx; x < nx && p >= 0 && p < W && q >= 0 && q < W; x++, p += ax, q += ax) put(p, dy + y * ay, this.dot(q, sy + y * ay)); break;
       case 12: {
         const k = m === 8 ? 1 : m === 6 ? 4 : 2, bits = 8 / k;
+        if (dx % k || nx % k) throw new Error('HMMV needs whole bytes');
         for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) this.dot(dx + x, dy + y, r[44] >> (8 - bits - (x % k) * bits));
+        break;
+      }
+      case 13: {
+        const k = m === 8 ? 1 : m === 6 ? 4 : 2;
+        if (sx % k || dx % k || nx % k || ax < 0) throw new Error('HMMM needs whole bytes');
+        for (let y = 0; y < ny; y++) for (let x = 0; x < nx && dx + x < W && sx + x < W; x++) this.dot(dx + x, dy + y * ay, this.dot(sx + x, sy + y * ay));
         break;
       }
       default: throw new Error('command ' + r[46].toString(16));
@@ -227,6 +234,15 @@ class Machine {
     const z = this.z, carry = (on) => { z.f = on ? z.f | 1 : z.f & 0xfe; };
     switch (ad) {
       case 0x0c: z.a = 255; break; // RDSLT: there are no other cartridges
+      case 0x30: { // CALLF: the slot and the address are behind the call; page 1 only
+        const r = z.pop(), s = this.flat[r], k = s & 3;
+        this.calls = this.calls || []; this.calls.push([this.a8, k, this.sub[k]]);
+        if (s & 128) this.sub[k] = (this.sub[k] & 0xf3) | (s & 0x0c);
+        this.a8 = (this.a8 & 0xf3) | (k << 2);
+        z.push((r + 3) & 65535); z.push(0x1f0); z.push(this.w(r + 1)); this.show();
+        break;
+      }
+      case 0x1f0: { const [a8, k, sub] = this.calls.pop(); this.a8 = (this.a8 & 0xf3) | (a8 & 0x0c); this.sub[k] = (this.sub[k] & 0xf3) | (sub & 0x0c); this.show(); break; }
       case 0x24: { // ENASLT
         const p = z.h >> 6, s = z.a & 3, keep = ~(3 << (p * 2));
         if (z.a & 128) this.sub[s] = (this.sub[s] & keep) | (((z.a >> 2) & 3) << (p * 2));

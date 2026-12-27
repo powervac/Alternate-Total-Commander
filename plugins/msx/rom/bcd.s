@@ -130,7 +130,7 @@ _dadd::
 	dec e
 	dec l
 	.endm
-	jr nc, norm
+	jr nc, 11$
 	ld hl, #DAC+8
 	ld b, #8
 	or a
@@ -143,9 +143,21 @@ _dadd::
 	ld a, (hl)
 	xor #0x80
 	ld (hl), a
+11$:	call lead
+	ld a, (DAC)
+	and #0x7F
+	ret z
+	ld a, (DAC+8)		; the exact middle goes down after a subtraction
+	cp #0x51
+	jr round1
 
 ; leading zeros go away; DAC+1.. are 16 digits
-norm:	ld hl, #DAC
+norm:	call lead
+	ld a, (DAC)
+	and #0x7F
+	ret z
+	jr round
+lead:	ld hl, #DAC
 	ld a, (hl)
 	and #0x7F
 	ld c, a
@@ -180,12 +192,13 @@ norm:	ld hl, #DAC
 	and #0x80
 	or c
 	ld (hl), a
+	ret
 
 ; void dround(void): 16 digits -> 14
 _dround::
 round:	ld a, (DAC+8)
 	cp #0x50
-	ret c
+round1:	ret c
 	ld hl, #DAC+7
 	ld b, #7
 up:	scf
@@ -207,6 +220,7 @@ ovf:	ld a, #6
 	jp _error
 zero:	xor a
 	ld (DAC), a
+	ld (DAC+1), a		; 0, FF is an int
 	ret
 
 ; 16 digits from (hl) on, one place to the right, a comes in; to the left, (hl) is the last byte
@@ -312,6 +326,8 @@ _dmul::
 	ret z
 	add a, b
 	ld c, a			; the sum of the exponents
+	cp #192			; also when the product itself would just fit, as in the original
+	jp nc, ovf
 	ld a, (DAC)
 	ld hl, #ARG
 	xor (hl)

@@ -130,7 +130,8 @@ static void insert(u16 n, u8 *t) {
 static void storeline(u16 n, u8 *t) { change(); last = 65535u; insert(n, t); layout(); }
 static u8 *lineno(u8 *p, u16 *to) {
   static u16 n;
-  for (n = 0; (u8)(*p - '0') < 10; p++) { if (n > 6552) syn(); n = n * 10 + (*p - '0'); }
+  u8 *q;
+  for (n = 0, q = p; ; q++) { if (*q == ' ') continue; if ((u8)(*q - '0') > 9) break; if (n > 6552) syn(); n = n * 10 + (*q - '0'); p = q + 1; } /* also 1 0 PRINT */
   *to = n;
   return p;
 }
@@ -201,10 +202,12 @@ void s_delete(void) {
   cut(p, q);
   layout(); error(0);
 }
+static void ended(void) { u8 c = ch(); if (c && c != ':' && c != 0xA1) syn(); }
 void s_auto(void) {
   autonum = autostep = 10;
-  if (number()) autonum = lhi;
-  if (have(',') && number()) autostep = lhi;
+  { static u8 k; k = number(); if (k) autonum = lhi;
+  if (have(',')) { if (number()) autostep = lhi; else if (!k) fc(); } }
+  ended();
   automode = 1;
   error(0);
 }
@@ -214,6 +217,7 @@ void s_renum(void) {
   n = s = 10; old = 0;
   if (number()) n = lhi;
   if (have(',')) { if (number()) old = lhi; if (have(',') && number()) s = lhi; }
+  ended();
   if (!s) fc();
   change();
   p = from(old);

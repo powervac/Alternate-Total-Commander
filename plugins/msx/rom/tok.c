@@ -6,29 +6,38 @@
 #include "words.h"
 #include "wordidx.h"                     /* made by build.js: where every word starts; for every letter a chain of its words */
 #define to tokto
-static void put(u8 c) { if (to >= climit) error(23); *to++ = c; }
+static void put(u8 c) { if (to >= climit) error(25); *to++ = c; }
 static void put2(u16 u) { put(u); put(u >> 8); }
 static u8 up(u8 c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
 static u8 digit(u8 c) { return (u8)(c - '0') <= 9; }
 
+/* a constant; spaces inside of it do not count. E and D need no digits behind them, but 5ELSE and 5EQV stay apart. Behind an exponent % ! # are left alone */
+extern u8 valsat;
 static u8 *number(u8 *p) {
-  static u8 *e; static u8 dot, ex, dbl, n, c, i;
+  static u8 *e, *x; static u8 dot, ex, dbl, n, c, i;
   dot = ex = dbl = n = 0;
-  for (e = p; digit(c = *e) || (c == '.' && !dot); e++) { if (c == '.') dot = 1; else if (n || c != '0') n++; }
-  c = up(*e);
-  if (c == 'E' || c == 'D') {
-    static u8 *x;
-    x = e + 1; if (*x == '+' || *x == '-') x++;
-    if (digit(*x)) { ex = 1; dbl = c == 'D'; while (digit(*x)) x++; e = x; }
+  for (e = x = p; ; x++) {
+    c = *x;
+    if (c == ' ') continue;
+    if (c == '.' && !dot) dot = 1; else if (!digit(c)) break; else if (n || c != '0') n++;
+    e = x + 1;
   }
-  val(p, e);
-  c = *e;
-  if (c == '%' || c == '!' || c == '#') e++; else c = 0;
-  if (a.t == INT && !dot && !ex && c != '!' && c != '#') {
+  c = up(c); i = up(x[1]);
+  if (c == 'D' || (c == 'E' && i != 'L' && i != 'Q')) {
+    ex = 1; dbl = c == 'D'; e = ++x;
+    while (*x == ' ') x++;
+    if (*x == '+' || *x == '-') e = ++x;
+    for (; digit(*x) || *x == ' '; x++) if (*x != ' ') e = x + 1;
+    c = 0;
+  }
+  valsat = 1; val(p, e); valsat = 0;
+  if (c == '%' || c == '!' || c == '#') e = x + 1; else c = 0;
+  if (c == '%') toint();
+  if (a.t == INT && (c == '%' || (!dot && !ex && !c))) {
     if (a.u.i < 10) put(0x11 + a.u.i); else if (a.u.i < 256) { put(0x0F); put(a.u.i); } else { put(0x1C); put2(a.u.i); }
     return e;
   }
-  toflt();
+  toflt(); if (!DAC[0]) __builtin_memset(DAC, 0, 8);
   if (c != '!' && (c == '#' || dbl || n > 6)) { put(0x1F); n = 8; } else { put(0x1D); dsng(); n = 4; }
   for (i = 0; i < n; i++) put(DAC[i]);
   return e;
@@ -39,29 +48,34 @@ u8 *crunch_(u8 *p, u8 *t) {
   to = t; lines = name = 0;
   while ((c = *p)) {
     if (c == '"') { do put(*p++); while (*p && *p != '"'); if (*p) put(*p++); name = lines = 0; continue; }
-    if (c == ' ') { put(c); p++; name = 0; continue; }
+    if (c == ' ') { put(c); p++; continue; }
     if (c == '\'') { put(':'); put(0x8F); put(0xE6); p++; goto rest; }
     if (c == '?') { put(0x91); p++; name = lines = 0; continue; }
     if (c == '_') { put(c); p++; goto call; }
-    if (digit(c) && name) { put(c); p++; continue; }
+    if ((digit(c) || c == '.') && name) { put(c); p++; continue; }
     if (digit(c) && lines) {
-      static u16 u;
-      for (u = 0; digit(*p); p++) u = u * 10 + (*p - '0');
+      static u16 u; u8 *x;
+      for (u = 0, x = p; ; x++) { if (*x == ' ') continue; if (!digit(*x) || u > 6552) break; u = u * 10 + (*x - '0'); p = x + 1; }
       put(0x0E); put2(u);
       continue;
     }
-    if (digit(c) || c == '.') { p = number(p); lines = 0; continue; }
+    if (digit(c) || (c == '.' && !lines)) { p = number(p); continue; }
     if (c == '&') {
       i = up(p[1]);
       if (i == 'H' || i == 'O') {
         static u16 u; static u8 sh;
         sh = i == 'H' ? 4 : 3;
-        for (u = 0, p += 2; ; p++) { c = up(*p) - '0'; if (c > 9) { if (c < 17) break; c -= 7; } if (c >> sh) break; u = u << sh | c; }
-        put(sh == 4 ? 0x0C : 0x0B); put2(u); lines = 0;
+        for (u = 0, p += 2; ; p++) { c = up(*p) - '0'; if (c > 9) { if (c < 17) break; c -= 7; } if (c >> sh) break; if (u >> (16 - sh)) error(6); u = u << sh | c; }
+        put(sh == 4 ? 0x0C : 0x0B); put2(u); name = 0;
         continue;
       }
     }
     len = 0; c = up(c);
+    if (c == 'G' && up(p[1]) == 'O' && p[2] == ' ') {    /* GO TO */
+      u8 *x;
+      for (x = p + 2; *x == ' '; x++);
+      if (up(*x) == 'T' && up(x[1]) == 'O') { put(0x89); p = x + 2; name = 0; lines = 1; continue; }
+    }
     for (i = wfirst[c >= 'A' && c <= 'Z' ? c - 'A' : 26]; i != 255; i = wnext[i]) { /* the longest word that fits */
       w = words + wat[i];
       for (l = 0; (*w & 0x7F) == up(p[l]); ) { l++; if (*w & 0x80) { if (l > len) { len = l; best = i; } break; } w++; }
@@ -72,17 +86,19 @@ u8 *crunch_(u8 *p, u8 *t) {
       if (best > 0xFC - 0x81) { put(0xFF); put(best - (0xFC - 0x81 + 1) + 0x81); lines = 0; continue; }
       best += 0x81;
       put(best);
-      lines = best == 0x89 || best == 0x8D || best == 0xDA || best == 0xA1 || best == 0x8C || best == 0xA7 || best == 0x8A || best == 0x8E || best == 0x93 || (best >= 0xA8 && best <= 0xAA);
+      if (best >= 0xEE && (best < 0xF6 || best == 0xFC)) continue; /* signs change nothing: LIST 10-20, ERL=10 */
+      lines = best == 0x89 || best == 0x8D || best == 0xDA || best == 0xA1 || best == 0x8C || best == 0xA7 || best == 0x8A || best == 0x8E || best == 0x93 || best == 0x9E || best == 0xE1 || (best >= 0xA8 && best <= 0xAA);
       if (best == 0x8F) goto rest;
       if (best == 0xCA) goto call;
       if (best == 0x84) for (q = 0; *p && (q || *p != ':'); p++) { if (*p == '"') q = !q; put(*p); }
       continue;
     }
-    if (c != ',') lines = 0;
     name = c >= 'A' && c <= 'Z';
+    if (name || c == ':') lines = 0;
     put(c); p++;
     continue;
 call:                                                  /* the name after CALL is no text of the program */
+    lines = name = 0;
     while (*p == ' ') put(*p++);
     while ((c = up(*p)) && c != '(' && c != ':' && c != ' ') { put(c); p++; }
   }

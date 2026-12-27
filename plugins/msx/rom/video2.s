@@ -395,6 +395,73 @@ _rowget::	push ix
 7$:	pop ix
 	jp end
 
+; bytes one after the other from or to the video memory, the address is set. HL = the memory, DE = how many (not 0)
+count:	ld b, e				; B, D = the turns of the loops
+	ld a, e
+	or a
+	jr z, 1$
+	inc d
+1$:	ld c, #0x98
+	ret
+; void vrd(u8 *p, u16 n)
+_vrd::	call count
+1$:	inir
+	dec d
+	jr nz, 1$
+	ret
+; void vwr(u8 *p, u16 n)
+_vwr::	call count
+1$:	otir
+	dec d
+	jr nz, 1$
+	ret
+; the same moved by half a byte: CB + 15 has the upper half that waits
+; void vrd4(u8 *p, u16 n)
+_vrd4::	call count
+	ld a, (_pw_n)
+	ld e, a
+1$:	in a, (0x98)
+	rrca
+	rrca
+	rrca
+	rrca
+	ld (hl), a
+	and #15
+	or e
+	ld e, a
+	ld a, (hl)
+	ld (hl), e
+	inc hl
+	and #0xF0
+	ld e, a
+	djnz 1$
+	dec d
+	jr nz, 1$
+	ld (_pw_n), a
+	ret
+; void vwr4(u8 *p, u16 n)
+_vwr4::	call count
+	ld a, (_pw_n)
+	ld e, a
+1$:	ld a, (hl)
+	inc hl
+	rrca
+	rrca
+	rrca
+	rrca
+	ld c, a
+	and #15
+	or e
+	out (0x98), a
+	ld a, c
+	and #0xF0
+	ld e, a
+	djnz 1$
+	dec d
+	jr nz, 1$
+	ld (_pw_n), a
+	ret
+
 ; from every bank
 	.area _CODE
 ; u8 vstat(u8 n)

@@ -77,4 +77,4 @@ void s_play_(void) {
   if (!on) mon = mon + 1;
   __asm__("ei"); __asm__("halt");
 }
-void s_sound_(void) { static u8 r; r = evb(); need(','); psg(r, evb()); }
+void s_sound_(void) { static u8 r; r = evb(); if (r > 13) fc(); need(','); psg(r, evb()); }

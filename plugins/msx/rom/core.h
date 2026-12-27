@@ -35,7 +35,7 @@ void seti(int i);
 void setu(u16 u);
 void numstr(void);
 void fmtnum(u8 *p, u8 *end);
-u8 *val(u8 *p, u8 *end);
+u8 *val(u8 *p, u8 *end); void instr(void); void inputs(void);
 void push(void);
 void newstr(u8 n);
 void room(u16 n);

@@ -59,6 +59,10 @@ _cell::
 	and #15
 	cp e
 	jr z, 3$
+	ld a, b
+	or d
+	inc a
+	jr z, 4$		; no point of the background would be left: that is free for the new colour
 	ld a, c
 	and #15
 	ld c, a
@@ -79,6 +83,15 @@ _cell::
 	or d
 	out (0x98), a
 	ret
+4$:	ld a, c
+	and #0xF0
+	or e
+	ld c, a
+	set 5, h
+	wraddr
+	ld a, c
+	out (0x98), a
+	res 5, h
 3$:	wraddr
 	ld a, d
 	cpl
@@ -86,23 +99,15 @@ _cell::
 	out (0x98), a
 	ret
 
-; void fill8(u16 ad, u16 cn): n whole bytes to the right get the colour c (in the upper half of the byte)
+; void fill8(u16 ad, u16 cn): n whole bytes to the right get the colour c: as background, without points
 _fill8::
 	set 5, h
-	rdaddr
-	nop
-	nop
-	nop
-	in a, (0x98)
-	and #15
-	or d
-	ld c, a
 	wraddr
-	ld a, c
+	ld a, d
 	out (0x98), a
 	res 5, h
 	wraddr
-	ld a, #0xFF
+	xor a
 	out (0x98), a
 	ld a, l
 	add a, #8

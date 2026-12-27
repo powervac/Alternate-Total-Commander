@@ -32,7 +32,7 @@ void base_(void) {
 }
 void baseset_(void) {                                  /* the next SCREEN uses it */
   u8 n; u16 v;
-  need('('); n = evb(); need(')'); need(0xEF); v = evu(); if (n > 19) fc();
+  need('('); n = evb(); need(')'); need(0xEF); v = evu(); if (n > 19 || v > 0x3FFF || v & (n == 11 || n == 12 ? 0x1FFF : n % 5 == 0 ? 0x3FF : n % 5 == 1 ? 0x3F : n % 5 == 3 ? 0x7F : 0x7FF)) fc();
   W(0xF3B3 + (n << 1)) = v;
 }
 
@@ -111,4 +111,37 @@ u8 get2_(void) {
   store(p, STR);
   if (have(',')) need('A');
   return 1;
+}
+
+/* ---- colours ---- */
+static const u8 pal[] = { 0x00, 0, 0x00, 0, 0x11, 6, 0x33, 7, 0x17, 1, 0x27, 3, 0x51, 1, 0x27, 6, 0x71, 1, 0x73, 3, 0x61, 6, 0x64, 6, 0x11, 4, 0x65, 2, 0x55, 5, 0x77, 7 };
+/* where the picture of the palette lies in the video memory */
+static u16 paltab(void) { static const u16 t[] = { 0x0400, 0x2020, 0x1B80, 0x2020, 0x1B80, 0x7680, 0x7680, 0xFA80, 0xFA80 }; return SCRMOD || LINLEN <= 40 ? t[SCRMOD] : 0x0F00; }
+static void setpal(u8 n, u8 rb, u8 g) { vreg(16, n); __asm__("di"); VP = rb; VP = g; __asm__("ei"); vput(paltab() + (n << 1), rb); vput(paltab() + (n << 1) + 1, g); }
+void newpal_(void) { u8 i; for (i = 0; i < 16; i++) setpal(i, pal[i << 1], pal[(i << 1) + 1]); }
+/* COLOR=... and COLOR SPRITE...; 0 = it is the usual COLOR */
+u8 color2_(void) {
+  u8 n, r, g, b;
+  if (!slot0(0x2D)) return 0;
+  if (!ch() || *tp == ':' || *tp == 0xA1) { newpal_(); return 1; }
+  if (have(0xEF)) {
+    if (have(0x94)) { newpal_(); return 1; }
+    if (have(0x8C)) { u16 t = paltab(); for (n = 0; n < 16; n++) { r = vget(t + (n << 1)); setpal(n, r, vget(t + (n << 1) + 1)); } return 1; }
+    need('('); n = evb(); need(','); r = evb(); need(','); g = evb(); need(','); b = evb(); need(')');
+    if (n > 15 || r > 7 || g > 7 || b > 7) fc();
+    setpal(n, r << 4 | b, g);
+    return 1;
+  }
+  if (have(0xC7)) {
+    r = 0; if (*tp == '$') { tp++; r = 1; }
+    if (SCRMOD < 4) fc();
+    need('('); n = evb(); need(')'); need(0xEF); if (n > 31) fc();
+    {
+      u16 ad = (SCRMOD == 4 ? 0x1C00 : SCRMOD < 7 ? 0x7400 : 0xF800) + ((u16)n << 4);
+      if (r) { evs(); for (g = 0; g < a.u.s.n && g < 16; g++) vput(ad + g, a.u.s.p[g]); }
+      else { r = evb(); for (g = 0; g < 16; g++) vput(ad + g, r); }
+    }
+    return 1;
+  }
+  return 0;
 }

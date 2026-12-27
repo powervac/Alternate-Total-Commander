@@ -41,17 +41,19 @@ void numstr_(void) {
   *o = 0;
 }
 /* text -> number in a, returns what follows */
+extern u8 valsat;
 u8 *val_(u8 *p, u8 *end) {
   static int e, x; static u8 c, dot, neg, xn, any, n, i;
 #define v dig
   e = 0; dot = neg = any = n = 0;
   while (p < end && *p == ' ') p++;
   if (p < end && (*p == '-' || *p == '+')) neg = *p++ == '-';
-  if (p + 1 < end && *p == '&') {
+  if (p < end && *p == '&') {
     static u16 u; static u8 sh;
-    c = p[1] & 0xDF; sh = c == 'H' ? 4 : c == 'B' ? 1 : 3;
+    c = p + 1 < end ? p[1] & 0xDF : 0; sh = c == 'H' ? 4 : c == 'B' ? 1 : c == 'O' ? 3 : 0;
+    if (!sh) syn();
     p += 2; u = 0;
-    for (; p < end; p++) { c = *p; if (c >= 'a') c -= 32; c -= '0'; if (c > 9) c -= 7; if (c >> sh) break; u = (u << sh) | c; }
+    for (; p < end; p++) { c = *p; if (c >= 'a') c -= 32; c -= '0'; if (c > 9) c -= 7; if (c >> sh) break; if (u >> (16 - sh)) error(6); u = (u << sh) | c; }
     seti(neg ? -u : u); return p;
   }
   for (; p < end; p++) {
@@ -67,8 +69,9 @@ u8 *val_(u8 *p, u8 *end) {
   if (any && p < end && ((*p & 0xDE) == 'D' || (*p & 0xDF) == 'E')) {
     dot = 1;
     p++; x = 0;
+    while (p < end && *p == ' ') p++;
     if (p < end && (*p == '-' || *p == '+')) xn = *p++ == '-';
-    for (; p < end && (c = *p - '0') <= 9; p++) if (x < 1000) x = x * 10 + c;
+    for (; p < end; p++) { if (*p == ' ') continue; c = *p - '0'; if (c > 9) break; if (x < 1000) x = x * 10 + c; }
     e += xn ? -x : x;
   } else if (p < end && (*p == '%' || *p == '!' || *p == '#')) p++;
   if (!n) { seti(0); return p; }
@@ -79,8 +82,10 @@ u8 *val_(u8 *p, u8 *end) {
   }
   while (n < 16) v[n++] = 0;
   for (i = 0; i < 8; i++) DAC[i + 1] = v[i << 1] << 4 | v[(i << 1) + 1];
-  if (e > 63) error(6);
+  if (valsat) { if (e > 63) e = 63; }
+  else if (e > 63 || e < -64) error(6);
+  if (e < -63) { seti(0); return p; }
   a.t = DBL;
-  if (e < -63) seti(0); else { DAC[0] = (e + 64) | (neg ? 0x80 : 0); dround(); }
+  DAC[0] = (e + 64) | (neg ? 0x80 : 0); dround();
   return p;
 }

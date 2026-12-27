@@ -72,7 +72,9 @@ window.openInEmulator = async function (launch) {
       left = disk ? () => diskLeft(image, (now) => diskBack(data, now), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
-      put(HOME + '/system/Machines/MSX/cbios.rom', cbiosForOurs(files[SYSTEM.indexOf(msx2 ? 'Machines/MSX2 - C-BIOS/cbios_main_msx2.rom' : 'Machines/MSX - C-BIOS/cbios_main_msx1.rom')]));
+      const cbios = cbiosForOurs(files[SYSTEM.indexOf(msx2 ? 'Machines/MSX2 - C-BIOS/cbios_main_msx2.rom' : 'Machines/MSX - C-BIOS/cbios_main_msx1.rom')]);
+      const japanese = !empty && (disk ? diskIsJapanese(image) : tapeIsJapanese(image));
+      put(HOME + '/system/Machines/MSX/cbios.rom', japanese ? japaneseBios(cbios, await get('font_jp.bin'), msx2) : cbios);
       put(HOME + '/system/Machines/' + (msx2 ? 'MSX2' : 'MSX') + '/config.ini', msx2 ? OUR_MACHINE2 : OUR_MACHINE);
     } else if (disk || tape.length) {
       if (!disk) { put(rom, marked(data)); tapeLength = data.length; }

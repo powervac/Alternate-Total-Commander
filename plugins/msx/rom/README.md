@@ -24,13 +24,14 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 | `tok.c`, `words.h` | a typed line to the short form and back |
 | `rows.c` | a new row on the screen for the editor |
 | `gfx.c`, `video.s` | LINE, CIRCLE, PAINT, DRAW, sprites |
-| `gfx2.c`, `video2.s` | MSX2: SCREEN 4 to 8 with the commands of the V9938, pages, palette, sprite colours, COPY of pictures |
-| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, SET, GET DATE and TIME |
+| `gfx2.c`, `video2.s` | MSX2: SCREEN 4 to 8 with the commands of the V9938, COPY of pictures |
+| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, palette, SET, GET DATE and TIME |
+| `sprite.c` | SCREEN, COLOR, pages, sprites, VPOKE, DRAW, CALL, the entries for machine code |
 | `play.c`, `music.c` | PLAY and SOUND; the part in the interrupt, three voices |
 | `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
 | `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
-`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one is empty) of 16 KB for page 1 of another slot, as a
+`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one has only the entries for machine code) of 16 KB for page 1 of another slot, as a
 cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); they begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
 `build.js`.
 
@@ -54,9 +55,13 @@ command line, 3 = the command line on a machine with a disk.
 - One drive at a time while files are open. Files have no real date (1984-01-01). No folders of MSX-DOS 2.
 - A file for output is on the disk after CLOSE, END or a new program, as on the original.
 - CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM and no CALL FORMAT of our own.
-- DSKI$, DSKO$, IPL and CMD are missing. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
+- DSKI$, DSKO$ and IPL are missing. CMD belongs to programs that set the hook H.CMD, as on the original. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
 - The numbers of the disk errors (50 to 71) were written down from memory of the manuals and not checked against an original.
-- Machine code that calls the original ROM's own routines for numbers or for BASIC does not work. Calls to the BIOS do.
+- Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
+  542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
+- Machine code finds the disk functions at F37Dh when the page gives the disk: open, close, create, read and write in sequence or by records (0Fh, 10h, 14h, 15h, 16h, 1Ah, 26h, 27h). The others
+  answer FFh. MSX-DOS itself does not run.
+- The page gives Japanese programs (it looks at their texts) the Japanese letters of C-BIOS (`../font_jp.bin`, BSD licence, see `cbios.txt`) and on the MSX2 60 pictures in a second.
 - SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases
   seen: 2.5 units of the last digit for TAN and ATN). The original is less exact in places: it prints 2.7182818284588 for EXP(1), this BASIC 2.718281828459. A single-precision 999999.5
   is printed as 1000000 (the original prints 100000, a known mistake).
@@ -73,6 +78,9 @@ command line, 3 = the command line on a machine with a disk.
 `node --test tests/msxbasic.test.js` checks the converter, runs the arithmetic of the finished ROM on a Z80 against exact results, and types
 commands and programs into the whole ROM on a small simulated MSX (`tests/helpers/msxmachine.js`). Ten programs from public
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
+
+In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
+What is left: the last digit of some divisions, SIN, COS, EXP, LOG and `^`. `tests/helpers/msx-original.json` has 441 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters. The ROM has not been tried in openMSX or on a real MSX yet.
@@ -104,10 +112,9 @@ What differs:
 
 - SET BEEP, SCREEN, TITLE, PROMPT, PASSWORD and VIDEO are read and checked, but do nothing. There is no memory disk (CALL MEMINI) and no text of a second character set (Kanji).
 - Checked against an original MSX2 in WebMSX, in December 2026: twelve pictures point by point (the tests have their numbers), 84 statements for their errors in SCREEN 2 to 8, the files and
-  arrays of COPY byte by byte. Of 30 random arcs 23 are the same, in the others a few points differ, mostly in the line to the middle.
-- PAINT in SCREEN 4 writes a byte that is wholly filled in another way than the original (all points set and not all points clear); it looks the same.
-- Speed against the original on an MSX2 (statements in SCREEN 5): PSET, LINE and POINT take 0.6 of its time, CIRCLE 0.9, PRINT # the same. LINE BF took 1.3, COPY from screen to
-  screen 1.6, COPY with arrays 1.6 and PAINT 1.7 of the time of the original. Most of that is waiting for the picture processor, which the two emulators do not run at the same speed, so these
-  four say little.
+  arrays of COPY byte by byte.
+- Speed: 14 small loops in SCREEN 5, both BASICs in the same emulator (WebMSX, 50 interrupts per second), December 2026. None is slower than the original. Shares of its time: PSET, LINE and
+  POINT 0.5, boxes 0.7, filled boxes 0.25, CIRCLE 0.65, PAINT 0.9, PRINT # 0.85, PUT SPRITE 0.7, COPY from the screen into an array 0.4, from an array 0.9, from screen to screen 1.0 (whole bytes
+  that do not overlap go faster).
 
 BASIC 3.0 and 4.0 (MSX2+, turbo R: SCREEN 10 to 12, SET SCROLL, CHGCPU, GETCPU, PCMPLAY, PCMREC) are not planned.

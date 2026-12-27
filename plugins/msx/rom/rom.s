@@ -121,18 +121,22 @@ _slot0::
 	ei
 	ret
 
-; a program of the user sees the BIOS in pages 0 and 1
+; a program of the user sees the BIOS in page 0
 _ucall::
 	push ix
 	push iy
+	ld a, (_bank)
+	push af
 	push hl
+	ld a, #4		; page 1: the entries of BASIC, see compat
+	call bankto
 	ld hl, #_pbios
 	call setp0
 	pop hl
 	call 0xF420
 	ld hl, #_prom
 	call setp0
-	ld a, (_bank)		; the BIOS switched to our first bank
+	pop af			; the BIOS switched to our first bank
 	call bankto
 	pop iy
 	pop ix
@@ -140,8 +144,6 @@ _ucall::
 	ret
 ; in the RAM; ENASLT of the BIOS switches page 1
 ustub:	push hl
-	ld a, (_ids)
-	call 0xF420 + uslot - ustub
 	pop ix
 	ld hl, #0xF7F6
 	ld a, #2
@@ -153,6 +155,42 @@ uslot:	ld h, #0x40
 	ret
 ujp:	jp (ix)
 ustubend:
+
+; the disk functions for machine code: F37Dh jumps to the hook at FEBCh, and that calls this here, with the BIOS in page 0. C = function, DE, HL
+_bdosin::
+	ld (_rhl), hl
+	ld (_rde), de
+	ld (_rbc), bc
+	ld hl, #_prom
+	call setp0
+	ld a, (_bank)
+	push af
+	xor a
+	call bankto
+	call _bdos
+	pop af
+	call bankto
+	ld hl, #_pbios
+	call setp0
+	ei
+	ld hl, (_rhl)
+	ld a, (_ra)
+	ret
+
+; void hook(u16 addr): machine code of a program that adds statements to the BASIC (the hook of CMD). It gets HL = the text behind the word and drops the
+; return address when the statement was its own; ra = 0 then. It sees the BIOS in page 0 and our bank 4 in page 1: there the entries lie that such code calls
+_hook::	push ix
+	push iy
+	push hl
+	ld a, #4
+	call bankto
+	pop ix
+	jp hookgo
+hookend: xor a
+	call bankto
+	pop iy
+	pop ix
+	ret
 
 ; ---- the start, in the first bank ----
 	.area _DATA
@@ -246,6 +284,23 @@ x55:	ld d, a
 	or d
 	ret
 
+; void bdosset(void): the jump at F37Dh, when no disk ROM has put its own there
+_bdosset::
+	ld hl, #0xFEBC
+	ld (0xF37E), hl
+	ld a, #0xC3
+	ld (0xF37D), a
+	ld (hl), #0xF7
+	inc hl
+	ld a, (_ids + 1)
+	ld (hl), a
+	inc hl
+	ld (hl), #<_bdosin
+	inc hl
+	ld (hl), #>_bdosin
+	inc hl
+	ld (hl), #0xC9
+	ret
 start:	di
 	ld sp, #STK
 	ld hl, #0xF41F		; the variables of this program lie in KBUF
@@ -462,6 +517,68 @@ _restart::
 	ld sp, (_basesp)
 	jp _run
 
+	.globl _entry, _tp
+	.area _CODE5
+; build.js puts "call 41A0h" at the places that the technical books on the MSX give for the entries of its BASIC
+compat:	ld (_tp), hl
+	ld hl, #_prom
+	call setp0
+; HL = the address of the entry + 3
+	pop hl
+	push ix
+	push iy
+	call _entry
+	pop iy
+	pop ix
+	ld hl, #_pbios
+	call setp0
+	ei
+	ld de, (_rde)
+	ld hl, (_rhl)
+	ld a, (_ra)
+	dec a
+	jr z, 1$		; ra = 1: the byte E is the result
+	ld a, (hl)
+	cp #0x3A		; Z = the end of the statement, C = a digit
+	ret nc
+	cp #0x30
+	ccf
+	inc a
+	dec a
+	ret
+1$:	ld a, e
+	or a
+	ret
+hookgo:	ld hl, #_pbios
+	call setp0
+	ei
+	ld hl, #hookok
+	push hl
+	ld hl, #hookno
+	push hl
+	ld hl, (_tp)
+	ld a, (hl)
+	jp (ix)
+hookno:	ld a, #1
+	jr hookx
+hookok:	ld (_tp), hl
+	xor a
+hookx:	ld (_ra), a
+	ld hl, #_prom
+	call setp0
+	jp hookend
+	.area _CODE
+
+; void vouts(const u8 *p, u16 n)
+_vouts::
+	ld c, #0x98
+1$:	outi
+	dec de
+	ld a, d
+	or e
+	jr nz, 1$
+	ret
+
 ; page 1 gets the bank A. Keeps BC, DE
 bankto:	push bc
 	ld (_bank), a
@@ -527,16 +644,18 @@ name::	ld iy, #name'_
 	bank4 _s_line
 	bank4 _s_circle
 	bank4 _s_paint
-	bank4 _s_draw
+	bank2 _s_draw
+	bank4 _mask
+	bank4 _drawto
 	bank2 _s_play
 	bank2 _openrow
 	bank2 _plinit
-	bank4 _getsprite
-	bank4 _s_screen
-	bank4 _s_color
-	bank4 _s_put
-	bank4 _s_sprite
-	bank4 _s_vpoke
+	bank2 _getsprite
+	bank2 _s_screen
+	bank2 _s_color
+	bank2 _s_put
+	bank2 _s_sprite
+	bank2 _s_vpoke
 	bank2 _s_sound
 	bank2 _numstr
 	bank2 _dsin
@@ -555,16 +674,20 @@ name::	ld iy, #name'_
 	bank2 _baseset
 	bank2 _set2
 	bank2 _get2
+	bank2 _color2
 	bank4 _copy2
 	bank4 _picrow
 	bank4 _arrayof
 	bank4 _pictarget
 	bank4 _cls2
-	bank4 _page
-	bank4 _mode2
+	bank2 _page
+	bank2 _instr
+	bank2 _inputs
 	bank3 _crunch
 	bank3 _listline
 	bank3 _s_open
+	bank3 _bdos
+	bank2 _entry
 	bank3 _s_close
 	bank3 _s_field
 	bank3 _s_get
@@ -581,7 +704,7 @@ name::	ld iy, #name'_
 	bank3 _s_copy
 	bank3 _picsave
 	bank3 _picarr
-	bank3 _s_call
+	bank2 _s_call
 	bank3 _closeall
 	bank3 _close0
 	bank3 _finsel
@@ -686,6 +809,7 @@ _phydio::
 	ei
 	ret
 
+	.area _CODE2
 ; u8 callext(u8 slot, u16 addr): the CALL statement of a cartridge; HL = the text after the name, no carry = it was known
 _callext::
 	push ix

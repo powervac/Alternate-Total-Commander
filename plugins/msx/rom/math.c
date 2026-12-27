@@ -198,9 +198,10 @@ static void odd(u8 *v, const u8 *c) { poly(c); mul(X); mul(v); add(v); }
 
 /* DAC = qn quarters of a turn +- (qj / 10 + s) */
 static int qn; static u8 qj, qneg;
-static void reduce(u8 *s) {
+static const u8 QUART[8] = { 64, 0x25 };
+static void reduce(u8 *s, u8 cosine) {
   int j;
-  if ((DAC[0] & 0x7F) > 68) { mul(INV2PI); dacget(Y); dfix(); dneg(); add(Y); mul(PI22); }
+  if ((DAC[0] & 0x7F) > 68) { mul(INV2PI); if (cosine) { add(QUART); cosine = 0; } dacget(Y); dfix(); dneg(); add(Y); mul(PI22); }
   dacget(s); mul(INVPI2); qn = whole();
   less(s, qn, PI2H);                                   /* exact */
   j = (s[0] & 0x7F) < 64 ? 0 : tenth(s);               /* below 0.1 the series alone is better */
@@ -208,12 +209,12 @@ static void reduce(u8 *s) {
   qneg = 0;
   if (j < 0) { qneg = 1; j = -j; if (s[0]) s[0] ^= 0x80; }
   qj = j;
+  qn += cosine;
   dacset(s); mul(s); dacget(X);
 }
 static void trig(u8 cosine) {
   u8 s[8], c[8]; const u8 *t;
-  reduce(s);
-  qn += cosine;
+  reduce(s, cosine);
   odd(s, SINS); dacget(s);                             /* sine and 1 - cosine of what is left */
   poly(COSS); mul(X);
   if (!qj) { if (qn & 1) { dneg(); add(ONE); } else dacset(s); }
@@ -228,7 +229,8 @@ void dsin_(void) { trig(0); }
 void dcos_(void) { trig(1); }
 void dtan_(void) {
   u8 s[8], c[8]; const u8 *t;
-  reduce(s);
+  if ((DAC[0] & 0x7F) > 78) error(6);                  /* 0 / 0 in the original */
+  reduce(s, 0);
   if (!qj && (qn & 1)) { poly(COTS); mul(s); dacget(c); dacset(ONE); div(s); dneg(); add(c); return; }
   odd(s, TANS);
   if (!qj) return;
@@ -256,10 +258,11 @@ void datn_(void) {
   if (s) dneg();
 }
 /* e to the power of DAC + e2 */
+static u8 tiny;                          /* a result that is too small: 0 for ^, an error for EXP */
 static void power(const u8 *e2) {
   u8 s[8]; int n; const u8 *t;
   dacget(s); mul(LOG10E);
-  if ((DAC[0] & 0x7F) > 67) { if (DAC[0] & 0x80) { DAC[0] = 0; return; } error(6); }
+  if ((DAC[0] & 0x7F) > 67) { if (!(DAC[0] & 0x80) || !tiny || (DAC[0] & 0x7F) > 69 || ((DAC[0] & 0x7F) == 69 && DAC[1] > 0x32)) error(6); DAC[0] = 0; return; }
   n = whole();
   less(s, n, LN10H);                                   /* exact */
   t = EXPT + ((tenth(s) + 12) << 4);
@@ -267,10 +270,10 @@ static void power(const u8 *e2) {
   dacget(X); poly(EXPS); mul(X); mul(X); add(X);       /* e^s - 1 */
   mul(t); tab(t);
   n += DAC[0];
-  if (n > 127) error(6);
-  DAC[0] = n < 1 ? 0 : n;
+  if (n < 1 && tiny) n = 0; else if (n > 127 || n < 1) error(6);
+  DAC[0] = n;
 }
-void dexp_(void) { power(zero); }
+void dexp_(void) { tiny = 0; power(zero); }
 /* the logarithm of DAC = v + w, v has 8 digits */
 static void lnat(u8 *v, u8 *w) {
   u8 m[8], c[8], g[8], z[8]; int n, j; const u8 *t;
@@ -324,8 +327,8 @@ void dpow_(void) {
   dacget(b); dacset(ARG); dacget(y);
   if (!DAC[0]) { dacset(ONE); return; }
   if (!b[0]) { if (DAC[0] & 0x80) error(11); DAC[0] = 0; return; }
-  k = (DAC[0] & 0x7F) < 69 && !dfix();
-  if (k && ((n = dmag()) < 47 || b[0] & 0x80)) {       /* exact as long as the result has 14 digits */
+  k = ((DAC[0] & 0x7F) < 69 || ((DAC[0] & 0x7F) == 69 && DAC[1] < 0x33)) && !dfix();
+  if (k && (n = dmag()) < 32768u) {                    /* the same steps as the original: the last digit is the same too */
     dacset(ONE);
     for (;;) {
       if (n & 1) mul(b);
@@ -344,7 +347,7 @@ void dpow_(void) {
   dacset(y); DAC[4] = DAC[5] = DAC[6] = DAC[7] = 0; dacget(b);
   dneg(); add(y); mul(v); add(w); dacget(w);
   dacset(b); mul(v);
-  power(w);
+  tiny = 1; power(w);
 }
 #define RNDX ((u8 *)0xF857)
 /* the next number is (this one * RMUL + RADD) mod 10^14, a negative argument gives the start, 0 = the last one again */

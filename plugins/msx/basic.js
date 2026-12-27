@@ -14,7 +14,8 @@ const WORDS = {
 ['LEFT$', 'RIGHT$', 'MID$', 'SGN', 'INT', 'ABS', 'SQR', 'RND', 'SIN', 'LOG', 'EXP', 'COS', 'TAN', 'ATN', 'FRE', 'INP', 'POS', 'LEN', 'STR$', 'VAL', 'ASC', 'CHR$', 'PEEK', 'VPEEK', 'SPACE$', 'OCT$', 'HEX$', 'LPOS', 'BIN$', 'CINT',
   'CSNG', 'CDBL', 'FIX', 'STICK', 'STRIG', 'PDL', 'PAD', 'DSKF', 'FPOS', 'CVI', 'CVS', 'CVD', 'EOF', 'LOC', 'LOF', 'MKI$', 'MKS$', 'MKD$'].forEach((w, i) => { WORDS[w] = 0xff81 + i; });
 const BY_LENGTH = Object.keys(WORDS).sort((a, b) => b.length - a.length);
-const LINE_WORDS = new Set(['GOTO', 'GOSUB', 'THEN', 'ELSE', 'RESTORE', 'RESUME', 'RUN', 'RETURN', 'LIST', 'DELETE', 'AUTO', 'RENUM']);
+const LINE_WORDS = new Set(['GOTO', 'GOSUB', 'THEN', 'ELSE', 'RESTORE', 'RESUME', 'RUN', 'RETURN', 'LIST', 'DELETE', 'AUTO', 'RENUM', 'LLIST', 'ERL']);
+const SIGNS = new Set(['>', '=', '<', '+', '-', '*', '/', '^', '\\']);
 const START = 0x8001;
 
 /** the digits of a number in the program ("1.5", "E", "-3") -> a decimal number of the MSX: sign and exponent (excess 64), then two digits per byte */
@@ -35,6 +36,13 @@ function decimal(digits, exp, size) {
   return out;
 }
 
+/** a line number at i, spaces inside of it do not count: [number, where it ends] */
+function lineNumber(s, i) {
+  let n = 0, end = i;
+  for (; i < s.length; i++) { if (s[i] === ' ') continue; if (!/[0-9]/.test(s[i]) || n > 6552) break; n = n * 10 + +s[i]; end = i + 1; }
+  return [n, end];
+}
+
 /** one line without its number -> tokens */
 function crunch(s) {
   const out = [];
@@ -48,38 +56,43 @@ function crunch(s) {
       name = lines = false;
       continue;
     }
-    if (c === ' ') { out.push(32); i++; name = false; continue; }
+    if (c === ' ') { out.push(32); i++; continue; }
     if (c === "'") { out.push(0x3a, 0x8f, 0xe6); for (i++; i < s.length; i++) out.push(s.charCodeAt(i)); break; }
     if (c === '?') { out.push(0x91); i++; name = lines = false; continue; }
-    if (name && /[0-9]/.test(c)) { out.push(c.charCodeAt(0)); i++; continue; }
-    if (/[0-9.]/.test(c)) {
-      if (lines && c !== '.') {
-        const m = /^[0-9]+/.exec(s.slice(i))[0];
-        out.push(0x0e, +m & 255, (+m >> 8) & 255);
-        i += m.length;
-        continue;
-      }
-      const m = /^([0-9]*\.?[0-9]*)(?:([EDed])([+-]?[0-9]+))?([%!#]?)/.exec(s.slice(i));
-      const v = +(m[1] === '.' ? 0 : m[1]) * (m[3] ? 10 ** +m[3] : 1);
-      if (Number.isInteger(v) && v < 32768 && !m[1].includes('.') && !m[3] && m[4] !== '!' && m[4] !== '#') {
+    if (name && /[0-9.]/.test(c)) { out.push(c.charCodeAt(0)); i++; continue; }
+    if (lines && /[0-9]/.test(c)) {
+      const [n, end] = lineNumber(s, i);
+      out.push(0x0e, n & 255, n >> 8);
+      i = end;
+      continue;
+    }
+    if (/[0-9]/.test(c) || (c === '.' && !lines)) {
+      // spaces inside of a number do not count; E and D need no digits, but 5ELSE and 5EQV stay apart; behind an exponent % ! # are left alone
+      const m = /^([0-9](?: *[0-9])*(?: *\.(?: *[0-9])*)?|\.(?: *[0-9])*)(?: *([Dd]|[Ee](?![LlQq]))((?: *[+-])?(?: *[0-9])*)| *([%!#]))?/.exec(s.slice(i));
+      const all = m[0].length;
+      m[1] = m[1].replace(/ /g, ''); m[3] = (m[3] || '').replace(/ /g, '').replace(/^[+-]$/, '');
+      let v = +(m[1] === '.' ? 0 : m[1]);
+      if (m[4] === '%') v = Math.floor(v);
+      if (Number.isInteger(v) && v < 32768 && (m[4] === '%' || (!m[1].includes('.') && !m[2] && !m[4]))) {
         if (v < 10) out.push(0x11 + v); else if (v < 256) out.push(0x0f, v); else out.push(0x1c, v & 255, v >> 8);
       } else {
         const long = m[4] !== '!' && (m[4] === '#' || /d/i.test(m[2] || '') || m[1].replace('.', '').replace(/^0+/, '').length > 6);
         out.push(long ? 0x1f : 0x1d, ...decimal(m[1], +(m[3] || 0), long ? 8 : 4));
       }
-      i += m[0].length;
-      lines = false;
+      i += all;
       continue;
     }
     if (c === '&' && /[HO]/.test(u[1])) {
       const hex = u[1] === 'H', m = (hex ? /^[0-9A-Fa-f]*/ : /^[0-7]*/).exec(s.slice(i + 2))[0], v = parseInt(m || '0', hex ? 16 : 8);
       out.push(hex ? 0x0c : 0x0b, v & 255, (v >> 8) & 255);
       i += 2 + m.length;
-      lines = false;
+      name = false;
       continue;
     }
     const call = () => { for (; s[i] === ' '; i++) out.push(32); for (; i < s.length && !/[(: ]/.test(s[i]); i++) out.push(s[i].toUpperCase().charCodeAt(0)); name = lines = false; }; // the name of a CALL is no text of the program
     if (c === '_') { out.push(0x5f); i++; call(); continue; }
+    const goto = /^GO +TO/i.exec(s.slice(i, i + 80));
+    if (goto) { out.push(0x89); i += goto[0].length; name = false; lines = true; continue; }
     const w = BY_LENGTH.find((x) => u.startsWith(x) || (x.length > 8 && s.slice(i, i + x.length).toUpperCase() === x));
     if (w) {
       const t = WORDS[w];
@@ -87,14 +100,15 @@ function crunch(s) {
       if (t > 255) out.push(0xff, t & 255); else out.push(t);
       i += w.length;
       name = false;
+      if (SIGNS.has(w)) continue; // LIST 10-20, ERL=10
       lines = LINE_WORDS.has(w);
       if (w === 'CALL') call();
       if (w === 'REM') { for (; i < s.length; i++) out.push(s.charCodeAt(i)); break; }
       if (w === 'DATA') { let q = false; for (; i < s.length && (q || s[i] !== ':'); i++) { if (s[i] === '"') q = !q; out.push(s.charCodeAt(i)); } }
       continue;
     }
-    if (c !== ',') lines = false;
     name = /[A-Za-z]/.test(c);
+    if (name || c === ':') lines = false;
     out.push((name ? u : c).charCodeAt(0));
     i++;
   }
@@ -125,9 +139,11 @@ function crunchProgram(d) {
   for (const x of d) { if (x === 0x1a) break; text += String.fromCharCode(x); }
   for (const l of msxText(text).split(/\r\n|\n\r|\r|\n/)) {
     if (!l.trim()) continue;
-    const m = /^\s*(\d+) ?(.*)$/.exec(l);
-    if (!m || +m[1] > 65529) return null;
-    lines.set(+m[1], m[2]);
+    const m = /^\s*(\d.*)$/.exec(l);
+    if (!m) return null;
+    const [n, end] = lineNumber(m[1], 0);
+    if (n > 6552 && /^ *[0-9]/.test(m[1].slice(end))) return null;
+    lines.set(n, m[1].slice(end).replace(/^ /, ''));
   }
   if (!lines.size) return null;
   const out = [];
@@ -334,6 +350,36 @@ function wantsMsx2(d, at = 0) {
 /** the same for a tape (as tapeForOurs() made it) or a disk */
 const tapeWantsMsx2 = (d) => { const b = tapeBlocks(d); return b.some((x, i) => i > 0 && b[i - 1].length >= 16 && b[i - 1].subarray(0, 10).every((y) => y === 0xd3) && wantsMsx2(x)); };
 const diskWantsMsx2 = (d) => Object.entries(diskFiles(d)).some(([n, b]) => /\.BAS$/.test(n) && b[0] === 0xff && wantsMsx2(b, 1));
+
+/**
+ * Are the texts of a program (short form, at = its first byte) Japanese? Counts the runs of letters above 127 in strings, DATA and REM: kana use 86h-FDh, the
+ * graphic signs and the Cyrillic letters of other machines lie only from C0h up, accents stand alone between letters below 128. -> [kana, others]
+ */
+function kana(d, at = 0) {
+  let yes = 0, no = 0, text = [], low = 0, high = 0;
+  const end = () => { if (new Set(text).size > 2) { if (low) yes++; else no++; } text = []; low = high = 0; };
+  const see = (c) => { if (c >= 0x86 && c < 0xfe && !(c >= 0xa0 && c < 0xa6)) { text.push(c); if (c < 0xc0) low++; else high++; } else if (c < 0xa0 || c >= 0xa6) end(); };
+  while (at + 4 < d.length && (d[at] | d[at + 1])) {
+    at += 4;
+    for (let c, mode = 0; (c = d[at]); ) {             // mode: 1 = a string, 2 = to the end of the line, 3 = DATA
+      if (mode) { if (c === 0x22) { mode = mode === 1 ? 0 : mode; end(); } else if (mode === 3 && c === 0x3a) { mode = 0; end(); } else see(c); at++; continue; }
+      if (c === 0x22) mode = 1; else if (c === 0x8f) mode = 2; else if (c === 0x84) mode = 3;
+      at += c === 0xff ? 2 : [0x0b, 0x0c, 0x0d, 0x0e, 0x1c].includes(c) ? 3 : c === 0x0f ? 2 : c === 0x1d ? 5 : c === 0x1f ? 9 : 1;
+    }
+    end(); at++;
+  }
+  return [yes, no];
+}
+const isKana = (all) => { const yes = all.reduce((n, x) => n + x[0], 0), no = all.reduce((n, x) => n + x[1], 0); return yes > 2 && yes > no; };
+const tapeIsJapanese = (d) => { const b = tapeBlocks(d); return isKana(b.filter((x, i) => i > 0 && b[i - 1].length >= 16 && b[i - 1].subarray(0, 10).every((y) => y === 0xd3)).map((x) => kana(x))); };
+const diskIsJapanese = (d) => isKana(Object.entries(diskFiles(d)).filter(([n, b]) => /\.BAS$/.test(n) && b[0] === 0xff).map(([, b]) => kana(b, 1)));
+/** a BIOS with Japanese letters (font_jp.bin, from C-BIOS) and 60 pictures in a second; the picture chip of our MSX1 always makes 50 */
+function japaneseBios(rom, font, msx2) {
+  const d = rom.slice();
+  d.set(font, d[4] | (d[5] << 8));
+  d[0x2b] &= msx2 ? 0x70 : 0xf0;
+  return d;
+}
 
 /** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
 const OUR_MACHINE = `[Video]

@@ -9,7 +9,7 @@ static u8 *evl[8];
 #define inext W(0xFF50)
 void restart(void); void run(void);
 /* the number + 80h, then the text */
-static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x97" "Line buffer overflow" "\xb2" "FIELD overflow" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xb8" "Bad file name" "\xb9" "Direct statement in file" "\xba" "Sequential I/O only" "\xbb" "File not OPEN" "\xbc" "Bad FAT" "\xbd" "Bad file mode" "\xbe" "Bad drive name" "\xbf" "Bad sector number" "\xc0" "File still open" "\xc1" "File already exists" "\xc2" "Disk full" "\xc3" "Too many files" "\xc4" "Disk write protected" "\xc5" "Disk I/O error" "\xc6" "Disk offline" "\xc7" "Rename across disk";
+static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8c" "Illegal direct" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x8f" "String too long" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x92" "Undefined user function" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x98" "Missing operand" "\x99" "Line buffer overflow" "\xb2" "FIELD overflow" "\xb3" "Internal error" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xb8" "Bad file name" "\xb9" "Direct statement in file" "\xba" "Sequential I/O only" "\xbb" "File not OPEN" "\xbc" "Bad FAT" "\xbd" "Bad file mode" "\xbe" "Bad drive name" "\xbf" "Bad sector number" "\xc0" "File still open" "\xc1" "File already exists" "\xc2" "Disk full" "\xc3" "Too many files" "\xc4" "Disk write protected" "\xc5" "Disk I/O error" "\xc6" "Disk offline" "\xc7" "Rename across disk";
 
 /* ---- lines ---- */
 u8 *line(u16 n) {
@@ -17,6 +17,7 @@ u8 *line(u16 n) {
   for (p = (u8 *)0x8001; W(p); p = (u8 *)W(p)) if (W(p + 2) == n) return p;
   return 0;
 }
+void hook(u16 addr); void bdosset(void);
 static u8 *target(void) {
   static u8 c; static u8 *p;
   c = ch();
@@ -81,6 +82,7 @@ static void s_for(void) {
   static u8 *p, *q; static u8 t; static u8 lim[8], step[8]; u8 whole; int il = 0, is;
   p = var(1); t = vt;
   if (t == STR) error(13);
+  if (p >= arytab) syn();
   need(0xEF); ex(); store(p, t);
   whole = t != INT && a.t == INT;
   need(0xD9); ex(); if (t == INT) toint(); if (a.t != INT) whole = 0; else il = a.u.i; toflt(); dacget(lim);
@@ -99,7 +101,7 @@ void next2(void) {
   static u8 *p; static u8 more;
   for (;;) {
     p = 0; more = 0;
-    if (ch() >= 'A' && *tp <= 'Z') { p = var(0); more = 1; }
+    if (ch() >= 'A' && *tp <= 'Z') { p = var(0); more = 1; } else if (*tp && *tp != ':' && *tp != 0xA1) syn();
     for (;;) {
       if (cs >= (u8 *)(basesp - CSTACK) || *cs != 'F') error(1);
       if (!p || W(cs + 1) == (u16)p) break;
@@ -147,42 +149,53 @@ void if2(void) {
   if (!have(0xDA) && ch() != 0x89) syn();
   if (!yes && !toelse()) return;
   c = ch();
+  jump = 2;
   if (c == 0x0E || c == 0x0D) go(target());
-  jump = 1;
 }
 /* a string or a number of a DATA line or an answer to INPUT: from *p up to a comma, a colon (only DATA) or the end */
+/* returns 0 when it is not what t needs */
 static u8 *item(u8 *p, u8 *to, u8 t, u8 colon) {
-  static u8 *e; static u8 c, q;
+  u8 *f; static u8 *e; static u8 c, q; u8 bad = 0;
   while (*p == ' ') p++;
   q = *p == '"';
   e = p;
   if (q) { p++; for (e = p; *e && *e != '"'; e++); }
   else while ((c = *e) && c != ',' && !(colon && c == ':')) e++;
+  f = e;
+  if (q && *f) { f++; while (*f == ' ') f++; }
+  if (*f && *f != ',' && !(colon && *f == ':')) bad = 1;
   if (t == STR) {
     static u8 n, i;
     n = e - p;
     if (colon) { a.t = STR; a.u.s.n = n; a.u.s.p = p; } else { newstr(n); for (i = 0; i < n; i++) a.u.s.p[i] = p[i]; }
     store(to, STR);
-  } else { val(p, e); store(to, t); }
-  if (q && *e) { e++; while (*e == ' ') e++; }
-  return e;
+  } else { u8 *x; if (q) { seti(0); bad = 1; } else { x = val(p, e); while (*x == ' ') x++; if (x != e) bad = 1; } store(to, t); } /* also a wrong item leaves something */
+  return bad ? 0 : f;
 }
 static void s_read(void) {
-  u8 *p; u8 t;
+  u8 *p, *d; u8 t;
   do {
-    p = var(1); t = vt;
-    if (*dp == ',') dp++;
+    p = var(1); t = vt; d = dp;
+    if (*d == ',') d++;
     else {
       u8 *keep = tp;
       tp = dp;
       for (;;) {
-        while (*tp) { if (*tp == 0x84) { tp++; goto got; } skiptok(); }
+        for (;;) {                                     /* only at the start of a statement: not behind THEN and ELSE */
+          if (ch() == 0x84) { tp++; goto got; }
+          while (*tp && *tp != ':') skiptok();
+          if (!*tp) break;
+          tp++;
+        }
         if (!W(tp + 1)) { tp = keep; error(4); }
+        W(0xF6A3) = W(tp + 3);                         /* DATLIN: the line for an error */
         tp += 5;
       }
-got:  dp = tp; tp = keep;
+got:  d = tp; tp = keep;
     }
-    dp = item(dp, p, t, 1);
+    d = item(d, p, t, 1);
+    if (!d) error(0x82);
+    dp = d;
   } while (have(','));
 }
 static u8 getline(void) {
@@ -239,8 +252,8 @@ again:
   if (whole) { p = var(1); if (vt != STR) error(13); { static u8 i; for (i = 0; lbuf[i]; i++); newstr(i); while (i--) a.u.s.p[i] = lbuf[i]; } store(p, STR); return; }
   for (;;) {
     p = var(1); t = vt;
-    if (t != STR) { static u8 *z; for (z = q; *z == ' '; z++); if ((*z >= 'A' && *z != 0) || *z == '"') { outs("?Redo from start\r\n"); goto again; } }
     q = item(q, p, t, 0);
+    if (!q) { outs("?Redo from start\r\n"); goto again; }
     if (!have(',')) break;
     if (*q == ',') q++; else { outs("?? "); getline(); if (brk) return; q = lbuf; }
   }
@@ -257,18 +270,25 @@ static void using(void) {
     p = f; any = 0;
     while (p < e) {
       u8 c = *p; u8 *q = p;
-      if (c == '#' || (c == '.' && p + 1 < e && p[1] == '#') || ((c == '+' || c == '*' || c == '$') && p + 1 < e && (p[1] == '#' || p[1] == c))) {
-        while (q < e && (*q == '#' || *q == '.' || *q == ',' || *q == '*' || *q == '$' || (q == p && *q == '+'))) q++;
+      if (c == '+') q++;
+      if (q + 1 < e && (*q == '*' || *q == '$') && q[1] == *q) { q += 2; if (q[-1] == '*' && q < e && *q == '$') q++; }
+      else if (!(q < e && (*q == '#' || (*q == '.' && q + 1 < e && q[1] == '#')))) q = p;
+      if (q != p || c == '#' || c == '.') {
+        if (q == p && c == '.' && (q + 1 >= e || q[1] != '#')) goto plain;
+        while (q < e && (*q == '#' || *q == ',')) q++;
+        if (q < e && *q == '.') { q++; while (q < e && *q == '#') q++; }
         if (q + 3 < e && *q == '^' && q[1] == '^' && q[2] == '^' && q[3] == '^') q += 4;
         if (q < e && (*q == '-' || *q == '+') && c != '+') q++;
-      } else if (c == '!' || c == '&') { q++; if (c == '&') { while (q < e && *q == ' ') q++; if (q < e && *q == '&') q++; else q = p + 1; } }
+      } else if (c == '!' || c == '&') q++;
+      else if (c == '\\') { q++; while (q < e && *q == ' ') q++; if (q < e && *q == '\\') q++; else q = p; }
+plain:
       if (q == p) { out(c); p++; continue; }
       if (!more) break;
       ex(); any = 1;
-      if (c == '!' || c == '&') {
+      if (c == '!' || c == '&' || c == '\\') {
         u8 n = q - p, i;
         if (a.t != STR) error(13);
-        if (c == '&' && n == 1) outstr(); else for (i = 0; i < n; i++) out(i < a.u.s.n ? a.u.s.p[i] : ' ');
+        if (c == '&') outstr(); else for (i = 0; i < n; i++) out(i < a.u.s.n ? a.u.s.p[i] : ' ');
       } else fmtnum(p, q);
       p = q;
       more = 0;
@@ -316,21 +336,23 @@ static void evset(u8 bit) {
   u8 s = state();
   if (s == 1) { ev_on |= 1 << bit; ev_str &= ~(1 << bit); } else if (s == 0) ev_on &= ~(1 << bit); else ev_str |= 1 << bit;
 }
+/* the line of ON ... GOSUB, 0 = none is given */
+static u8 *evline(void) { static u8 *p; u8 c = ch(); if (c != 0x0E && c != 0x0D) return 0; p = target(); if (!p) error(8); return p; }
 static void s_on(void) {
   u8 c = ch(), n, i; u8 *p;
-  if (c == 0xA6) { tp++; need(0x89); if (ch() == 0x0E && !W(tp + 1)) { tp += 3; errtp = 0; if (inerr) throw_(); return; } p = target(); if (!p) error(8); errtp = p; return; }
+  if (c == 0xA6) { tp++; need(0x89); if (ch() == 0x0E && !W(tp + 1)) { tp += 3; errtp = 0; if (inerr) { ln = errln; throw_(); } return; } p = target(); if (!p) error(8); errtp = p; return; }
   if (c == 0xFF && tp[1] == 0x85) {                    /* INTERVAL, crunched as INT E R VAL */
-    tp += 2; need('E'); need('R'); need(0xFF); need(0x94); need(0xEF); ivl = evu(); need(0x8D); evl[5] = target(); inext = JIFFY + ivl; return;
+    tp += 2; need('E'); need('R'); need(0xFF); need(0x94); need(0xEF); ivl = evu(); if (!ivl) fc(); need(0x8D); evl[5] = evline(); inext = JIFFY + ivl; return;
   }
-  if (c == 0xFF && tp[1] == 0xA3) { tp += 2; need(0x8D); for (i = 0; i < 5; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evl[i] = target(); if (!have(',')) break; } return; }
-  if (c == 0xC7) { tp++; need(0x8D); evl[6] = target(); return; }
-  if (c == 0x90) { tp++; need(0x8D); evl[7] = target(); return; }
-  if (c == 0xCC) { tp++; need(0x8D); for (i = 0; i < 10; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evk[i] = (u16)target(); if (!have(',')) break; } return; }
+  if (c == 0xFF && tp[1] == 0xA3) { tp += 2; need(0x8D); for (i = 0; i < 5; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evl[i] = evline(); if (!have(',')) break; } return; }
+  if (c == 0xC7) { tp++; need(0x8D); evl[6] = evline(); return; }
+  if (c == 0x90) { tp++; need(0x8D); evl[7] = evline(); return; }
+  if (c == 0xCC) { tp++; need(0x8D); for (i = 0; i < 10; i++) { if ((c = ch()) == 0x0E || c == 0x0D) evk[i] = (u16)evline(); if (!have(',')) break; } return; }
   n = evb();
   c = ch(); tp++;
   if (c != 0x89 && c != 0x8D) syn();
   p = 0; i = 0;
-  do { u8 *t = 0; u8 k = ch(); if (k == 0x0E || k == 0x0D) { t = target(); } if (++i == n) { if (!t) error(8); p = t; } } while (have(','));
+  do { u8 *t = 0; u8 k = ch(); if (k == 0x0E || k == 0x0D) t = target(); else if (i + 1 == n) syn(); if (++i == n) { if (!t) error(8); p = t; } } while (have(','));
   if (!p) return;
   if (c == 0x89) go(p); else gosub(p, 0);
 }
@@ -343,6 +365,7 @@ static void s_def(void) {
     parsename();
     d = find((nt << 4) | 2, nm, 1);
     *(u8 **)d = tp;
+    if (have('(')) { do parsename(); while (have(',')); need(')'); }
     while (*tp && *tp != ':') skiptok();
     return;
   }
@@ -350,13 +373,13 @@ static void s_def(void) {
 }
 static void s_deft(u8 t) {
   static u8 x, y;
-  do { x = ch(); tp++; y = x; if (have(0xF2)) { y = ch(); tp++; } if (x < 'A' || y > 'Z') syn(); for (; x <= y; x++) deft[x - 'A'] = t; } while (have(','));
+  do { x = y = ch(); if (x < 'A' || x > 'Z') syn(); tp++; if (have(0xF2)) { y = ch(); if (y < x || y > 'Z') syn(); tp++; } for (; x <= y; x++) deft[x - 'A'] = t; } while (have(','));
 }
 static void s_dim(void) {
   do {
     int x[4]; u8 t, n; u16 name;
     parsename(); t = nt; name = nm;
-    if (ch() != '(' && *tp != '[') syn();
+    if (ch() != '(' && *tp != '[') { find(t, name, 1); continue; }
     n = indexes(x);
     if (findary(t, name)) error(10);
     newary(t, name, n, x);
@@ -366,14 +389,14 @@ static void relayout(void) { static u8 *keep; keep = tp; layout(); tp = keep; re
 static void s_clear(void) {
   static u8 c;
   c = ch();
-  if (c && c != ':') { strsize = evu(); if (have(',')) himem = (u8 *)evu(); }
+  if (c && c != ':') { int n = evi(); u16 h; if (n < 0) fc(); h = (u16)himem; if (have(',')) { h = evu(); if (h < 0x8001) fc(); } strsize = n; himem = (u8 *)h; }
   closeall();
   relayout();
 }
 static void s_poke(void) { u16 ad = evu(); need(','); B(ad) = evb(); }
 static void s_out(void) {
   static u8 p, v;
-  p = evb(); need(','); v = evb(); rbc = p; ra = v;
+  p = evi(); need(','); v = evb(); rbc = p; ra = v;
   __asm
     ld a, (_rbc)
     ld c, a
@@ -384,13 +407,15 @@ static void s_out(void) {
 static void s_midlet(void) {
   u8 *p; u8 n = 255, i, k; int s;
   need('('); p = var(1); if (vt != STR) error(13);
-  need(','); s = evi(); if (have(',')) n = evb(); need(')'); need(0xEF); evs();
+  { u8 *ar = arytab;
+  need(','); s = evi(); if (have(',')) n = evb(); need(')'); need(0xEF); if (p >= ar) p += arytab - ar; }
   k = *p;
-  if (s < 1 || s > k) fc();
-  push(); load(p, STR); push(); newstr(k); sst_n -= 2;
-  __builtin_memcpy(a.u.s.p, sst[sst_n + 1].p, k);
-  for (i = 0, s--; i < n && i < sst[sst_n].n && s < k; i++, s++) a.u.s.p[s] = sst[sst_n].p[i];
-  store(p, STR);
+  if (s < 1 || (s > k && n)) fc();
+  load(p, STR); push(); newstr(k); sst_n--;             /* first a copy of its own: MID$(A$,2)=A$ takes what it has just written */
+  __builtin_memcpy(a.u.s.p, sst[sst_n].p, k); store(p, STR);
+  { u8 *ar = arytab; evs(); if (p >= ar) p += arytab - ar; }
+  { u8 *q = *(u8 **)(p + 1);
+  for (i = 0, s--; i < n && i < a.u.s.n && s < k; i++, s++) q[s] = a.u.s.p[i]; }
 }
 static void s_width(void) {
   static u8 n;
@@ -470,7 +495,7 @@ static void breakin(void) {
 /* run() of fast.s does LET and NEXT itself; tp is behind c */
 void stmt2(u8 c) {
   switch (c) {
-    case 0x81: closeall(); error(0);
+    case 0x81: c = ch(); if (c && c != ':' && c != 0xA1) syn(); closeall(); error(0);
     case 0x90: if (ch() && *tp != ':' && *tp != 0xA1) { evset(7); return; } breakin();
     case 0x82: s_for(); return;
     case 0x84: tp--; skiptok(); return;
@@ -480,7 +505,7 @@ void stmt2(u8 c) {
     case 0x88: s_let(); return;
     case 0x89: go(target()); return;
     case 0x8A: s_run(); return;
-    case 0x8C: if (ch() == 0x0E || *tp == 0x0D) { static u8 *p; p = target(); if (!p) error(8); dp = p - 1; } else dp = (u8 *)0x8000; return;
+    case 0x8C: if (ch() == 0x0E || *tp == 0x0D) { static u8 *p; p = target(); if (!p) error(8); dp = p - 1; } else { if (*tp && *tp != ':' && *tp != 0xA1) error(8); dp = (u8 *)0x8000; } return;
     case 0x8D: { static u8 *p; p = target(); gosub(p, 0); return; }
     case 0x8E: s_return(); return;
     case 0x8F: while (*tp) tp++; return;
@@ -517,7 +542,8 @@ void stmt2(u8 c) {
       __endasm; } while (!(((u8)rbc ^ x) & m)); return; }
     case 0x97: s_def(); return;
     case 0x98: s_poke(); return;
-    case 0x9B: case 0xB5: s_load(); return;
+    case 0xB5: if (!ch() || *tp == ':') error(24);
+    case 0x9B: s_load(); return;
     case 0x9C: s_out(); return;
     case 0x9F: if (SCRMOD > 4) { cls2(); return; } raf = 0; bios(0xC3); return;
     case 0xA0: s_width(); return;
@@ -526,11 +552,13 @@ void stmt2(u8 c) {
     case 0xA5: do { static u8 *p, *q; static u16 n; parsename(); p = findary(nt, nm); if (!p) fc(); n = W(p + 3); for (q = p + n; q < strend; q++) q[-n] = *q; strend -= n; } while (have(',')); return;
     case 0xA4: {
       u8 *p; static u8 *q; u8 t; static u8 i, x;
-      p = var(1); t = vt; need(','); q = var(0); if (vt != t) error(13); if (q == zero) fc();
+      p = var(1); t = vt; need(','); q = arytab; { u8 *ar = q; q = var(1); if (vt != t) error(13); if (arytab != ar) fc(); }
       for (i = 0; i < t; i++) { x = p[i]; p[i] = q[i]; q[i] = x; }
       return;
     }
-    case 0xA6: error(evb());
+    case 0xA6: c = evb(); if (!c) fc(); error(c);
+    case 0xD7: if (B(0xFE0D) != 0xC9) { ch(); hook(0xFE0D); if (!ra) return; }  /* CMD belongs to the program that has set the hook H.CMD */
+    case 0xD5: fc();                                   /* IPL */
     case 0xA7: s_resume(); return;
     case 0xAB: s_deft(STR); return;
     case 0xAC: s_deft(INT); return;
@@ -600,16 +628,16 @@ u8 stopkey(void) {
 
 /* error(n) comes here with an empty stack; 0 = the end of the program */
 void errentry(void) {
-  static const char *m; static u8 *keep;
-  chan = 0;
+  static const char *m; static u8 *keep; u8 data;
+  chan = 0; data = errn == 0x82; if (data) errn = 2;   /* an item of DATA that READ cannot take: the error is in its line */
   if (ln) { contp = errn || (!*tp && !W(tp + 1)) ? 0 : tp; contl = ln; }
-  if (errn && errtp && !inerr && ln) { inerr = 1; errt = st; errln = ln; W(0xF6B3) = ln ? W(ln + 2) : 0xFFFF; keep = errtp; go(keep); run(); }
+  if (errn && errtp && !inerr && ln) { inerr = 1; errt = st; errln = data ? line(W(0xF6A3)) : ln; /* RESUME: until the next line begins the line is that of the DATA */ W(0xF6B3) = data ? W(0xF6A3) : W(ln + 2); keep = errtp; go(keep); run(); }
   if (errn) {
     text();
     if (CSRX > 1) nl();
     for (m = msgs; *m && *m != (char)(errn | 128); m++);
     if (*m) for (m++; *m && *m < 128; m++) out(*m); else outs("Unprintable error");
-    if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
+    if (ln) { outs(" in"); setu(data ? W(0xF6A3) : W(ln + 2)); numstr(); outs(nb); }
     nl();
   } else { text(); if (CSRX > 1) nl(); }
   inerr = 0;
@@ -646,14 +674,15 @@ void main(void) {
   }
   if (!findslot(0)) for (;;);
   disk = B(0xFFA7) != 0xC9 ? 2 : kind & 1;             /* H.PHYD: the ROM of a disk drive */
-  himem = disk == 2 ? himem - 512 : disk ? (u8 *)0xF180 : (u8 *)0xF380;
+  himem = disk == 2 ? himem - 512 : disk ? (u8 *)0xF17D : (u8 *)0xF380;
   secbuf = himem; maxf = 1;
-  strsize = 200; B(0xFC9B) = 0;
+  strsize = 200; B(0xFC9B) = 0; LPTPOS = 0;
   B(0x8000) = 0; W(0x8001) = 0;
   vartab = (u8 *)0x8003;
   for (i = 0; i < 10; i++) USRTAB[i] = 0x4018;
   FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
   B(0xF3AE) = 37; B(0xF3AF) = 32;
+  if (slot0(0x2D) && slot0(0x2B) & 0x80) vreg(9, B(0xFFE8) | 2);   /* 50 pictures in a second: C-BIOS says so, but does not switch it on */
   ra = 0; bios(0x5F);
   tp = zero; ln = 0;
   basesp = (u16)himem - 0x100;
@@ -662,7 +691,7 @@ void main(void) {
   for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
   for (i = 0, m = fkeys; *m; m++) if (*m == '|') i = (i + 16) & 0xF0; else B(0xF87F + i++) = *m;
   if (!findslot(1)) { outs("16 KB of memory are missing"); for (;;); }
-  finit();
+  finit(); if (disk == 1) bdosset();
   layout();
   tp = zero;
   vartab = (u8 *)0x8003;

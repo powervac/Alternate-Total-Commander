@@ -80,7 +80,7 @@ command line, 3 = the command line on a machine with a disk.
   with 60, too. TIME and ON INTERVAL count interrupts, as on the original.
 - CIRCLE with a radius above 8191 draws nothing.
 - Speed: 52 small loops (arithmetic, functions, strings, arrays, jumps, text, graphics, sprites, sound) were timed with TIME in December 2026, this ROM in the emulator of the
-  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them are faster here, PRINT of numbers takes the same time. Shares of the time of the
+  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them are faster here, PRINT of numbers takes the same time. Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster but PRINT, which takes about 5 % longer. Shares of the time of the
   original: FOR 0.25 (with a whole-number variable 0.8), whole-number arithmetic 0.6, multiplication and division 0.5 to 0.7, TAN and LOG 0.3, SIN 0.7, GOSUB 0.45, strings 0.7,
   arrays 0.65 to 0.9, LINE 0.9, CIRCLE 0.4, arcs 0.6, PAINT 0.5, PUT SPRITE 0.6. The two emulators are different programs, so take differences of a few percent for nothing.
 
@@ -94,7 +94,7 @@ In December 2026 this BASIC was compared with the original of an MSX2 in openMSX
 What is left: the last digit of some divisions, SIN, COS, EXP, LOG and `^`. `tests/helpers/msx-original.json` has 441 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
-FATs, all chains, sizes, lost clusters. The ROM has not been tried in openMSX or on a real MSX yet.
+FATs, all chains, sizes, lost clusters.
 
 ## Saving what was written
 
@@ -113,7 +113,8 @@ An empty list = nothing was written. A program that was typed but not saved is n
 
 The same ROM works on an MSX (BASIC 1.0) and on an MSX2 (BASIC 2.0): it looks at the byte 002Dh of the BIOS. On an MSX the words of BASIC 2.0 give an
 "Illegal function call". The page takes an MSX2 for the command line without a program and when a program has SCREEN 4 to 8, SET, COLOR= or COLOR SPRITE, COPY (,
-WIDTH above 40 or VDP(9) and more (`wantsMsx2` in `../basic.js`); all other programs run on an MSX as before. Machine code cannot be recognised.
+WIDTH above 40 or VDP(9) and more (`wantsMsx2` in `../basic.js`); also for a disk that starts from its first sector or with AUTOEXEC.BAT, and for one with a BASIC program that has "MSX2"
+in its text (`startsItself`, `diskWantsMsx2`). All other programs run on an MSX as before. Machine code itself is not looked at.
 
 What there is: SCREEN 0 to 8 with WIDTH up to 80, SET PAGE, COLOR=(...), COLOR=NEW, COLOR=RESTORE, COLOR SPRITE and COLOR SPRITE$, the logical operations (AND, OR, XOR, PSET,
 PRESET and the same with T) behind PSET, PRESET, LINE and COPY and for PRINT #, COPY between the screen, its pages, arrays and files in all forms, VDP(n) and BASE(n) with the new

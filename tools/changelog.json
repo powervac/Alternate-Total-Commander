@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.957",
+    "date": "2026-12-27",
+    "items": [
+      "New emulators: BBC Micro and Apple II",
+      "Files written in the MSX BASIC are saved when its window closes",
+      "Arcade games run in FinalBurn Neo first, then in MAME, neogeo.zip is taken from the folder of the game and missing files are named",
+      "MSX: BASIC 2.0 of the MSX2, faster, saving to disk and cassette"
+    ]
+  },
+  {
     "version": "0.1.956",
     "date": "2026-12-27",
     "items": [

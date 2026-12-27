@@ -13,38 +13,79 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 
 | File | Contents |
 |---|---|
-| `rom.s` | start, calls to the BIOS and between the banks, interrupt |
-| `bcd.s` | decimal arithmetic: 14 digits, exponent excess 64, in DAC and ARG as on the MSX |
+| `rom.s` | start, search for the slots, calls to the BIOS and between the banks, interrupt |
+| `bcd.s` | decimal arithmetic, all in assembler: 14 digits, exponent excess 64, in DAC and ARG as on the MSX |
 | `math.c` | SIN, COS, TAN, ATN, EXP, LOG, SQR, `^`, RND |
 | `num.c`, `using.c` | numbers to text and back, PRINT USING |
 | `expr.c` | expressions, variables, arrays, strings and their clean-up |
+| `fast.s` | what runs all the time: names, variables, expressions with whole numbers, LET, NEXT, IF, GOTO, GOSUB, RETURN; unusual cases go on in `expr.c` and `stmt.c` |
 | `stmt.c` | the statements, errors, events (ON KEY, STRIG, INTERVAL, SPRITE, STOP) |
 | `edit.c` | the command line: screen editor, storing of lines, LIST, NEW, DELETE, AUTO, RENUM, CONT |
 | `tok.c`, `words.h` | a typed line to the short form and back |
 | `gfx.c`, `video.s` | LINE, CIRCLE, PAINT, DRAW, sprites |
 | `music.c` | PLAY in the background, three voices |
-| `file.c` | cassettes and disks (FAT12, reading) |
-| `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC |
+| `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
+| `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
-The ROM has 48 KB: 32 KB in slot 2 and a second bank in page 1 of slot 1. PLAY keeps its queues in 16 KB of memory of its own in slot 2, so that programs
-find the memory of the MSX as they expect it. The system variables that programs read with PEEK are at their places (TXTTAB, VARTAB, HIMEM, DAC, JIFFY, ...).
+`basic.rom` has 64 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 32 KB are two banks of 16 KB for page 1 of another slot, as a
+cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); both begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
+`build.js`.
+
+### Slots and memory
+
+Nothing is fixed: at the start the ROM looks where the BIOS, its own banks and the memory lie, also in expanded slots (FFFFh). It needs
+
+- a BIOS that starts cartridges and calls H.STKE after the last of them (C-BIOS does),
+- 32 KB of memory in pages 2 and 3; if the slot of page 3 has memory in page 2, too, that is taken, because programs with their own loader expect it,
+- 16 KB more in page 2 of any other slot or subslot: the queues of PLAY, the FAT and the buffers of the open files. So programs find the memory of the MSX as
+  they expect it. The system variables that programs read with PEEK are at their places (TXTTAB, VARTAB, HIMEM, DAC, JIFFY, ...).
+
+### Disks
+
+When a disk ROM has set the hook H.PHYD, sectors go through PHYDIO (0144h) of the BIOS, and its memory above HIMEM is left alone. Without one the bytes ED FE C9 at
+4010h are used, where blueMSX reads and writes the sectors itself. Byte 4020h of the ROM says how to begin: 0 = the first program of the cassette, 1 = AUTOEXEC.BAS of the disk, 2 = the
+command line, 3 = the command line on a machine with a disk.
 
 ## What differs from the original
 
-- Commands can be typed after `Ok`, with the screen editor (arrows, INS, DEL, BS, HOME), LIST, NEW, RUN, CONT, DELETE, AUTO, RENUM, LOAD, CLOAD, FILES and
-  KEY LIST. SAVE, CSAVE and MERGE are missing. BASIC also starts without a program (byte 4020h of the ROM = 2).
-- Files can only be read, one at a time, and only from a disk. Missing: FIELD, GET, PUT for files, BSAVE, CALL, data files on cassettes.
+- One drive at a time while files are open. Files have no real date (1984-01-01). No folders of MSX-DOS 2.
+- A file for output is on the disk after CLOSE, END or a new program, as on the original.
+- CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM and no CALL FORMAT of our own.
+- DSKI$, DSKO$, SET, IPL and CMD are missing. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
+- The numbers of the disk errors (50 to 71) were written down from memory of the manuals and not checked against an original.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work. Calls to the BIOS do.
-- EXP(1) and TAN(1) differ in the 14th digit. A single-precision 999999.5 is printed as 1000000 (the original prints 100000, a known mistake).
-- The machine is a European one with 50 pictures per second.
-- Speed compared with an original (measured in December 2026): loops with whole numbers take about 1.6 times as long, arithmetic and GOSUB 1.4 to 1.5
-  times, strings 1.3 times, PRINT and LINE about the same; loops with fractions, SIN, SQR, CIRCLE and PAINT are faster.
+- SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases
+  seen: 2.5 units of the last digit for TAN and ATN). The original is less exact in places: it prints 2.7182818284588 for EXP(1), this BASIC 2.718281828459. A single-precision 999999.5
+  is printed as 1000000 (the original prints 100000, a known mistake).
+- The machine of the plugin is a European one with 50 interrupts per second. The BASIC itself takes the number from the BIOS (bit 7 of 002Bh), so PLAY has the right tempo
+  with 60, too. TIME and ON INTERVAL count interrupts, as on the original.
+- CIRCLE with a radius above 8191 draws nothing.
+- Speed: 52 small loops (arithmetic, functions, strings, arrays, jumps, text, graphics, sprites, sound) were timed with TIME in December 2026, this ROM in the emulator of the
+  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them are faster here, PRINT of numbers takes the same time. Shares of the time of the
+  original: FOR 0.25 (with a whole-number variable 0.8), whole-number arithmetic 0.6, multiplication and division 0.5 to 0.7, TAN and LOG 0.3, SIN 0.7, GOSUB 0.45, strings 0.7,
+  arrays 0.65 to 0.9, LINE 0.9, CIRCLE 0.4, arcs 0.6, PAINT 0.5, PUT SPRITE 0.6. The two emulators are different programs, so take differences of a few percent for nothing.
 
 ## Tests
 
 `node --test tests/msxbasic.test.js` checks the converter, runs the arithmetic of the finished ROM on a Z80 against exact results, and types
 commands and programs into the whole ROM on a small simulated MSX (`tests/helpers/msxmachine.js`). Ten programs from public
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
+
+The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
+FATs, all chains, sizes, lost clusters. The ROM has not been tried in openMSX or on a real MSX yet.
+
+## Saving what was written
+
+`window.emuChanges()` of the page (`../index.html`) gives the program around it a list of `{ name, data, replaces }`:
+
+| Opened | What comes back |
+|---|---|
+| `.dsk` | the whole disk, `replaces: true`. Programs that the page had put into the short form are the original text again, unless they were saved anew |
+| `.cas` | the whole cassette, `replaces: true`, in the same way. The emulator keeps it only in its memory: the page finds it by 32 bytes before the first block |
+| `.bas` | the page starts it as AUTOEXEC.BAS of a disk of its own. Only the files that BASIC wrote come back; AUTOEXEC.BAS has the name of the opened file and `replaces: true` |
+| nothing | `BASIC.dsk` with everything that was saved |
+
+An empty list = nothing was written. A program that was typed but not saved is not in the list.
 
 ## Later: BASIC 2.0 (MSX2)
 

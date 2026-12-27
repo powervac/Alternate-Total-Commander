@@ -1,118 +1,553 @@
 #include "basic.h"
 #include "core.h"
-/* BASIC programs and machine code from a tape or a disk (FAT12). The plugin has turned the text of programs into the short form before. */
-#pragma codeseg CODE1
-#pragma constseg CODE1
-#define PROG 0x8001
-static u8 name[11], len83, dev;
-u8 fpeek, fend, loadr;
-#define fhead ((u8 *)0xF7DD)            /* the end of FBUFFR */
-static u16 clus, pos, datasec;
-static u16 fatsec;
-static unsigned long left;
+/* Files on disks (FAT12, reading and writing), on cassettes and on the screen or printer; SAVE, LOAD, BSAVE, BLOAD, FIELD ... In the third bank. */
+#pragma codeseg CODE3
+#pragma constseg CODE3
+void listline_(u8 *p);
+enum { CAS, DSK, GRP, CRT, LPT };        /* dev */
+enum { INP = 1, OUT = 2, RND = 4, RAW = 8 }; /* mode; RAW: no 1Ah at the end */
+struct F {
+  u8 mode, dev;
+  u16 first, clus, cidx;                 /* the first cluster; the one with the position, which one of the file that is */
+  unsigned long size, pos;
+  u16 bsec;                              /* the sector in the buffer, FFFFh = none */
+  u8 dirty, changed;                     /* the buffer, the entry in the directory */
+  u16 dsec; u8 dent;                     /* the place of the entry */
+  u8 col;
+  u16 len, rec;                          /* of records */
+};
+/* the file in use. The others wait with their buffers in our own memory, together with the FAT; 16 = the directory and the FAT */
+static struct F f; static u8 cur;
+#define SYS 16
+#define OFAT 0x8320
+#define OFILE(n) (0x9B20 + (u16)(n) * 544)
+#define BUFSIZE (disk ? 512 : 256)
+#define NONE 0xFFFF
+static u8 name[11], len83, dev, drive, mdrive;
+u8 fpeek, fend, loadr, onlytext, pcol, pfile;
+u8 phydio(u16 sector, u8 *to);           /* rom.s; the drive in rbc, 100h = write */
 
-/* "CAS:NAME", "A:NAME.EXT" or "NAME" */
-static void getname(void) {
-  static u8 i, n, j; static u8 *p;
-  evs();
-  p = a.u.s.p; n = a.u.s.n;
-  dev = CFG;
-  if (n >= 4 && p[3] == ':' && (p[0] & 0xDF) == 'C') { dev = 0; p += 4; n -= 4; }
-  else if (n >= 2 && p[1] == ':') { dev = 1; p += 2; n -= 2; }
-  len83 = n;
-  for (i = 0; i < 11; i++) name[i] = ' ';
-  for (i = j = 0; i < n; i++) {
-    u8 c = p[i];
-    if (dev && c == '.') { j = 8; continue; }
-    if (dev && c >= 'a' && c <= 'z') c -= 32;
-    if (j < 11) name[j++] = c;
+static void oc(void *to, const void *from, u16 n) { on = n; ocopy(to, from); }
+/* the buffer to our own memory or back. On a machine without a disk it moves with CLEAR and may lie in page 2 itself: then in small pieces */
+static void swap(u8 *own, u8 back) {
+  u16 i;
+  if (!secbuf) return;
+  if ((u16)secbuf >= 0xC000) { if (back) oc(secbuf, own, BUFSIZE); else oc(own, secbuf, BUFSIZE); return; }
+  for (i = 0; i < 256; i += 32) {
+    if (back) { oc((u8 *)0xF806, own + i, 32); __builtin_memcpy(secbuf + i, (u8 *)0xF806, 32); }
+    else { __builtin_memcpy((u8 *)0xF806, secbuf + i, 32); oc(own + i, (u8 *)0xF806, 32); }
   }
 }
+static void sel(u8 n) {
+  if (n == cur) return;
+  oc((void *)OFILE(cur), &f, sizeof f);
+  if (f.bsec != NONE) swap((u8 *)(OFILE(cur) + 32), 0);
+  cur = n;
+  oc(&f, (void *)OFILE(n), sizeof f);
+  if (f.bsec != NONE) swap((u8 *)(OFILE(n) + 32), 1);
+}
+static u16 bit(u8 n) { return (u16)1 << n; }
 
-static u8 taperead(u8 *to, u16 n) { return tapeblk(to, n) == 0; }
-/* the next file of the tape with this name (any, when no name was given) -> its type */
-static u8 tapefind(void) {
-  static u8 i;
-  for (;;) {
-    bios(0x00E1);
-    if (raf & 1) error(19);
-    if (!taperead(fhead, 16)) error(19);
-    if (fhead[0] != 0xD0 && fhead[0] != 0xD3 && fhead[0] != 0xEA) continue;
-    for (i = 1; i < 10 && fhead[i] == fhead[0]; i++);
-    if (i < 10) continue;
-    if (len83) { for (i = 0; i < 6 && fhead[10 + i] == name[i]; i++); if (i < 6) continue; }
-    return fhead[0];
+/* ---- sectors, FAT ---- */
+static void sector(u16 s, u8 write) {
+  u8 e;
+  rbc = mdrive | (write ? 0x100 : 0);
+  e = phydio(s, secbuf);
+  if (e) { f.bsec = NONE; error(e == 1 ? 68 : e == 3 ? 70 : 69); }
+}
+/* the sector s of the directory in the buffer */
+static void dsk(u16 s) { sel(SYS); if (f.bsec != s) { sector(s, 0); f.bsec = s; } }
+static u16 fatget(u16 c) {
+  static u16 w;
+  oc(&w, (void *)(OFAT + c + (c >> 1)), 2);
+  return c & 1 ? w >> 4 : w & 0xFFF;
+}
+static void fatset(u16 c, u16 v) {
+  static u16 w, o;
+  o = c + (c >> 1);
+  oc(&w, (void *)(OFAT + o), 2);
+  w = c & 1 ? (w & 15) | v << 4 : (w & 0xF000) | v;
+  oc((void *)(OFAT + o), &w, 2);
+  fatdirty |= bit(o >> 9) | bit((o + 1) >> 9);
+}
+static void flushfat(void) {
+  u8 i, k;
+  if (!fatdirty) return;
+  sel(SYS);
+  for (i = 0; i < fatn; i++) if (fatdirty & bit(i)) {
+    f.bsec = NONE;
+    oc(secbuf, (void *)(OFAT + ((u16)i << 9)), 512);
+    for (k = 0; k < nfats; k++) sector(fat0 + i + k * fatn, 1);
   }
+  fatdirty = 0;
+}
+/* disks of 1985 without numbers in their first sector: FAT byte F8h-FFh -> sectors / 8, sectors of a FAT, of a cluster, of the directory */
+static const u8 media[] = { 90, 2, 2, 7, 180, 3, 2, 7, 80, 1, 2, 7, 160, 2, 2, 7, 45, 2, 1, 4, 90, 2, 2, 7, 40, 1, 1, 4, 80, 1, 2, 7 };
+/* reads the FAT, unless files are open: the disk may be another one */
+static void mount(void) {
+  u8 i; u16 n;
+  if (!disk) fc();
+  if (opend) { if (drive != mdrive) error(64); return; }
+  sel(SYS); f.bsec = NONE; mdrive = drive; fatdirty = 0; hint = 2;
+  sector(0, 0);
+  cls = secbuf[13]; nfats = secbuf[16]; fatn = secbuf[22]; fat0 = secbuf[14]; dirn = W(secbuf + 17) >> 4; n = W(secbuf + 19);
+  if (W(secbuf + 11) != 512 || !cls || (cls & (cls - 1)) || !nfats || nfats > 2 || !fatn || fatn > 12 || !fat0 || !dirn || n < 64) {
+    static const u8 *m;
+    sector(1, 0);
+    if (secbuf[0] < 0xF8 || secbuf[1] != 0xFF) error(60);
+    m = media + ((secbuf[0] & 7) << 2);
+    n = (u16)m[0] << 3; fatn = m[1]; cls = m[2]; dirn = m[3]; nfats = 2; fat0 = 1;
+  }
+  dir0 = fat0 + nfats * fatn; dat0 = dir0 + dirn;
+  nclus = (n - dat0) / cls + 2;
+  n = ((u16)fatn << 10) / 3;                           /* no more than the FAT has room for */
+  if (nclus > n) nclus = n;
+  for (i = 0; i < fatn; i++) { sector(fat0 + i, 0); oc((void *)(OFAT + ((u16)i << 9)), secbuf, 512); }
+}
+/* hint -> a free cluster; 0 = there is none */
+static u8 free(void) {
+  u16 n;
+  for (n = nclus - 2; n; n--) {
+    if (hint >= nclus) hint = 2;
+    if (!fatget(hint)) return 1;
+    hint++;
+  }
+  return 0;
+}
+static u16 newclus(void) {
+  if (!free()) error(66);
+  fatset(hint, 0xFFF);
+  return hint++;
+}
+static void freechain(u16 c) {
+  u16 n, k;
+  for (n = c, k = nclus; n >= 2 && n < nclus && k; k--) { u16 x; x = fatget(n); fatset(n, 0); n = x; }
 }
 
-static void rd(u16 s, u8 *to) { if (phydio(s, to)) error(69); }
-static u8 lst;                           /* FILES: show the names */
-static u8 dirfind(void) {
-  static u8 show;
-  show = lst; lst = 0;
-  static u16 s, n; static u8 i, k; static u8 *e;
-  rd(0, secbuf);
-  fatsec = 0;
-  s = W(secbuf + 14) + secbuf[16] * W(secbuf + 22);
-  n = W(secbuf + 17) >> 4;
-  if (n == 0 || n > 64) { s = 7; n = 7; }
-  datasec = s + n;
-  k = secbuf[13];
-  B(0xEBFF) = k ? k : 2;
-  B(0xEBFE) = secbuf[14] ? secbuf[14] : 1;
-  for (; n; n--, s++) {
-    rd(s, secbuf);
-    for (e = secbuf, i = 0; i < 16; i++, e += 32) {
+/* ---- the directory ---- */
+static u16 ds; static u8 di, dk;                       /* sector, entry, sectors that are left */
+static void dirstart(void) { mount(); ds = dir0; dk = dirn; di = 0; }
+/* the next entry -> its place in the buffer; 0 = the end. all: also free places */
+static u8 *dirnext(u8 all) {
+  u8 *e;
+  for (; dk; dk--, ds++, di = 0) {
+    dsk(ds);
+    while (di < 16) {
+      e = secbuf + ((u16)di << 5); di++;
+      if (all) { if (!*e || *e == 0xE5) return e; continue; }
       if (!*e) return 0;
-      if (*e == 0xE5 || (e[11] & 0x18)) continue;
-      if (show) {
-        if (CSRX + 12 > LINLEN) nl();
-        for (k = 0; k < 11; k++) { if (k == 8) out(e[8] == ' ' ? ' ' : '.'); out(e[k]); }
-        out(' ');
-        continue;
-      }
-      for (k = 0; k < 11 && (e[k] == name[k]); k++);
-      if (k == 11) { clus = W(e + 26); left = *(unsigned long *)(e + 28); pos = 0; return 1; }
+      if (*e != 0xE5 && !(e[11] & 0x18)) return e;
     }
   }
   return 0;
 }
-void s_files(void) { if (!CFG) fc(); lst = 1; dirfind(); nl(); }
-static void nextsec(void) {
-  static u16 o, s; static u8 lo;
-  if (pos == B(0xEBFF)) {
-    o = clus + (clus >> 1);
-    s = B(0xEBFE) + (o >> 9);
-    if (fatsec != s) { rd(s, fatbuf); fatsec = s; }
-    lo = fatbuf[o & 511];
-    if ((o & 511) == 511) { rd(++s, fatbuf); fatsec = s; }
-    o = lo | (fatbuf[(o + 1) & 511] << 8);
-    clus = clus & 1 ? o >> 4 : o & 0xFFF;
-    pos = 0;
-  }
-  if (clus < 2 || clus > 0xFF0) error(55);
-  rd(datasec + (clus - 2) * B(0xEBFF) + pos, secbuf);
-  pos++;
+static u8 fits(const u8 *e) { u8 k; for (k = 0; k < 11; k++) if (name[k] != '?' && name[k] != e[k]) return 0; return 1; }
+static u8 *dirfind(void) {
+  u8 *e;
+  dirstart();
+  while ((e = dirnext(0))) if (fits(e)) return e;
+  return 0;
 }
-static u16 so;
-static u8 diskread(u8 *to, u16 n) {
-  static u16 k;
+/* is the file of the entry (ds, di - 1) open? */
+static u8 inuse(void) {
+  u8 i; static struct { u16 dsec; u8 dent; } g; /* not on the stack: that may lie in page 2 */
+  sel(SYS);
+  for (i = 0; i < SYS; i++) if (opend & bit(i)) { oc(&g, (u8 *)OFILE(i) + ((u8 *)&f.dsec - (u8 *)&f), 3); if (g.dsec == ds && g.dent == di - 1) return 1; }
+  return 0;
+}
+
+/* ---- one file: bytes at its position ---- */
+static void flushbuf(void) { if (f.dirty) { f.dirty = 0; sector(f.bsec, 1); } }
+/* the sector with the position is in the buffer; write: the file may grow */
+static void at(u8 write) {
+  u16 s, want, n; u8 fresh;
+  s = f.pos >> 9; want = s / cls; fresh = 0;
+  if (!f.first) { if (!write) error(55); f.first = newclus(); f.changed = 1; f.clus = 0; }
+  if (!f.clus || want < f.cidx) { f.clus = f.first; f.cidx = 0; }
+  while (f.cidx < want) {
+    n = fatget(f.clus);
+    if (n < 2 || n >= nclus) { if (!write) error(n > 0xFF0 ? 55 : 60); n = newclus(); fatset(f.clus, n); }
+    f.clus = n; f.cidx++;
+  }
+  s = dat0 + (f.clus - 2) * cls + s % cls;
+  if (f.bsec == s) return;
+  flushbuf();
+  if (write && !((u16)f.pos & 511) && f.pos >= f.size) __builtin_memset(secbuf, 0, 512); else sector(s, 0);
+  f.bsec = s;
+}
+static void tapeblock(void) {
+  ra = 0; bios(0xEA); if (raf & 1) error(19);
+  if (tapewr(secbuf, 256)) error(19);
+  bios(0xF0);
+}
+static void putb(u8 c) {
+  if (f.dev == CAS) {
+    secbuf[(u8)f.pos] = c; f.pos++;
+    if (!(u8)f.pos) tapeblock();
+    return;
+  }
+  if (!((u16)f.pos & 511) || f.bsec == NONE) at(1);
+  secbuf[(u16)f.pos & 511] = c;
+  f.dirty = 1; f.pos++;
+  if (f.pos > f.size) { f.size = f.pos; f.changed = 1; }
+}
+static void look(void) {
+  fend = 0;
+  if (f.dev == CAS) {
+    if (!(u8)f.pos && f.bsec == NONE) { bios(0xE1); if (raf & 1 || tapeblk(secbuf, 256)) error(19); f.bsec = 0; }
+    fpeek = secbuf[(u8)f.pos];
+  } else {
+    if (f.pos >= f.size) { fend = 1; return; }
+    if (!((u16)f.pos & 511) || f.bsec == NONE) at(0);
+    fpeek = secbuf[(u16)f.pos & 511];
+  }
+  if (fpeek == 0x1A) fend = 1;
+}
+/* n bytes in one piece: a program, a record */
+static u8 rdn(u8 *to, u16 n) {
+  u16 k, o;
+  if (f.dev == CAS) return tapeblk(to, n) == 0;
   while (n) {
-    if (!left) return 0;
-    if (!(so & 511)) { nextsec(); so = 0; }
-    k = 512 - so;
+    if (f.pos >= f.size) return 0;
+    at(0);
+    o = (u16)f.pos & 511; k = 512 - o;
     if (k > n) k = n;
-    if (k > left) k = left;
-    __builtin_memcpy(to, secbuf + so, k);
-    to += k; so += k; n -= k; left -= k;
+    if (k > f.size - f.pos) k = f.size - f.pos;
+    __builtin_memcpy(to, secbuf + o, k);
+    to += k; f.pos += k; n -= k;
   }
   return 1;
 }
-static u8 rdn(u8 *to, u16 n) { return dev ? diskread(to, n) : taperead(to, n); }
+static void wrn(const u8 *p, u16 n) {
+  u16 k, o;
+  if (f.dev == CAS) { if (tapewr(p, n)) error(19); return; }
+  while (n) {
+    at(1);
+    o = (u16)f.pos & 511; k = 512 - o;
+    if (k > n) k = n;
+    __builtin_memcpy(secbuf + o, p, k);
+    f.dirty = 1; p += k; f.pos += k; n -= k;
+    if (f.pos > f.size) { f.size = f.pos; f.changed = 1; }
+  }
+}
 
+/* ---- names ---- */
+/* the next expression: "CAS:NAME", "A:NAME.EXT", "GRP:" or "NAME" -> dev, name */
+static void getname(void) {
+  u8 i, j, c; u8 *p; u8 n;
+  evs();
+  p = a.u.s.p; n = a.u.s.n;
+  dev = disk ? DSK : CAS; drive = 0;
+  if (n >= 4 && p[3] == ':') {
+    c = p[0] & 0xDF;
+    if (c == 'G') dev = GRP; else if (c == 'L') dev = LPT; else if (c != 'C') error(56); else dev = (p[1] & 0xDF) == 'R' ? CRT : CAS;
+    p += 4; n -= 4;
+  } else if (n >= 2 && p[1] == ':') {
+    drive = (p[0] & 0xDF) - 'A'; dev = DSK; p += 2; n -= 2;
+    if (drive > 7) error(62);
+  }
+  len83 = n;
+  for (i = 0; i < 11; i++) name[i] = ' ';
+  for (i = j = 0; i < n; i++) {
+    c = p[i];
+    if (dev == DSK) {
+      if (c == '.' && j) { j = 8; continue; }
+      if (c == '*') { c = j < 8 ? 8 : 11; while (j < c) name[j++] = '?'; continue; }
+      if (c >= 'a' && c <= 'z') c -= 32;
+      if (c < 33 || c == '"' || c == '/' || c == ':' || c == '\\' || c == '|' || c == '<' || c == '>' || c == '+' || c == '=' || c == ';' || c == ',') { if (c != ' ') error(56); continue; }
+    }
+    if (j < 11) name[j++] = c;
+  }
+}
+/* a name for one file */
+static void onename(void) { u8 i; getname(); if (dev == DSK) { if (!len83) error(56); for (i = 0; i < 11; i++) if (name[i] == '?') error(56); } }
+
+/* ---- opening and closing ---- */
+static void clean(void) { __builtin_memset(&f, 0, sizeof f); f.bsec = NONE; }
+void finit_(void) {
+  u8 i;
+  cur = SYS; clean();
+  for (i = 0; i < SYS; i++) oc((void *)OFILE(i), &f, sizeof f);
+}
+#define fhead ((u8 *)0xF7DD)             /* the end of FBUFFR */
+/* the next file of the tape with this name (any, when no name was given) -> its type */
+static u8 tapefind(void) {
+  u8 i;
+  for (;;) {
+    bios(0xE1);
+    if (raf & 1) error(19);
+    for (i = 0; i < 10; i++) {                         /* not more than needed: a block with other data may be very short */
+      if (tapeblk(fhead + i, 1)) error(19);
+      if (i ? fhead[i] != fhead[0] : fhead[0] != 0xD0 && fhead[0] != 0xD3 && fhead[0] != 0xEA) break;
+    }
+    if (i < 10) continue;
+    if (tapeblk(fhead + 10, 6)) error(19);
+    if (len83) { for (i = 0; i < 6 && fhead[10 + i] == name[i]; i++); if (i < 6) continue; }
+    return fhead[0];
+  }
+}
+/* the name of a file on the tape, 10 times its type before it */
+static void tapehead(u8 t) {
+  u8 i;
+  for (i = 0; i < 10; i++) fhead[i] = t;
+  for (i = 0; i < 6; i++) fhead[10 + i] = name[i];
+  ra = 1; bios(0xEA); if (raf & 1) error(19);
+  if (tapewr(fhead, 16)) error(19);
+  bios(0xF0);
+}
+/* opens the file "name" as number n; add: at its end */
+static void open(u8 n, u8 mode, u8 add) {
+  u8 *e; u16 c, s; unsigned long z; u8 k;
+  if (opened & bit(n)) error(54);
+  if (dev == CAS) {
+    if (mode & RND) error(61);
+    if (!secbuf) error(7);
+    if (mode & INP) { while (tapefind() != 0xEA) if (len83) error(61); } else tapehead(0xEA);
+    sel(n); clean();
+  } else if (dev == DSK) {
+    e = dirfind(); c = 0; z = 0;
+    if (e) {
+      if (inuse()) error(54);
+      if (mode & OUT && !(mode & RND) && e[11] & 1) error(68);
+      c = W(e + 26); z = *(unsigned long *)(e + 28);
+    }
+    if (mode & INP && !(mode & OUT)) { if (!e) error(53); }
+    else if (!e || (!add && !(mode & RND))) {          /* a new entry, or the old one without its contents */
+      if (!e) {
+        dirstart(); e = dirnext(1);
+        if (!e) error(67);
+        __builtin_memset(e, 0, 32);
+        for (k = 0; k < 11; k++) e[k] = name[k];
+      } else if (c) { freechain(c); c = 0; }
+      z = 0;
+      __builtin_memset(e + 22, 0, 10);
+      W(e + 24) = 0x0821;                              /* 1 January 1984: an MSX without a clock */
+      sector(ds, 1);
+      flushfat();
+    }
+    s = ds; k = di - 1;
+    sel(n); clean();
+    f.first = c; f.size = z; f.dsec = s; f.dent = k;
+    opend |= bit(n);
+  } else { sel(n); clean(); }
+  f.mode = mode; f.dev = dev; f.len = 256;
+  opened |= bit(n);
+  if (add && f.size) {                                 /* the mark of the end goes away */
+    f.pos = f.size - 1; look();
+    if (!fend) f.pos++;
+  }
+}
+static void close(u8 n) {
+  u16 c, s; unsigned long z; u8 k, m; u8 *e;
+  if (!(opened & bit(n))) return;
+  sel(n);
+  m = f.mode; f.mode = 0;
+  opened &= ~bit(n);
+  if (f.dev == CAS) {
+    if (m & RAW) bios(m & OUT ? 0xF0 : 0xE7);
+    else if (m & OUT) { putb(0x1A); while ((u8)f.pos) putb(0x1A); } else bios(0xE7);
+  }
+  if (f.dev == DSK && m & OUT) {
+    opend &= ~bit(n);                                  /* an error below: the file counts as closed */
+    if (!(m & (RND | RAW)) && ((u16)f.pos & (((u16)cls << 9) - 1) || free())) putb(0x1A); /* a full disk: without the mark of the end */
+    flushbuf();
+    c = f.first; z = f.size; s = f.dsec; k = f.dent; m = f.changed;
+    f.bsec = NONE;
+    if (m) {
+      dsk(s);
+      e = secbuf + ((u16)k << 5);
+      W(e + 26) = c; *(unsigned long *)(e + 28) = z;
+      sector(s, 1);
+    }
+    flushfat();
+  } else f.bsec = NONE;
+  opend &= ~bit(n);
+}
+void closeall_(void) { u8 i; for (i = 0; opened && i < SYS; i++) close(i); opened = opend = 0; }
+void close0_(void) { close(0); }
+
+static u8 number(void) { u8 n; have('#'); n = evb(); if (n > maxf) error(52); return n; }
+void s_open_(void) {
+  u8 n, mode, add; u16 len;
+  getname();
+  mode = INP | OUT | RND; add = 0;
+  if (have(0x82)) {                                    /* FOR INPUT, OUT PUT, A P P END */
+    n = ch(); tp++; mode = OUT;
+    if (n == 0x85) mode = INP;
+    else if (n == 0x9C) need(0xB3);
+    else if (n == 'A') { need('P'); need('P'); need(0x81); add = 1; }
+    else syn();
+  }
+  { u8 keep[11], l, d, r; u8 i;          /* the number may be an expression with a file in it */
+    for (i = 0; i < 11; i++) keep[i] = name[i];
+    l = len83; d = dev; r = drive;
+    need('A'); need('S'); n = number();
+    len = 256;
+    if (have(0xFF)) { need(0x92); need(0xEF); len = evu(); if (!len || len > 256) fc(); }
+    for (i = 0; i < 11; i++) { name[i] = keep[i]; if (d == DSK && name[i] == '?') error(56); }
+    len83 = l; dev = d; drive = r;
+  }
+  if (dev == DSK && !len83) error(56);
+  if (dev >= GRP) mode = OUT;
+  open(n, mode, add);
+  f.len = len;
+}
+void s_close_(void) {
+  if (!ch() || *tp == ':' || *tp == 0xA1) { closeall_(); return; }
+  do { u8 n; n = number(); close(n); } while (have(','));
+}
+/* MAXFILES = n: everything as after CLEAR (stmt.c) */
+void s_maxfiles_(void) {
+  u8 n;
+  need(0xB7); need(0xEF); n = evb();
+  if (n > 15) fc();
+  closeall_();
+  maxf = n;
+}
+
+/* ---- reading and writing by the statements ---- */
+static void choose(u8 n) { if (n > maxf) error(52); if (!(opened & bit(n))) error(59); sel(n); }
+void finsel_(u8 n) { choose(n); if (!(f.mode & INP) || f.mode & RND) error(61); look(); }
+/* the byte that was looked at; then the next one is looked at */
+u8 fgetc__(void) {
+  u8 c;
+  c = fpeek; f.pos++;
+  if (f.dev == CAS && !(u8)f.pos) f.bsec = NONE;
+  look();
+  return c;
+}
+u8 fchan_(u8 n) {
+  choose(n);
+  if (!(f.mode & OUT) || f.mode & RND) error(61);
+  pfile = n; pcol = f.col;
+  return f.dev == GRP ? 1 : f.dev == LPT ? 2 : f.dev == CRT ? 0 : 3;
+}
+void fput_(u8 c) {
+  sel(pfile);
+  putb(c);
+  if (c == 13) f.col = 0; else if (c >= 32) f.col++;
+  pcol = f.col;
+}
+static const u8 K64K[] = { 0x45, 0x65, 0x53, 0x60, 0, 0, 0, 0 };
+static void setl(unsigned long v) {
+  if (v < 32768UL) { seti(v); return; }
+  a.t = DBL; utod(v >> 16); argset(K64K); dmul();
+  { u8 h[8]; dacget(h); utod(v); argset(h); dadd(); }
+}
+/* EOF, LOC, LOF: the number of the file is in a. DSKF: the number of the drive */
+void fnum_(u8 op) {
+  u8 n; u16 c, k;
+  toint(); n = a.u.i;
+  if (a.u.i & 0xFF00) fc();
+  if (op == 0xA6) {
+    if (n > 8) error(62);
+    drive = n ? n - 1 : 0; mount();
+    for (k = 0, c = 2; c < nclus; c++) if (!fatget(c)) k++;
+    seti(k);
+    return;
+  }
+  choose(n);
+  if (op == 0xAB) { if (f.mode & RND) fend = f.pos >= f.size; else { if (!(f.mode & INP)) error(61); look(); } seti(fend ? -1 : 0); }
+  else if (op == 0xAC) setl(f.mode & RND ? f.rec : f.pos >> 8);
+  else setl(f.size);
+}
+
+/* ---- files with records ---- */
+static void random(u8 n) { choose(n); if (!(f.mode & RND)) error(58); }
+void s_field_(void) {
+  u8 n, w; u16 o; u8 *p;
+  n = number(); random(n);
+  o = 0;
+  while (have(',')) {
+    w = evb(); need('A'); need('S'); p = var(1);
+    if (vt != STR) error(13);
+    sel(n);
+    if (o + w > f.len) error(50);
+    *p = w; *(u8 **)(p + 1) = RECBUF(n) + o;
+    o += w;
+  }
+}
+static u8 rn;
+/* #n [, record]: the position */
+static void record(void) {
+  u16 r;
+  rn = number(); random(rn);
+  r = f.rec + 1;
+  if (have(',')) { r = evu(); if (!r) error(63); sel(rn); }
+  f.rec = r; f.pos = (unsigned long)(r - 1) * f.len;
+}
+void s_get_(void) {
+  u16 n;
+  record();
+  if (f.pos >= f.size) error(55);
+  n = f.len; if (f.size - f.pos < n) n = f.size - f.pos;
+  __builtin_memset(RECBUF(rn), 0, f.len);
+  rdn(RECBUF(rn), n);
+}
+void s_putrec_(void) { record(); wrn(RECBUF(rn), f.len); }
+/* LSET, RSET v$ = x$: the length of v$ stays, also its place when it belongs to a FIELD */
+void s_lset_(u8 right) {
+  u8 *p, *q; u8 n, k, i;
+  p = var(1); if (vt != STR) error(13);
+  need(0xEF); evs();
+  n = *p;
+  if (*(u8 **)(p + 1) < strtop) { push(); newstr(n); store(p, STR); sst_n--; a.u.s.n = sst[sst_n].n; a.u.s.p = sst[sst_n].p; }
+  q = *(u8 **)(p + 1);
+  k = a.u.s.n < n ? a.u.s.n : n;
+  if (right) for (i = n - k; i; i--) *q++ = ' ';
+  for (i = 0; i < k; i++) *q++ = a.u.s.p[i];
+  if (!right) for (i = n - k; i; i--) *q++ = ' ';
+}
+
+/* ---- programs and memory ---- */
+#define PROG ((u8 *)0x8001)
+/* SAVE "name" [,A]. On a cassette always as text */
+void s_save_(void) {
+  u8 txt; u8 *p;
+  onename();
+  txt = dev != DSK;
+  if (have(',')) { need('A'); txt = 1; }
+  close(0);
+  open(0, txt ? OUT : OUT | RAW, 0);
+  if (txt) {
+    chan = fchan_(0);
+    for (p = PROG; W(p); p = (u8 *)W(p)) { listline_(p); nl(); }
+    chan = 0;
+  } else { putb(0xFF); wrn(PROG, vartab - PROG); }
+  close(0);
+}
+void s_csave_(void) {
+  u8 i;
+  getname(); dev = CAS;
+  if (have(',')) evb();                                /* the speed */
+  for (i = 0; i < 7; i++) zero[i] = 0;
+  close(0);
+  tapehead(0xD3);
+  ra = 0; bios(0xEA); if (raf & 1) error(19);
+  if (tapewr(PROG, vartab - PROG) || tapewr(zero, 7)) error(19);
+  bios(0xF0);
+}
+/* BSAVE "name", from, to [, start] [,S] */
+void s_bsave_(void) {
+  u16 h[3], i; u8 vram, c;
+  onename();
+  need(','); h[0] = h[2] = evu(); need(','); h[1] = evu(); vram = 0;
+  while (have(',')) if (ch() == 'S') { tp++; vram = 1; } else h[2] = evu();
+  if (h[1] < h[0]) fc();
+  if (dev > DSK) error(61);
+  close(0);
+  if (dev == CAS) {
+    tapehead(0xD0); ra = 0; bios(0xEA); if (raf & 1) error(19);
+    sel(0); clean(); f.dev = CAS;
+  } else { open(0, OUT | RAW, 0); putb(0xFE); }
+  wrn((u8 *)h, 6);
+  if (vram) for (i = h[0]; ; i++) { c = vget(i); wrn(&c, 1); if (i == h[1]) break; }
+  else wrn((u8 *)h[0], h[1] - h[0] + 1);
+  if (dev == CAS) bios(0xF0); else close(0);
+}
 static void loadbin(u8 run) {
-  static u16 h[3]; static u16 off; static u8 vram;
-  if (!dev) bios(0x00E1);
+  u16 h[3]; u16 off; u8 vram;
+  if (dev == CAS) { bios(0xE1); sel(0); clean(); f.dev = CAS; }
   if (!rdn((u8 *)h, 6)) error(19);
   off = 0; vram = 0;
   while (have(',')) {
@@ -120,72 +555,157 @@ static void loadbin(u8 run) {
     else if (ch() == 'S') { tp++; vram = 1; }
     else off = evu();
   }
+  sel(0);
   if (vram) {
-    static u16 i, n; static u8 b;
+    u16 i, n; u8 b;
     n = h[1] - h[0] + 1;
     for (i = 0; i < n && rdn(&b, 1); i++) vput(h[0] + off + i, b);
   } else if (!rdn((u8 *)(h[0] + off), h[1] - h[0] + 1)) error(19);
-  if (!dev) bios(0x00E7);
+  if (dev == CAS) bios(0xE7); else close(0);
   W(0xFCBF) = h[2] + off;
   if (run) ucall(h[2] + off);
 }
-
-void s_bload(void) {
-  getname();
-  if (dev) {
-    static u8 id;
-    if (!dirfind()) error(53);
-    so = 0;
-    if (!diskread(&id, 1) || id != 0xFE) error(61);
-  } else while (tapefind() != 0xD0) if (len83) error(61);
+void s_bload_(void) {
+  u8 id;
+  onename();
+  close(0);
+  if (dev == DSK) { open(0, INP | RAW, 0); if (!rdn(&id, 1) || id != 0xFE) error(61); }
+  else while (tapefind() != 0xD0) if (len83) error(61);
   loadbin(0);
 }
-
-/* the program whose name is the next expression; without one: the first of the tape, AUTOEXEC.BAS of the disk. 0 = that was machine code */
-u8 loadprog(void) {
-  static u8 *p; static u16 w[2], n, base;
+/* the program whose name is the next expression; without one: the first of the tape, AUTOEXEC.BAS of the disk.
+   0 = that was machine code, 1 = the program is there, 2 = it is a text: file 0 is open */
+u8 loadprog_(void) {
+  u8 m;
+  u8 *p; u16 w[2], n, base; u8 i;
   static const u8 autoexec[] = "AUTOEXECBAS";
-  static u8 i;
   if (ch() && ch() != ':') getname();
-  else { dev = CFG; len83 = 0; for (i = 0; i < 11; i++) name[i] = autoexec[i]; }
-  if (dev) {
-    if (!dirfind()) error(53);
-    so = 0;
-    if (!diskread(&i, 1)) error(55);
+  else { dev = disk ? DSK : CAS; drive = 0; len83 = 0; for (i = 0; i < 11; i++) name[i] = autoexec[i]; }
+  loadr = 0; m = onlytext; onlytext = 0;
+  p = tp;
+  if (have(',')) { if (ch() == 'R') { tp++; loadr = 1; } else tp = p; }
+  if (dev > DSK) error(61);
+  if (loadr) close(0); else closeall_();
+  if (dev == DSK) {
+    open(0, INP | RAW, 0);
+    if (!rdn(&i, 1)) error(55);
+    if (m && (i == 0xFE || i == 0xFF)) error(61);
     if (i == 0xFE) { loadbin(1); return 0; }
-    if (i != 0xFF) error(60);
+    if (i != 0xFF) { f.pos = 0; return 2; }
   } else {
-    i = tapefind();
+    do i = tapefind(); while (m && i != 0xEA);
     if (i == 0xD0) { loadbin(1); return 0; }
-    if (i == 0xEA) error(60);
-    bios(0x00E1);
+    sel(0); clean(); f.dev = CAS;
+    if (i == 0xEA) { if (!secbuf) error(7); f.mode = INP; opened |= 1; return 2; }
+    bios(0xE1);
   }
-  loadr = 0;
-  if (have(',')) { if (ch() == 'R') { tp++; loadr = 1; } }
-  p = (u8 *)PROG; base = 0; W(p) = 0;
+  p = PROG; base = 0; W(p) = 0;
   for (;;) {
     if (!rdn((u8 *)w, 2)) w[0] = 0;
     if (!w[0]) break;
     if (!base) base = w[0] > 0x8001 && w[0] < 0x8120 ? 0x8001 : w[0] & 0xFF00 | 1;
     n = w[0] - base; base = w[0];
     if (n < 5 || n > 300) error(19);
+    if (p + n > (u8 *)basesp - 600) error(7);
     if (!rdn(p + 2, n - 2)) error(19);
     W(p) = (u16)(p + n);
     p += n; W(p) = 0; vartab = arytab = strend = p + 2;
   }
   W(p) = 0;
-  if (!dev) bios(0x00E7);
+  if (dev == CAS) bios(0xE7); else close(0);
   strend = p + 2;
   return 1;
 }
 
-/* a file of a disk for INPUT #: one byte is read ahead; at the end or after 1Ah: fend */
-static void ahead(void) { if (!left || !diskread(&fpeek, 1) || fpeek == 0x1A) fend = 1; }
-void openfile(void) {
-  getname();
-  if (!dev || !CFG) error(5);
-  if (!dirfind()) error(53);
-  so = 0; fend = 0;
-  ahead();
+/* ---- the disk as a whole ---- */
+void s_files_(void) {
+  u8 *e; u8 k, any;
+  if (ch() && *tp != ':' && *tp != 0xA1) { getname(); if (dev != DSK) error(62); }
+  else { drive = 0; len83 = 0; }
+  if (!len83) for (k = 0; k < 11; k++) name[k] = '?';
+  any = 0;
+  dirstart();
+  while ((e = dirnext(0))) if (fits(e)) {
+    if (!chan && CSRX + 12 > LINLEN) nl();
+    for (k = 0; k < 11; k++) { if (k == 8) out(e[8] == ' ' ? ' ' : '.'); out(e[k]); }
+    out(' '); any = 1;
+  }
+  if (!any) error(53);
+  nl();
 }
-u8 fget(void) { u8 c = fpeek; ahead(); return c; }
+void s_kill_(void) {
+  u8 *e; u8 any; u16 c;
+  getname(); if (dev != DSK) error(62); if (!len83) error(56);
+  any = 0;
+  dirstart();
+  while ((e = dirnext(0))) if (fits(e)) {
+    if (inuse()) error(64);
+    if (e[11] & 1) error(68);
+    c = W(e + 26); any = 1;
+    *e = 0xE5; sector(ds, 1);
+    freechain(c);
+  }
+  if (!any) error(53);
+  flushfat();
+}
+/* NAME "old" AS "new" */
+void s_name_(void) {
+  u8 old[11], d, i; u8 *e;
+  onename(); if (dev != DSK) error(62);
+  for (i = 0; i < 11; i++) old[i] = name[i];
+  d = drive;
+  need('A'); need('S'); onename();
+  if (dev != DSK) error(62);
+  if (drive != d) error(71);
+  if (dirfind()) error(65);
+  for (i = 0; i < 11; i++) { u8 c = name[i]; name[i] = old[i]; old[i] = c; }
+  e = dirfind();
+  if (!e) error(53);
+  if (inuse()) error(64);
+  for (i = 0; i < 11; i++) e[i] = old[i];
+  sector(ds, 1);
+}
+/* COPY "one" TO "another": 512 bytes at a time through the free memory */
+void s_copy_(void) {
+  u8 to[11], d, i, l; u16 n;
+  if (ch() == '(') fc();                               /* pictures: MSX2 */
+  if (maxf == 15) error(67);
+  onename(); d = dev; l = len83;
+  for (i = 0; i < 11; i++) to[i] = name[i];
+  need(0xD9); onename();
+  for (i = 0; i < 11; i++) { u8 c = name[i]; name[i] = to[i]; to[i] = c; }
+  if (d != DSK || dev != DSK) error(62);
+  room(600);
+  close(0); close(15);
+  open(0, INP | RAW, 0);
+  for (i = 0; i < 11; i++) name[i] = to[i];
+  open(15, OUT | RAW, 0);
+  for (;;) {
+    sel(0);
+    if (f.pos >= f.size) break;
+    n = f.size - f.pos < 512 ? f.size - f.pos : 512;
+    rdn(strend, n);
+    sel(15); wrn(strend, n);
+  }
+  close(15); close(0);
+}
+
+/* CALL name: the cartridges get the name in PROCNM. Only extensions that work with the BIOS alone can do something with it */
+#define PROCNM ((u8 *)0xFD89)
+u8 callext(u8 slot, u16 addr);           /* below: 0 = not known there */
+static u8 rds(u8 slot, u16 ad) { ra = slot; rhl = ad; bios(0x0C); return raf >> 8; }
+void s_call_(void) {
+  u8 i, p, s, c, id; u16 ad;
+  ch();
+  for (i = 0; (c = *tp) && c != '(' && c != ':' && c != ' '; tp++) { if (c >= 0x80) syn(); if (c >= 'a' && c <= 'z') c -= 32; if (i < 15) PROCNM[i++] = c; }
+  PROCNM[i] = 0;
+  if (!i) syn();
+  for (p = 0; p < 4; p++) for (s = 0; s < 4; s++) {
+    id = p;
+    if (B(0xFCC1 + p) & 0x80) id |= 0x80 | s << 2; else if (s) break;
+    if (rds(id, 0x4000) != 0x41 || rds(id, 0x4001) != 0x42) continue;
+    ad = rds(id, 0x4004) | rds(id, 0x4005) << 8;
+    if (ad && callext(id, ad)) return;
+  }
+  syn();
+}

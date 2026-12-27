@@ -42,43 +42,54 @@ void outs(const char *s);
 void text(void);
 u8 *var(u8 create);
 extern u8 vt;
-#define CFG (B(0x4020) == 1)             /* 4020h: 0 = a tape is in, 1 = a disk, 2 = nothing */
 #define SCRMOD B(0xFCAF)
 #define FORCLR B(0xF3E9)
 #define BAKCLR B(0xF3EA)
 #define JIFFY W(0xFC9E)
-#define secbuf ((u8 *)0xEC00)
-#define fatbuf ((u8 *)0xEE00)
 __sfr __at 0x98 VD;
 __sfr __at 0x99 VC;
 __sfr __at 0xA0 PR;
 __sfr __at 0xA1 PW;
-/* music.c. Its state lies in SLTWRK, the place for cartridges, which has room here */
-#define mon B(0xFD4C)                    /* PLAY statements that have not ended */
-#define mdone B(0xFD4D)                  /* the voices that have ended in the first of them */
-#define pkn B(0xFD4E)
-#define pkt ((u8 *)0xFD4F)
-#define lastj W(0xFD58)
-#define kon W(0xFD5A)                    /* KEY(n) ON, the keys that were pressed, those that wait, KEY(n) STOP */
-#define kpend W(0xFD5C)
-#define kwas B(0xFD5E)
-#define kstr W(0xFD5F)
-#define evk ((u16 *)0xFD61)              /* the lines of ON KEY GOSUB */
-#define fkind B(0xFD75)                  /* the open file (one): its number + 1 */
-#define grpch W(0xFD76)                  /* the numbers of files that are GRP: */
-#define nulch W(0xFD78)                  /* LPT: */
-#define contp (*(u8 **)0xFD7A)           /* edit.c: where CONT goes on */
-#define contl (*(u8 **)0xFD7C)
-#define linked B(0xFD7E)                 /* the program has addresses in place of line numbers (target) */
-#define automode B(0xFD7F)               /* AUTO */
-#define autonum W(0xFD80)
-#define autostep W(0xFD82)
-#define llo W(0xFD84)
-#define lhi W(0xFD86)
-#define climit (*(u8 **)0xFD89)          /* the end of the room for the short form of a line */
-#define tokto (*(u8 **)0xFD8B)
-#define edx (*(u8 *)0xFD8D)
-#define edy (*(u8 *)0xFD8E)
+/* Our variables in hooks (FF4Dh-FFA6h) that only the original BASIC calls: SLTWRK, the usual place for cartridges, belongs to the ROM of a disk drive */
+#define mon B(0xFF52)                    /* PLAY statements that have not ended */
+#define mdone B(0xFF53)                  /* the voices that have ended in the first of them */
+#define lastj W(0xFF54)
+#define kon W(0xFF56)                    /* KEY(n) ON, the keys that were pressed, those that wait, KEY(n) STOP */
+#define kpend W(0xFF58)
+#define kwas B(0xFF5A)
+#define kstr W(0xFF5B)
+#define evk ((u16 *)0xFF5D)              /* the lines of ON KEY GOSUB */
+#define linked B(0xFF71)                 /* the program has addresses in place of line numbers (target) */
+#define contp (*(u8 **)0xFF72)           /* edit.c: where CONT goes on */
+#define contl (*(u8 **)0xFF74)
+#define automode B(0xFF76)               /* AUTO */
+#define autonum W(0xFF77)
+#define autostep W(0xFF79)
+#define llo W(0xFF7B)
+#define lhi W(0xFF7D)
+#define climit (*(u8 **)0xFF7F)          /* the end of the room for the short form of a line */
+#define tokto (*(u8 **)0xFF81)
+#define edx (*(u8 *)0xFF83)
+#define edy (*(u8 *)0xFF84)
+#define pkn B(0xFF85)
+#define pkt ((u8 *)0xFF86)
+/* file.c: the disk */
+#define fat0 B(0xFF90)                   /* the first sector of the FAT, how many FATs, their sectors */
+#define nfats B(0xFF91)
+#define fatn B(0xFF92)
+#define dir0 W(0xFF93)
+#define dirn B(0xFF95)
+#define dat0 W(0xFF96)
+#define cls B(0xFF98)                    /* sectors in a cluster */
+#define nclus W(0xFF99)                  /* the last cluster + 1 */
+#define hint W(0xFF9B)                   /* the search for a free cluster starts here */
+#define opend W(0xFF9D)                  /* bit n: file n is open on a disk */
+#define opened W(0xFF9F)                 /* bit n: file n is open */
+#define fatdirty W(0xFFA1)               /* bit n: sector n of the FAT was changed */
+#define secbuf (*(u8 **)0xFFA3)          /* the buffer of the file that is in use: a sector, or a block of the tape */
+#define disk B(0xFFA5)                   /* 0 = there is no disk, 1 = the emulator reads and writes sectors, 2 = the BIOS (PHYDIO) */
+#define maxf B(0xFFA6)                   /* MAXFILES */
+#define LPTPOS B(0xF415)
 void mreset(void); u8 mput(u8 v);        /* rom.s: preset, pput with our own memory in page 2 */
 /* gfx.c: in the second bank, called through rom.s */
 #define gx (*(int *)0xFCB7)              /* GRPACX, GRPACY */
@@ -92,9 +103,17 @@ void grpout(u8 c);
 void vset(u16 ad); u8 vget(u16 ad); void vput(u16 ad, u8 v);
 void psg(u8 r, u8 v);
 void plinit(void); void getsprite(void);
-/* file.c */
-void openfile(void);
-u8 fget(void); extern u8 fend, fpeek;
-void s_bload(void);
-u8 loadprog(void); extern u8 loadr;      /* loadr: ,R */
-void s_files(void);
+/* file.c: in the third bank */
+#define RECBUF(n) (himem - ((u16)(n) << 8)) /* the record of file n for FIELD, GET and PUT */
+extern u8 fpeek, fend, loadr, onlytext, pcol, pfile;
+void ocopy(void *to, const void *from); extern u16 on; u16 tapewr(const u8 *from, u16 n);
+void finit(void); void closeall(void); void close0(void);
+void finsel(u8 n);                       /* file n for INPUT # */
+u8 fgetc_(void); u8 fchan(u8 n); void fput(u8 c); void fnum(u8 op);
+u8 loadprog(void);                       /* loadr: ,R */
+void s_open(void); void s_close(void); void s_field(void); void s_get(void); void s_putrec(void); void s_lset(u8 right); void s_maxfiles(void);
+void s_save(void); void s_csave(void); void s_bsave(void); void s_bload(void); void s_files(void); void s_kill(void); void s_name(void); void s_copy(void); void s_call(void);
+void savelinks(void); void textload(u8 merge); void s_merge(void);
+u8 *mkvar(void); u8 *arrvar(void); void prim2(u8 c); void evop(u8 p); void mixi(void); /* what fast.s calls */
+void next2(void); void stmt2(u8 c); void if2(void); u8 stopkey(void); void events(void); void keyevent(void);
+u8 *nextstr(u8 *p);                       /* fast.s: the next variable for a string from p on, 0 = there is none */

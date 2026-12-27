@@ -7,14 +7,11 @@ u16 basesp;
 u8 vt;
 u8 *st;
 u16 strsize;
-u8 *errtp, *errtx, *errln, *errt; u8 inerr;
+u8 *errtp, *errln, *errt; u8 inerr;
 u8 ev_on, ev_str, sst_n, chan, brk;
 
 
 void error(u8 n) { errn = n; throw_(); }
-u8 ch(void) { while (*tp == ' ') tp++; return *tp; }
-u8 have(u8 c) { if (ch() == c) { tp++; return 1; } return 0; }
-void need(u8 c) { if (!have(c)) error(2); }
 void syn(void) { error(2); }
 void fc(void) { error(5); }
 
@@ -30,7 +27,13 @@ static void con(u8 c) {
   }
   bios(0xA2);
 }
-void out(u8 c) { if (!chan) con(c); else if (chan == 1) grpout(c); }
+/* a printer that is not there must not stop the program */
+static void lpt(u8 c) {
+  ra = 0; bios(0xA8);
+  if (raf >> 8) { ra = c; bios(0xA5); }
+  if (c == 13) LPTPOS = 0; else if (c >= 32) LPTPOS++;
+}
+void out(u8 c) { if (!chan) con(c); else if (chan == 3) fput(c); else if (chan == 1) grpout(c); else lpt(c); }
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }
 void text(void) { chan = 0; if (SCRMOD > 1) { ra = 0; bios(0x5F); } }
@@ -73,7 +76,7 @@ static void scan(void) {
   static u8 *p, *q, *e; static u8 i;
   for (i = 0; i < sst_n; i++) look(sst + i);
   if (a.t == STR) look(&a.u.s);
-  for (p = vartab; p < arytab; p += 3 + (*p & 15)) if (*p == STR) look(p + 3);
+  for (p = vartab; p != arytab; p += 6) { p = nextstr(p); if (!p) break; look(p + 3); }
   for (p = arytab; p < strend; p = e) {
     e = p + W(p + 3);
     if (*p == STR) for (q = p + 6 + (p[5] << 1); q < e; q += 3) look(q);
@@ -81,14 +84,14 @@ static void scan(void) {
 }
 /* the highest string moves up first; variables may share the bytes of one string */
 static void gc(void) {
-  static u8 *top, *q, *e; static u8 n;
+  static u8 *top; static u8 n;
   top = glim = strtop;
   for (;;) {
     gbest = strbot; gd = 0; gold = 0;
     scan();
     if (!gd) break;
-    glim = gbest; n = gd->n; q = top; top -= n;
-    if (top != gbest) { e = gbest + n; do *--q = *--e; while (--n); gold = gbest; gbest = top; scan(); }
+    glim = gbest; n = gd->n; top -= n;
+    if (top != gbest) { memmove(top, gbest, n); gold = gbest; gbest = top; scan(); }
   }
   strp = top;
 }
@@ -105,15 +108,6 @@ static void strnb(char *s) { static u8 n, i; for (n = 0; s[n]; n++); newstr(n); 
 /* ---- variables ---- */
 void room(u16 n) { if (strend + n + 20 > cs) error(7); }
 u16 nm; u8 nt;
-void parsename(void) {
-  static u8 c;
-  c = ch();
-  if (c < 'A' || c > 'Z') syn();
-  nt = deft[c - 'A']; nm = c; tp++;
-  c = *tp;
-  if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { nm |= c << 8; do c = *++tp; while ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')); }
-  if (c == '%') { nt = INT; tp++; } else if (c == '$') { nt = STR; tp++; } else if (c == '!') { nt = SNG; tp++; } else if (c == '#') { nt = DBL; tp++; }
-}
 u8 zero[8];
 u8 *find(u8 t, u16 name, u8 create) {
   static u8 *p, *q; static u8 n;
@@ -154,28 +148,21 @@ u8 indexes(int *x) {
 static u8 *elem(u8 *p, u8 n, int *x) {
   static u16 o; static u8 i;
   if (p[5] != n) error(9);
-  o = 0;
-  for (i = n; i--;) { if ((u16)x[i] >= W(p + 6 + (i << 1))) error(9); o = o * W(p + 6 + (i << 1)) + x[i]; }
+  i = n - 1; o = x[i]; if (o >= W(p + 6 + (i << 1))) error(9);
+  while (i) { i--; if ((u16)x[i] >= W(p + 6 + (i << 1))) error(9); o = o * W(p + 6 + (i << 1)) + x[i]; }
   i = *p;
+  if (n == 1 && i == INT) return p + 8 + (o << 1);
   return p + 6 + (n << 1) + (i == INT ? o << 1 : i == SNG ? o << 2 : i == DBL ? o << 3 : o * 3);
 }
-u8 *var(u8 create) {
-  u8 c, t; u16 name;
-  parsename();
-  c = ch(); t = nt; name = nm;
-  if (c == '(' || c == '[') {
-    int x[4]; u8 n = indexes(x); static u8 *p; static u8 i;
-    p = findary(t, name);
-    if (!p) { static int d[4]; for (i = 0; i < n; i++) d[i] = 10; p = newary(t, name, n, d); }
-    vt = t;
-    return elem(p, n, x);
-  }
+/* fast.s reads the name and looks for it; here a new variable is made and the place in an array is found */
+u8 *mkvar(void) { return find(nt, nm, 1); }
+u8 *arrvar(void) {
+  u8 t = nt; u16 name = nm;
+  int x[4]; u8 n = indexes(x); static u8 *p; static u8 i;
+  p = findary(t, name);
+  if (!p) { static int d[4]; for (i = 0; i < n; i++) d[i] = 10; p = newary(t, name, n, d); }
   vt = t;
-  {
-    static u8 *q;
-    q = find(t, name, create);
-    return q ? q : zero;
-  }
+  return elem(p, n, x);
 }
 /* a whole number in a variable for fractions stays an int: 0, FF, then the int (a number whose first byte is 0 is zero); VARPTR makes it decimal */
 void load(u8 *p, u8 t) {
@@ -195,7 +182,13 @@ void store(u8 *p, u8 t) {
     toflt();
     if (t == DBL) dacget(p); else { dsng(); __builtin_memcpy(p, DAC, 4); }
   }
-  else { if (a.t != STR) error(13); *p = a.u.s.n; *(u8 **)(p + 1) = a.u.s.p; }
+  else {
+    if (a.t != STR) error(13);
+    if (a.u.s.n && a.u.s.p >= strtop) {                /* a part of a record or of a direct line: they change */
+      static u8 *q; static u8 n;
+      q = a.u.s.p; n = a.u.s.n; newstr(n); __builtin_memcpy(a.u.s.p, q, n);
+    }
+    *p = a.u.s.n; *(u8 **)(p + 1) = a.u.s.p; }
 }
 
 /* ---- expressions ---- */
@@ -237,6 +230,7 @@ static void func(u8 c) {
   if (c == 0x9A) { radix(3); return; }
   if (c == 0x9D) { radix(1); return; }
   par();
+  if (c == 0xA6 || (c >= 0xAB && c <= 0xAD)) { fnum(c); return; }
   switch (c) {
     case 0x84: if (a.t != INT) { toflt(); seti(!DAC[0] ? 0 : DAC[0] & 0x80 ? -1 : 1); } else seti(a.u.i > 0 ? 1 : a.u.i < 0 ? -1 : 0); return;
     case 0x85: if (a.t != INT) { static u8 neg; toflt(); neg = DAC[0] & 0x80; if (dfix() && neg) { argset(one); dsub(); } shrink(); } return;
@@ -252,6 +246,7 @@ static void func(u8 c) {
     case 0x93: if (a.t == STR) error(13); numstr(); strnb(nb); return;
     case 0x94: if (a.t != STR) error(13); val(a.u.s.p, a.u.s.p + a.u.s.n); return;
     case 0x95: if (a.t != STR) error(13); if (!a.u.s.n) fc(); seti(*a.u.s.p); return;
+    case 0x9C: seti(LPTPOS); return;
     case 0x9E: toint(); return;
     case 0x9F: toflt(); dsng(); a.t = SNG; return;
     case 0xA0: toflt(); a.t = DBL; return;
@@ -292,7 +287,6 @@ static void func(u8 c) {
     case 0xA2: ra = n; bios(0xD5); seti(raf >> 8); return;
     case 0xA3: ra = n; bios(0xD8); seti(raf >> 8 ? -1 : 0); return;
     case 0xA4: seti(0); return;
-    case 0xAB: if (n + 1 != fkind) error(59); seti(fend ? -1 : 0); return;
     case 0xA5: ra = n; bios(0xDB); seti(raf >> 8); return;
   }
   syn();
@@ -339,14 +333,11 @@ static void usr(void) {
   else if (n == SNG) { W(DAC + 4) = 0; W(DAC + 6) = 0; }
   a.t = n;
 }
-void prim(void) {
-  u8 c = ch(), t;
-  if (c >= 'A' && c <= 'Z') { static u8 *p; p = var(0); load(p, vt); return; }
-  tp++;
-  if (c >= 0x11 && c <= 0x1A) { seti(c - 0x11); return; }
+/* what prim() of fast.s leaves to us: everything but whole numbers and variables; tp is behind c */
+void prim2(u8 c) {
+  u8 t;
   switch (c) {
-    case 0x0F: seti(*tp++); return;
-    case 0x0B: case 0x0C: case 0x1C: seti(*(int *)tp); tp += 2; return;
+    case 0x0B: case 0x0C: seti(*(int *)tp); tp += 2; return;
     case 0x0E: setu(*(u16 *)tp); tp += 2; return;
     case 0x1D: load(tp, SNG); tp += 4; return;
     case 0x1F: load(tp, DBL); tp += 8; return;
@@ -368,9 +359,9 @@ void prim(void) {
     case 0xC1: { u8 n; need('('); n = evb(); need(')'); if (n > 3) fc(); seti(!mon || (n && mdone & (1 << (n - 1))) ? 0 : -1); return; }
     case 0x85: {                                       /* INPUT$ */
       static u8 n, i, f;
-      need('$'); need('('); n = evb(); f = 0; if (have(',')) { have('#'); f = evb() + 1; if (f != fkind) error(59); } need(')');
+      need('$'); need('('); n = evb(); f = 0; if (have(',')) { have('#'); f = evb() + 1; finsel(f - 1); } need(')');
       if (!n) fc();
-      for (i = 0; i < n; i++) { if (f) { if (fend) error(55); lbuf[i] = fget(); } else { bios(0x9F); lbuf[i] = raf >> 8; if (B(0xFC9B) == 3) break; } }
+      for (i = 0; i < n; i++) { if (f) { if (fend) error(55); lbuf[i] = fgetc_(); } else { bios(0x9F); lbuf[i] = raf >> 8; if (B(0xFC9B) == 3) break; } }
       newstr(n); __builtin_memcpy(a.u.s.p, lbuf, n);
       return;
     }
@@ -401,76 +392,70 @@ void prim(void) {
   syn();
 }
 
-static const u8 prec[] = { 7, 7, 7, 8, 8, 11, 11, 13, 5, 4, 3, 2, 1, 9, 10 };
 static signed char order(struct S *x) {               /* x ? a */
   static u8 i, n;
   n = x->n < a.u.s.n ? x->n : a.u.s.n;
   for (i = 0; i < n; i++) if (x->p[i] != a.u.s.p[i]) return x->p[i] < a.u.s.p[i] ? -1 : 1;
   return x->n < a.u.s.n ? -1 : x->n > a.u.s.n;
 }
-void ev(u8 min) {
-  u8 c, p, r; struct V l;
-  prim();
-  for (;;) {
-    c = ch();
-    if (c < 0xEE || c > 0xFC) return;
-    p = prec[c - 0xEE];
-    if (p < min) return;
-    r = 0;
-    if (p == 7) { while ((c = ch()) >= 0xEE && c <= 0xF0) { r |= c == 0xEE ? 1 : c == 0xEF ? 2 : 4; tp++; } } else tp++;
-    if (a.t & 12) l = a; else { l.t = a.t; l.u = a.u; }
-    if (l.t == STR) push();
-    ev(p + 1);
-    if (l.t == STR) {
-      static struct S *x; static signed char o;
-      if (a.t != STR) error(13);
-      if (r) { x = sst + --sst_n; o = order(x); seti((o > 0 && (r & 1)) || (o == 0 && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); continue; }
-      if (c != 0xF1) error(13);
-      push();
-      { static u16 n; n = sst[sst_n - 1].n + sst[sst_n - 2].n; if (n > 255) error(15); newstr(n); }
-      x = sst + (sst_n -= 2);
-      if (x->n) __builtin_memcpy(a.u.s.p, x->p, x->n);
-      if (x[1].n) __builtin_memcpy(a.u.s.p + x->n, x[1].p, x[1].n);
-      continue;
-    }
-    if (a.t == STR) error(13);
-    if (p < 7 || p == 9 || p == 10) {
-      static int x, y;
-      toint(); y = a.u.i;
-      if (l.t == INT) x = l.u.i; else { a = l; toint(); x = a.u.i; }
-      switch (c) {
-        case 0xF6: x &= y; break;
-        case 0xF7: x |= y; break;
-        case 0xF8: x ^= y; break;
-        case 0xF9: x = ~(x ^ y); break;
-        case 0xFA: x = ~x | y; break;
-        default: if (!y) error(11); if (c == 0xFB) x %= y; else x /= y;
-      }
-      seti(x);
-      continue;
-    }
-    if (l.t == INT && a.t == INT) {
-      static int x, y, z;
-      x = l.u.i; y = a.u.i;
-      if (r) { seti((x > y && (r & 1)) || (x == y && (r & 2)) || (x < y && (r & 4)) ? -1 : 0); continue; }
-      if (c == 0xF1) { z = x + y; if (((x ^ z) & (y ^ z)) >= 0) { a.u.i = z; continue; } }
-      if (c == 0xF2) { z = x - y; if (((x ^ y) & (x ^ z)) >= 0) { a.u.i = z; continue; } }
-      if (c == 0xF3 && x < 182 && x > -182 && y < 181 && y > -181) { a.u.i = x * y; continue; }
-    }
-    toflt(); dac2arg();
-    if (l.t == INT) itod(l.u.i); else dacset((u8 *)&l.d);
-    if (r) { static signed char o; o = dcmp(); seti((o > 0 && (r & 1)) || (!o && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); continue; }
-    a.t = DBL;
+/* ev() of fast.s: the operator at tp with the rank p; to its left is a string or a number that is not whole */
+static void arith(u8 c, u8 r);
+static struct V ll;
+void evop(u8 p) {
+  u8 c = *tp, r = 0; struct V l;
+  if (p == 7) { static u8 k; while ((k = ch()) >= 0xEE && k <= 0xF0) { r |= k == 0xEE ? 1 : k == 0xEF ? 2 : 4; tp++; } } else tp++;
+  l = a;
+  if (l.t == STR) push();
+  ev(p + 1);
+  if (l.t == STR) {
+    static struct S *x; static signed char o;
+    if (a.t != STR) error(13);
+    if (r) { x = sst + --sst_n; o = order(x); seti((o > 0 && (r & 1)) || (o == 0 && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); return; }
+    if (c != 0xF1) error(13);
+    push();
+    { static u16 n; n = sst[sst_n - 1].n + sst[sst_n - 2].n; if (n > 255) error(15); newstr(n); }
+    x = sst + (sst_n -= 2);
+    if (x->n) __builtin_memcpy(a.u.s.p, x->p, x->n);
+    if (x[1].n) __builtin_memcpy(a.u.s.p + x->n, x[1].p, x[1].n);
+    return;
+  }
+  ll = l;
+  arith(c, r);
+}
+/* the whole number ax to the left, the operator ac, the comparison ar */
+int ax; u8 ac, ar;
+void mixi(void) { ll.t = INT; ll.u.i = ax; arith(ac, ar); }
+/* ll c a */
+static void arith(u8 c, u8 r) {
+  if (a.t == STR) error(13);
+  if (c >= 0xF6) {
+    static int x, y;
+    toint(); y = a.u.i;
+    if (ll.t == INT) x = ll.u.i; else { a = ll; toint(); x = a.u.i; }
     switch (c) {
-      case 0xF1: dadd(); break;
-      case 0xF2: dsub(); break;
-      case 0xF3: dmul(); break;
-      case 0xF4: ddiv(); break;
-      default: dpow();
+      case 0xF6: x &= y; break;
+      case 0xF7: x |= y; break;
+      case 0xF8: x ^= y; break;
+      case 0xF9: x = ~(x ^ y); break;
+      case 0xFA: x = ~x | y; break;
+      default: if (!y) error(11); if (c == 0xFB) x %= y; else x /= y;
     }
+    seti(x);
+    return;
+  }
+  if (c == 0xF3 && ll.t == INT && a.t == INT && ll.u.i < 182 && ll.u.i > -182 && a.u.i < 181 && a.u.i > -181) { a.u.i *= ll.u.i; return; }
+  toflt(); dac2arg();
+  if (ll.t == INT) itod(ll.u.i); else dacset((u8 *)&ll.d);
+  if (r) { static signed char o; o = dcmp(); seti((o > 0 && (r & 1)) || (!o && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); return; }
+  a.t = DBL;
+  switch (c) {
+    case 0xF1: dadd(); break;
+    case 0xF2: dsub(); break;
+    case 0xF3: dmul(); break;
+    case 0xF4: ddiv(); break;
+    default: dpow();
   }
 }
-void ex(void) { ev(1); }
 
 
 void vset(u16 ad) { __asm__("di"); VC = ad; VC = (ad >> 8) & 0x3F; __asm__("ei"); }

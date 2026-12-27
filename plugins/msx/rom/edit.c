@@ -119,20 +119,58 @@ static void cut(u8 *p, u8 *q) {
   memmove(p, q, vartab - q);
   vartab -= q - p; shift(p, p - q);
 }
-static void change(void) { if (linked) links(0); clearvars(); }
-static void storeline(u16 n, u8 *t) {
+void savelinks(void) { if (linked) links(0); }
+static void change(void) { closeall(); savelinks(); clearvars(); }
+static u16 last;                         /* no line of the program has a higher number: a new one with a higher number goes to the end */
+static void insert(u16 n, u8 *t) {
   static u8 *p, *b; static u16 l;
-  change();
   if (*t) { room(740); b = vartab + 400; climit = b + 320; l = crunch(t, b) - b + 4; }
-  p = from(n);
-  if (W(p) && W(p + 2) == n) cut(p, (u8 *)W(p)); else if (!*t) error(8);
+  if (n > last) p = vartab - 2;
+  else {
+    p = from(n);
+    if (W(p) && W(p + 2) == n) cut(p, (u8 *)W(p)); else if (!*t) error(8);
+  }
   if (*t) {
     memmove(p + l, p, vartab - p); vartab += l;
     shift(p + l, l);
     W(p) = (u16)(p + l); W(p + 2) = n; memmove(p + 4, b, l - 4);
   }
-  layout();
 }
+static void storeline(u16 n, u8 *t) { change(); last = 65535u; insert(n, t); layout(); }
+static u8 *lineno(u8 *p, u16 *to) {
+  static u16 n;
+  for (n = 0; (u8)(*p - '0') < 10; p++) { if (n > 6552) syn(); n = n * 10 + (*p - '0'); }
+  *to = n;
+  return p;
+}
+/* the lines of file 0 */
+void textload(u8 merge) {
+  u8 n, c, e; u8 *p; u16 num;
+  savelinks();
+  if (!merge) { W(PROG) = 0; vartab = (u8 *)PROG + 2; }
+  tp = zero; ln = 0; contp = 0; last = 0; e = 0;
+  for (p = (u8 *)PROG; W(p); p = (u8 *)W(p)) last = W(p + 2);
+  arytab = strend = vartab;
+  finsel(0);
+  while (!fend && !e) {
+    n = 0;
+    while (!fend && (c = fgetc_()) != 13 && c != 10) { if (n < 254) lbuf[n++] = c; else e = 23; }
+    lbuf[n] = 0;
+    for (p = lbuf; *p == ' '; p++);
+    if (!*p) continue;
+    if ((u8)(*p - '0') > 9) { e = 57; break; }
+    p = lineno(p, &num);
+    if (*p == ' ') p++;
+    if (!*p) continue;
+    arytab = strend = vartab;
+    insert(num, p);
+    if (num > last) last = num;
+  }
+  arytab = strend = vartab;
+  close0();
+  if (e) { layout(); error(e); }
+}
+void s_merge(void) { onlytext = 1; loadprog(); textload(1); layout(); error(0); }
 /* a line number or a small number -> lhi */
 static u8 number(void) {
   static u8 c;
@@ -146,7 +184,7 @@ static u8 number(void) {
 }
 /* n, n-, -n, n-n -> llo, lhi */
 static u8 range(void) {
-  static u8 any;
+  u8 any;
   llo = 0; lhi = 65535u; any = 0;
   if (number()) { llo = lhi; any = 1; }
   if (have(0xF2)) { any = 1; if (!number()) lhi = 65535u; }
@@ -162,7 +200,7 @@ void s_list(void) {
   }
   error(0);
 }
-void s_new(void) { W(PROG) = 0; vartab = (u8 *)PROG + 2; layout(); error(0); }
+void s_new(void) { closeall(); W(PROG) = 0; vartab = (u8 *)PROG + 2; layout(); error(0); }
 void s_delete(void) {
   static u8 *p, *q;
   if (!range()) fc();
@@ -207,7 +245,7 @@ void direct(void) {
     B(0xFC9B) = 0;
     for (p = lbuf; *p == ' '; p++);
     if ((u8)(*p - '0') < 10) {
-      for (n = 0; (u8)(*p - '0') < 10; p++) { if (n > 6552) syn(); n = n * 10 + (*p - '0'); }
+      p = lineno(p, &n);
       if (automode) { if (*p == '*') p++; }
       if (*p == ' ') p++;
       if (automode) { if (!*p) continue; autonum = n + autostep; }

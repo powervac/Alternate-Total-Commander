@@ -1,11 +1,12 @@
 ; Decimal numbers: sign and exponent (excess 64) in the first byte, then 14 digits, two in a byte; the value is 0.d1d2d3... * 10^exponent.
 ; The first number and every result lie in DAC, the second one in ARG, the places that the MSX has for them. Results are rounded to 14 digits.
 	.module bcd
-	.globl _error
+	.globl _error, _nm
 DAC	= 0xF7F6
 ARG	= 0xF847
-TAB	= 0xF806		; ARG times 1, 2, 4 and 8 (four times 8 bytes, all in one page)
-PRO	= 0xF826		; the product or the quotient
+TAB	= 0xF806		; dmul: ARG times 1 .. 5; ddiv: ARG times 1, 2, 4, 8, then the same one digit to the right (8 bytes each, all in one page)
+PRO	= 0xF82F		; the product, 14 bytes; the byte before it takes what is carried out
+QUO	= ARG+1			; the quotient
 	.area _CODE
 
 ; void argset(u8 *p), dacset(u8 *p), dacget(u8 *p), dac2arg(void): copies of 8 bytes
@@ -278,35 +279,29 @@ _dcmp::
 2$:	ld a, #1
 	ret
 
-; the table for a product or a quotient
-table:	ld hl, #ARG+1
+; the first line of the table = ARG
+line1:	ld hl, #ARG+1
 	ld de, #TAB+1
 	xor a
 	ld (TAB), a
 	.rept 7
 	ldi
 	.endm
-	ld hl, #TAB+7
-	call 1$
-	ld hl, #TAB+15
-	call 1$
-	ld hl, #TAB+23
-1$:	ld a, l
-	add a, #8
-	ld e, a
-	ld d, h
-	or a
+	ret
+; 8 digits pairs: (de) = (hl) + (bc), all three at the last byte; then they are at the byte before the first one
+sum8:	or a
 	.rept 8
-	ld a, (hl)
-	adc a, a
+	ld a, (bc)
+	adc a, (hl)
 	daa
 	ld (de), a
-	dec l
+	dec c
 	dec e
+	dec l
 	.endm
 	ret
 
-; DAC = DAC * ARG
+; DAC = DAC * ARG. The digits of DAC become -4 .. 5 (with a carry), so that one addition or subtraction is enough for each of them
 _dmul::
 	ld a, (ARG)
 	and #0x7F
@@ -323,50 +318,110 @@ _dmul::
 	and #0x80
 	ld b, a
 	push bc
-	call table
-	ld hl, #PRO
-	ld b, #15
-	xor a
-1$:	ld (hl), a
+	ld a, (ARG+4)		; the shorter number gives the digits
+	or a
+	jr nz, 1$
+	ld a, (DAC+4)
+	or a
+	jr z, 1$
+	ld hl, #DAC+1
+	ld de, #ARG+1
+	.rept 7
+	ld c, (hl)
+	ld a, (de)
+	ld (hl), a
+	ld a, c
+	ld (de), a
 	inc hl
-	djnz 1$
-	ld c, #6		; the first digits of the bytes, then the second ones
-2$:	call byte
-	jr z, 3$
-	and #0xF0
-	rrca
-	rrca
-	rrca
-	rrca
-	call nz, digit
-3$:	dec c
-	jp p, 2$
-	ld hl, #PRO+13
-	ld b, #14
+	inc e
+	.endm
+1$:	call line1
+	ld hl, #TAB+7
+	ld bc, #TAB+7
+	ld de, #TAB+15
+	call sum8		; 2 = 1 + 1
+	ld hl, #TAB+15
+	ld bc, #TAB+7
+	ld de, #TAB+23
+	call sum8		; 3 = 2 + 1
+	ld hl, #TAB+15
+	ld bc, #TAB+15
+	ld de, #TAB+31
+	call sum8		; 4 = 2 + 2
+	ld hl, #TAB+31
+	ld bc, #TAB+7
+	ld de, #TAB+39
+	call sum8		; 5 = 4 + 1
 	xor a
-4$:	rld
-	dec hl
-	djnz 4$
-	ld c, #6
-5$:	call byte
-	jr z, 6$
-	and #0x0F
-	call nz, digit
-6$:	dec c
-	jp p, 5$
-	pop bc
-; the result is in PRO, its exponent + 64 in c, its sign in b
-result:	push bc
 	ld hl, #PRO
+	.rept 14
+	ld (hl), a
+	inc l
+	.endm
+	ld a, #0x50
+	ld (PRO-1), a
+	ld hl, #DAC+7		; + 44444444444444: a digit is 4 too big now, the carries are right
+	or a
+	.rept 7
+	ld a, (hl)
+	adc a, #0x44
+	daa
+	ld (hl), a
+	dec hl
+	.endm
+	sbc a, a		; the carry of the first digit
+	push af
+	ld b, #<(PRO+13)	; the first digits of the bytes, then the second ones
+	ld de, #DAC+7
+2$:	ld a, (de)
+	and #0xF0
+	cp #0x40
+	jr z, 3$
+	rrca
+	rrca
+	rrca
+	rrca
+	push de
+	call digit
+	pop de
+3$:	dec de
+	dec b
+	ld a, b
+	cp #<(PRO+6)
+	jr nz, 2$
+	ld hl, #PRO+13
+	xor a
+	.rept 14
+	rld
+	dec l
+	.endm
+	ld b, #<(PRO+13)
+	ld de, #DAC+7
+5$:	ld a, (de)
+	and #0x0F
+	cp #4
+	jr z, 6$
+	push de
+	call digit
+	pop de
+6$:	dec de
+	dec b
+	ld a, b
+	cp #<(PRO+6)
+	jr nz, 5$
+	pop af
+	ld a, #5
+	call nz, digit
+	ld hl, #PRO
+	pop bc
+; the result is at HL (9 bytes), its exponent + 64 in c, its sign in b
+result:	push bc
 	ld de, #DAC+1
 	call cp8
 	ld a, (DAC+1)
 	and #0xF0
-	pop bc
 	jr nz, 1$
-	dec c
-	push bc
-	ld a, (PRO+8)
+	ld a, (hl)
 	rrca
 	rrca
 	rrca
@@ -378,7 +433,10 @@ result:	push bc
 	dec hl
 	djnz 2$
 	pop bc
-1$:	ld a, c
+	dec c
+	push bc
+1$:	pop bc
+	ld a, c
 	sub #65
 	jp c, zero
 	inc a
@@ -386,51 +444,60 @@ result:	push bc
 	or b
 	ld (DAC), a
 	jp round
-byte:	ld a, c
-	add a, #<(DAC+1)
+; the product += TAB * (a - 4), b = the low half of the address of the last byte; b stays
+digit:	ld e, b
+	ld d, #>PRO
+	sub #4
+	jr c, 2$
+	add a, a
+	add a, a
+	add a, a
+	add a, #<(TAB-1)
 	ld l, a
-	ld h, #>(DAC+1)
-	ld a, (hl)
-	or a
-	ret
-; PRO += TAB * a at the place c
-digit:	ld de, #TAB+7
-1$:	srl a
-	jr nc, 3$
-	push af
-	push de
-	ld a, c
-	add a, #<(PRO+7)
-	ld l, a
-	ld h, #>(PRO+7)
+	ld h, d
 	or a
 	.rept 8
 	ld a, (de)
 	adc a, (hl)
 	daa
-	ld (hl), a
+	ld (de), a
 	dec e
 	dec l
 	.endm
-	jr nc, 2$
-4$:	ld a, (hl)
+	ret nc
+1$:	ld a, (de)
 	add a, #1
 	daa
-	ld (hl), a
-	dec l
-	jr c, 4$
-2$:	pop de
-	pop af
-3$:	ret z
-	ld h, a
-	ld a, e
-	add a, #8
-	ld e, a
-	ld a, h
+	ld (de), a
+	dec e
+	jr c, 1$
+	ret
+2$:	neg
+	add a, a
+	add a, a
+	add a, a
+	add a, #<(TAB-1)
+	ld l, a
+	ld h, d
 	or a
-	jr 1$
+	.rept 8
+	ld a, (de)
+	sbc a, (hl)
+	daa
+	ld (de), a
+	dec e
+	dec l
+	.endm
+	ret nc
+3$:	ld a, (de)
+	sub #1
+	daa
+	ld (de), a
+	dec e
+	jr c, 3$
+	ret
 
-; DAC = DAC / ARG
+; DAC = DAC / ARG. What is left of DAC stays where it is: the table moves to the right, by one digit (its second half), then by the next one
 _ddiv::
 	ld a, (ARG)
 	and #0x7F
@@ -450,94 +517,261 @@ _ddiv::
 	and #0x80
 	ld b, a
 	push bc
-	call table
+	ld hl, #ARG+2
 	xor a
-	ld (DAC), a		; DAC is what is left: 16 digits
-	ld hl, #PRO
-	ld b, #9
-2$:	ld (hl), a
-	inc hl
+	.rept 6
+	or (hl)
+	inc l
+	.endm
+	or a
+	jp z, short
+	call line1
+	ld hl, #TAB+7
+	ld bc, #TAB+7
+	ld de, #TAB+15
+	call sum8
+	ld hl, #TAB+15
+	ld bc, #TAB+15
+	ld de, #TAB+23
+	call sum8
+	ld hl, #TAB+23
+	ld bc, #TAB+23
+	ld de, #TAB+31
+	call sum8
+	ld hl, #TAB		; the second half: the first byte is left out, it is 0 there
+	ld de, #TAB+32
+	ld b, #4
+2$:	push bc
+	ld a, (hl)
+	inc l
+	.rept 7
+	ld c, (hl)		; the two digits before and these ones: the middle
+	call mid
+	.endm
+	add a, a
+	add a, a
+	add a, a
+	add a, a
+	ld (de), a
+	inc e
+	pop bc
 	djnz 2$
-	ld hl, #PRO
-	ld b, #18
-3$:	push bc
+	xor a
+	ld hl, #QUO
+	.rept 9
+	ld (hl), a
+	inc l
+	.endm
+	ld hl, #DAC+8
+	.rept 8
+	ld (hl), a
+	inc hl
+	.endm
+	ld (DAC), a
+	ld hl, #QUO
 	push hl
+	ld de, #DAC
+3$:	ld hl, #TAB+24
+	call qdigit
+	ld a, c
+	add a, a
+	add a, a
+	add a, a
+	add a, a
+	pop hl
+	ld (hl), a
+	push hl
+	inc de
+	ld hl, #TAB+56
 	call qdigit
 	pop hl
-	pop bc
-	bit 0, b
-	jr nz, 4$
-	rlca
-	rlca
-	rlca
-	rlca
-	ld (hl), a
-	jr 5$
-4$:	or (hl)
-	ld (hl), a
-	inc hl
-5$:	push hl
-	ld hl, #DAC+7
-	xor a
-	ld c, a
-	.rept 8
-	rld
-	ld d, a
 	ld a, (hl)
 	or c
-	ld c, a
-	ld a, d
-	dec hl
+	ld (hl), a
+	inc l
+	ld a, l
+	cp #<(QUO+8)
+	jr z, 5$
+	push hl
+	ld h, d			; is something left?
+	ld l, e
+	xor a
+	.rept 8
+	or (hl)
+	inc hl
 	.endm
+	jr nz, 3$
 	pop hl
-	ld a, c
-	or a
-	jr z, 6$
-	djnz 3$
-6$:	pop bc
+5$:	ld hl, #QUO
+	pop bc
 	jp result
-; how many times goes the divisor into DAC -> a
-qdigit:	ld bc, #0x0800		; b = 8, 4, 2, 1; c = the digit
-	ld de, #TAB+24
-1$:	push de
+; a divisor of one or two digits: as on paper, what is left is a binary number. The quotient takes the place of the digits that are done
+short:	xor a
+	ld (DAC+8), a
+	ld (DAC+9), a
+	ld a, (ARG+1)
+	call bin
+	ld e, a
+	ld d, #0
+	ld a, (DAC+1)
+	call bin
+	ld l, a
+	ld h, d
+	call 5$
+	ld bc, #DAC
+	jr 3$
+2$:	ld a, (bc)		; its second digit, then the first one of the next byte
+	and #0x0F
+	call 4$
+	dec bc
+3$:	add a, a
+	add a, a
+	add a, a
+	add a, a
+	ld (bc), a
+	inc bc
+	inc bc
+	ld a, (bc)
+	rrca
+	rrca
+	rrca
+	rrca
+	and #0x0F
+	call 4$
+	dec bc
+	dec bc
+	push hl
+	ld h, b
+	ld l, c
+	or (hl)
+	ld (hl), a
+	pop hl
+	inc bc
+	inc bc
+	ld a, c
+	cp #<(DAC+9)
+	jr nz, 2$
+	xor a
+	ld (DAC+8), a
 	ld hl, #DAC
-	.rept 7
+	ld de, #QUO
+	push de
+	ld bc, #9
+	ldir
+	pop hl
+	pop bc
+	jp result
+4$:	push de			; what is left * 10 + a
+	ld d, h
+	ld e, l
+	add hl, hl
+	add hl, hl
+	add hl, de
+	add hl, hl
+	ld e, a
+	ld d, #0
+	add hl, de
+	pop de
+5$:	ld a, #0xFF
+	or a
+6$:	inc a
+	sbc hl, de
+	jr nc, 6$
+	add hl, de
+	ret
+; two digits -> a binary number
+bin:	ld b, a
+	and #0xF0
+	rrca
+	ld c, a
+	rrca
+	rrca
+	add a, c
+	ld c, a
+	ld a, b
+	and #0x0F
+	add a, c
+	ret
+; (de) = the second digit of a and the first one of c, a = c
+mid:	add a, a
+	add a, a
+	add a, a
+	add a, a
+	ld b, a
+	ld a, c
+	rrca
+	rrca
+	rrca
+	rrca
+	and #0x0F
+	or b
+	ld (de), a
+	inc e
+	inc l
+	ld a, c
+	ret
+; how many times goes the divisor into the 8 bytes at DE -> c; HL = 8 times the divisor; DE stays
+qdigit:	ld bc, #0x0800		; b = 8, 4, 2, 1; c = the digit
+1$:	ld a, (de)
+	cp (hl)
+	jr c, 5$
+	jr nz, 3$
+	inc de			; mostly the second bytes tell it
+	inc l
+	ld a, (de)
+	cp (hl)
+	dec de
+	jr c, 6$
+	jr nz, 7$
+	push de
+	push hl
+	inc de
+	.rept 6
+	inc de
+	inc l
 	ld a, (de)
 	cp (hl)
 	jr nz, 2$
-	inc e
-	inc l
 	.endm
-	ld a, (de)
-	cp (hl)
-	jr z, 3$
-2$:	jr nc, 4$
-3$:	pop de
-	push de
+2$:	pop hl
+	pop de
+	jr c, 6$
+7$:	dec l
+3$:	push de
+	push hl
+	ld a, l
+	add a, #7
+	ld l, a
 	ld a, e
 	add a, #7
 	ld e, a
-	ld hl, #DAC+7
-	ex de, hl
-	or a
+	jr nc, 4$
+	inc d
+4$:	or a
 	.rept 8
 	ld a, (de)
 	sbc a, (hl)
 	daa
 	ld (de), a
-	dec e
+	dec de
 	dec l
 	.endm
+	pop hl
+	pop de
 	ld a, c
 	add a, b
 	ld c, a
-4$:	pop de
-	ld a, e
+5$:	ld a, l
 	sub #8
-	ld e, a
+	ld l, a
 	srl b
-	jr nz, 1$
-	ld a, c
+	jp nz, 1$
+	ret
+6$:	ld a, l
+	sub #9
+	ld l, a
+	srl b
+	jp nz, 1$
 	ret
 
 ; void itod(int i): DAC = i; void utod(unsigned)
@@ -561,6 +795,11 @@ tod:	ld a, h
 	push bc
 	ld de, #0
 	ld bc, #0x1000
+	ld a, h
+	or a
+	jr nz, 2$
+	ld h, l
+	ld b, #8
 2$:	add hl, hl
 	ld a, e
 	adc a, a
@@ -683,12 +922,15 @@ _dfix::
 ; u8 *findv(u8 t, u16 name): the value of a variable or 0
 _findv::
 	ld c, a
+	and #15
+	add a, #2
+	ld (_nm), de
+	ld d, a			; to the next variable, from the second byte on
+	ld hl, (0xF6C4)
+	ld b, l
 	ld hl, (0xF6C2)
-1$:	ld a, (0xF6C4)
-	cp l
-	jr nz, 2$
-	ld a, (0xF6C5)
-	cp h
+1$:	ld a, l
+	cp b
 	jr z, 7$
 2$:	ld a, (hl)
 	cp c
@@ -696,30 +938,34 @@ _findv::
 	inc hl
 	ld a, (hl)
 	cp e
-	jr nz, 4$
-	inc hl
-	ld a, (hl)
-	cp d
-	jr nz, 3$
-	inc hl
-	ex de, hl
-	ret
-3$:	ld a, c
-	and #15
-	inc a
-	jr 6$
-4$:	ld a, c
-	and #15
-	add a, #2
-	jr 6$
-5$:	and #15
-	add a, #3
-6$:	add a, l
+	jr z, 4$
+3$:	ld a, l
+	add a, d
 	ld l, a
 	jr nc, 1$
 	inc h
 	jr 1$
-7$:	ld de, #0
+4$:	inc hl
+	ld a, (_nm+1)
+	cp (hl)
+	inc hl
+	jr z, 8$
+	dec hl
+	dec hl
+	jr 3$
+5$:	and #15			; another type
+	add a, #3
+	add a, l
+	ld l, a
+	jr nc, 1$
+	inc h
+	jr 1$
+7$:	ld a, (0xF6C5)		; perhaps the end
+	cp h
+	jr nz, 2$
+	ld de, #0
+	ret
+8$:	ex de, hl
 	ret
 ; void dnorm(void): DAC with leading zeros
 _dnorm::

@@ -86,18 +86,6 @@ void s_line_(void) {
     } else { line(x, y, gx, y, c); line(gx, y, gx, gy, c); line(gx, gy, x, gy, c); line(x, gy, x, y, c); }
   } else line(x, y, gx, gy, c);
 }
-/* a whole circle or ellipse in whole numbers; kx, ky = 256 times the width and the height */
-static void ring(int r, u16 kx, u16 ky, u8 c) {
-  int x = r, y = 0, d = 1 - r;
-  while (x >= y) {
-    int xx = kx == 256 ? x : (int)(((u16)x * kx + 128) >> 8), yy = ky == 256 ? y : (int)(((u16)y * ky + 128) >> 8);
-    int xy = kx == 256 ? y : (int)(((u16)y * kx + 128) >> 8), yx = ky == 256 ? x : (int)(((u16)x * ky + 128) >> 8);
-    pset(gx + xx, gy + yy, c); pset(gx - xx, gy + yy, c); pset(gx + xx, gy - yy, c); pset(gx - xx, gy - yy, c);
-    pset(gx + xy, gy + yx, c); pset(gx - xy, gy + yx, c); pset(gx + xy, gy - yx, c); pset(gx - xy, gy - yx, c);
-    y++;
-    if (d < 0) d += (y << 1) + 1; else { x--; d += ((y - x) << 1) + 1; }
-  }
-}
 static const u8 K256[] = { 0x43, 0x25, 0x60, 0, 0, 0, 0, 0 }, KTURN[] = { 0x43, 0x16, 0x29, 0x74, 0x66, 0x17, 0x26, 0x10 }, K1[] = { 0x41, 0x10, 0, 0, 0, 0, 0, 0 };
 static const u16 sines[] = { 0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 109, 115, 121, 126, 132, 137, 142, 147, 152, 157, 162, 167, 172, 177, 181, 185, 190, 194, 198, 202, 206, 209, 213, 216, 220, 223, 226, 229, 231, 234, 237, 239, 241, 243, 245, 247, 248, 250, 251, 252, 253, 254, 255, 255, 256, 256, 256 };
 /* 256 * sine; 1024 = a whole turn */
@@ -108,16 +96,41 @@ static int sine(u16 t) {
   return t & 512 ? -v : v;
 }
 static int part(int r, int s) { return (int)(((long)r * s + 128) >> 8); }
+/* A circle, an ellipse or an arc in whole numbers; kx, ky = 256 times the width and the height.
+   The turn has 8 parts of 8192 places each: a point is drawn when its place is between sk and ek; full = all of them */
+static u16 sk, ek; static u8 full, rc;
+static void dot(int x, int y, u16 k) {
+  if (!full) { if (sk <= ek ? k < sk || k > ek : k < sk && k > ek) return; }
+  pset(gx + x, gy + y, rc);
+}
+static int scale(int v, u16 k) { return k == 256 ? v : v < 256 ? (int)(((u16)v * k + 128) >> 8) : part(v, k); }
+static void ring(int r, u16 kx, u16 ky) {
+  int x = r, y = 0, d = 1 - r;
+  while (x >= y) {
+    static int xx, yy, xy, yx;
+    xx = scale(x, kx); yy = scale(y, ky); xy = scale(y, kx); yx = scale(x, ky);
+    dot(xx, -yy, y); dot(xy, -yx, 0x3FFF - y); dot(-xy, -yx, 0x4000 + y); dot(-xx, -yy, 0x7FFF - y);
+    dot(-xx, yy, 0x8000 + y); dot(-xy, yx, 0xBFFF - y); dot(xy, yx, 0xC000 + y); dot(xx, yy, 0xFFFF - y);
+    y++;
+    if (d < 0) d += (y << 1) + 1; else { x--; d += ((y - x) << 1) + 1; }
+  }
+}
+/* the place of an angle on a circle with the radius r */
+static u16 place(int r, u16 t) {
+  static u16 k; static u8 f;
+  k = (t & 0x380) << 6; f = t & 127;
+  return t & 128 ? k + 0x1FFF - part(r, sine(128 - f)) : k + part(r, sine(f));
+}
 static u8 rad;
 static int angle(void) { ex(); toflt(); rad = DAC[0] & 0x80; DAC[0] &= 0x7F; argset(KTURN); dmul(); a.t = DBL; toint(); return a.u.i; }
 void s_circle_(void) {
-  static int r, x, y, ox, oy, s, e, rx, ry, t; static u8 c, n, i, rs, re; static u16 q; u8 arc = 0, tall = 0;
-  gmode(); xy_(); need(','); r = evi(); c = colour(FORCLR);
+  static int r, s, e, rx, ry; static u8 rs, re; static u16 q; u8 tall = 0;
+  gmode(); xy_(); need(','); r = evi(); if (r < 0) r = -r; rc = colour(FORCLR);
   s = 0; e = 1024; q = 256; rs = re = 0;
   if (have(',')) {
-    if (ch() != ',') { arc = 1; s = angle(); rs = rad; }
+    if (ch() != ',') { s = angle(); rs = rad; }
     if (have(',')) {
-      if (ch() && *tp != ',') { arc = 1; e = angle(); re = rad; }
+      if (ch() && *tp != ',') { e = angle(); re = rad; }
       if (have(',')) {
         ex(); toflt(); if (DAC[0] & 0x80) error(5);
         argset(K1);
@@ -127,16 +140,11 @@ void s_circle_(void) {
     }
   }
   if (e < s) e += 1024;
-  if (!arc && r >= 0 && r < 256) { if (tall) ring(r, q, 256, c); else ring(r, 256, q, c); return; }
-  rx = ry = r; if (tall) rx = part(r, q); else ry = part(r, q);
-  n = r > 100 ? 72 : 12 + (r >> 1);
-  for (i = 0; i <= n; i++) {
-    t = s + (int)((long)(e - s) * i / n);
-    x = gx + part(rx, sine(t + 256)); y = gy - part(ry, sine(t));
-    if (!i) { if (rs) line(gx, gy, x, y, c); } else line(ox, oy, x, y, c);
-    ox = x; oy = y;
-  }
-  if (re) line(gx, gy, x, y, c);
+  full = e - s >= 1024; sk = place(r, s); ek = place(r, e);
+  rx = ry = 256; if (tall) rx = q; else ry = q;
+  if (r < 8192) ring(r, rx, ry);
+  if (rs) line(gx, gy, gx + part(part(r, rx), sine(s + 256)), gy - part(part(r, ry), sine(s)), rc);
+  if (re) line(gx, gy, gx + part(part(r, rx), sine(e + 256)), gy - part(part(r, ry), sine(e)), rc);
 }
 /* fills a region: the lines still to look at lie in the free memory */
 static u8 pc, pb, whole;
@@ -236,11 +244,12 @@ void plinit_(void) {
 }
 static int range(int def, int lo, int hi) { static int v; v = mnum(def); if (v < lo || v > hi) error(5); return v; }
 void s_play_(void) {
-  static u8 v, on, todo, full; static struct M *q;
+  static u8 v, on, todo, full; static struct M *q; u16 whole;
   static const u16 per[] = { 3421, 3229, 3048, 2877, 2715, 2563, 2419, 2283, 2155, 2034, 1920, 1812 };
   static const u8 semi[] = { 9, 11, 0, 2, 4, 5, 7 };
   static const u8 voices[] = { 1, 2, 4 };
   if (ch() == '#') error(5);
+  whole = slot0(0x2B) & 128 ? 12000 : 14400;           /* the BIOS knows how often the interrupt comes: 50 or 60 times in a second */
   for (v = 0; v < 3; v++) m[v].p = m[v].e = 0;
   on = 0;
   do { if (ch() != ',') { evs(); m[on].p = a.u.s.p; m[on].e = a.u.s.p + a.u.s.n; push(); } on++; } while (on < 3 && have(','));
@@ -278,7 +287,7 @@ void s_play_(void) {
           if (mp < me && (*mp == '#' || *mp == '+')) { n++; mp++; } else if (mp < me && *mp == '-') { n--; mp++; }
           if (mp < me && ((*mp >= '0' && *mp <= '9') || *mp == '=')) l = range(4, 1, 64);
         } else error(5);
-        d = 12000 / q->tempo / l;                      /* a whole note in 1/50 s: 12000 / tempo */
+        d = whole / q->tempo / l;                      /* a whole note in interrupts */
         { static u16 h; for (h = d; mp < me && *mp == '.'; mp++) { h >>= 1; d += h; } }
         if (!d) d = 1;
         W(pkt + 1) = d;

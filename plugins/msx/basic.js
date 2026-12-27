@@ -78,6 +78,8 @@ function crunch(s) {
       lines = false;
       continue;
     }
+    const call = () => { for (; s[i] === ' '; i++) out.push(32); for (; i < s.length && !/[(: ]/.test(s[i]); i++) out.push(s[i].toUpperCase().charCodeAt(0)); name = lines = false; }; // the name of a CALL is no text of the program
+    if (c === '_') { out.push(0x5f); i++; call(); continue; }
     const w = BY_LENGTH.find((x) => u.startsWith(x) || (x.length > 8 && s.slice(i, i + x.length).toUpperCase() === x));
     if (w) {
       const t = WORDS[w];
@@ -86,6 +88,7 @@ function crunch(s) {
       i += w.length;
       name = false;
       lines = LINE_WORDS.has(w);
+      if (w === 'CALL') call();
       if (w === 'REM') { for (; i < s.length; i++) out.push(s.charCodeAt(i)); break; }
       if (w === 'DATA') { let q = false; for (; i < s.length && (q || s[i] !== ':'); i++) { if (s[i] === '"') q = !q; out.push(s.charCodeAt(i)); } }
       continue;
@@ -164,58 +167,123 @@ function fastLoader(d) {
   return out;
 }
 
-/** a tape whose BASIC programs are all in the short form */
-function tapeForOurs(d) {
+/** the data between the marks of a .cas file */
+function tapeBlocks(d) {
   const at = [];
   for (let i = 0; i + 8 <= d.length; i++) if (CAS.every((x, k) => d[i + k] === x)) { at.push(i); i += 7; }
-  const parts = at.map((p, n) => d.subarray(p + 8, at[n + 1] === undefined ? d.length : at[n + 1]));
-  const out = [];
+  return at.map((p, n) => d.subarray(p + 8, at[n + 1] === undefined ? d.length : at[n + 1]));
+}
+/** the tape as our BASIC left it, now = what the emulator has in its memory -> a .cas file; blocks that are as we made them become the original ones */
+function tapeBack(original, now) {
+  const from = [], old = tapeBlocks(tapeForOurs(original, from)), src = tapeBlocks(original), out = [];
+  const same = (a, b) => { if (!a) return false; for (let i = 0; i < a.length || i < b.length; i++) if ((a[i] || 0) !== (b[i] || 0)) return false; return true; }; // zeros at the end do not count
   const block = (b) => { while (out.length % 8) out.push(0); for (const x of CAS) out.push(x); for (const x of b) out.push(x); };
+  tapeBlocks(now).forEach((b, n) => { if (same(old[n], b)) for (let k = from[n][0]; k < from[n][1]; k++) block(src[k]); else block(b); });
+  return new Uint8Array(out);
+}
+
+/** a tape whose BASIC programs are all in the short form */
+function tapeForOurs(d, from = []) { // from: for every block of the new tape the numbers of the blocks it was made of, [first, behind the last]
+  const parts = tapeBlocks(d);
+  const out = [];
+  let first = 0, last = 0;
+  const block = (b) => { from.push([first, last]); while (out.length % 8) out.push(0); for (const x of CAS) out.push(x); for (const x of b) out.push(x); };
   const kind = (b) => (b.length >= 16 && [0xd0, 0xd3, 0xea].includes(b[0]) && b.subarray(0, 10).every((x) => x === b[0]) ? b[0] : 0);
   for (let i = 0; i < parts.length; i++) {
     const k = kind(parts[i]);
     let e = i + 1;
     while (e < parts.length && !kind(parts[e])) e++;
+    first = i; last = i + 1;
     if (k === 0xea) {
       const text = [];
       for (let n = i + 1; n < e; n++) text.push(...parts[n].subarray(0, 256));
       const p = crunchProgram(text);
-      if (p) { block([...Array(10).fill(0xd3), ...parts[i].subarray(10, 16)]); block([...p, 0, 0, 0, 0, 0, 0, 0]); i = e - 1; continue; }
+      if (p) { block([...Array(10).fill(0xd3), ...parts[i].subarray(10, 16)]); first = last; last = e; block([...p, 0, 0, 0, 0, 0, 0, 0]); i = e - 1; continue; }
     }
-    if (k === 0xd3 && e > i + 1) { block(parts[i]); block(parts[i + 1]); for (let n = i + 2; n < e; n++) block(parts[n]); i = e - 1; continue; }
+    if (k === 0xd3 && e > i + 1) { for (let n = i; n < e; n++) { first = n; last = n + 1; block(parts[n]); } i = e - 1; continue; }
     block(parts[i].length < 8192 ? fastLoader(parts[i]) : parts[i]);
   }
   return new Uint8Array(out);
 }
 
-/** the BASIC programs in the main folder of a disk (FAT12), changed in a copy of it */
-function diskForOurs(disk) {
-  const d = disk.slice(), w = (p) => d[p] | (d[p + 1] << 8);
+/** the .BAS files of a disk -> [{ e: where the entry is, len, places: where its clusters are }] */
+const basFiles = (d) => allFiles(d, 'BAS');
+function allFiles(d, ext) {
+  const w = (p) => d[p] | (d[p + 1] << 8), files = [];
   const per = d[13] || 2, res = w(14) || 1, fats = d[16] || 2, entries = w(17) || 112, fat = w(22) || 3;
   const root = (res + fats * fat) * 512, data = root + Math.ceil(entries / 16) * 512, size = per * 512;
   for (let e = root; e < data && d[e]; e += 32) {
-    if (d[e] === 0xe5 || d[e + 11] & 0x18 || String.fromCharCode(...d.subarray(e + 8, e + 11)) !== 'BAS') continue;
+    if (d[e] === 0xe5 || d[e + 11] & 0x18 || (ext && String.fromCharCode(...d.subarray(e + 8, e + 11)) !== ext)) continue;
     const len = w(e + 28) | (w(e + 30) << 16), places = [];
-    for (let c = w(e + 26); c > 1 && c < 0xff0 && places.length * size < len;) {
+    for (let c = w(e + 26); c > 1 && c < 0xff0 && places.length < 720;) {
       places.push(data + (c - 2) * size);
       const v = w(res * 512 + c + (c >> 1));
       c = c & 1 ? v >> 4 : v & 0xfff;
     }
-    if (!len || places.length * size < len) continue;
+    if ((len || !ext) && places.length * size >= len && places.every((p) => p + size <= d.length)) files.push({ e, len, places, size });
+  }
+  return files;
+}
+/** the files in the main folder -> { NAME.EXT: bytes } */
+function diskFiles(d) {
+  const files = {};
+  allFiles(d, '').forEach(({ e, len, places, size }) => {
+    const b = new Uint8Array(places.length * size), part = (a, n) => String.fromCharCode(...d.subarray(e + a, e + a + n)).trim();
+    places.forEach((p, n) => b.set(d.subarray(p, p + size), n * size));
+    files[part(0, 8) + (part(8, 3) ? '.' + part(8, 3) : '')] = b.slice(0, len);
+  });
+  return files;
+}
+const hasAutoexec = (d) => Object.keys(diskFiles(d)).some((n) => n === 'AUTOEXEC.BAS');
+/** programs that were saved as a text (SAVE "X",A) get the short form in place: it is read faster */
+function diskForOurs(disk) {
+  const d = disk.slice();
+  for (const { e, len, places, size } of basFiles(d)) {
     const file = new Uint8Array(places.length * size);
     places.forEach((p, n) => file.set(d.subarray(p, p + size), n * size));
-    if (file[0] === 0xff) continue;
-    {
-      const p = file[0] === 0xfe ? null : crunchProgram(file.subarray(0, len));
-      if (!p || p.length + 1 > file.length) continue;
-      file.fill(0);
-      file[0] = 0xff;
-      file.set(p, 1);
-      const n = p.length + 1;
-      [n & 255, (n >> 8) & 255, n >> 16, 0].forEach((x, k) => { d[e + 28 + k] = x; });
-    }
-    places.forEach((p, n) => d.set(file.subarray(n * size, (n + 1) * size), p));
+    if (file[0] === 0xff || file[0] === 0xfe) continue;
+    const p = crunchProgram(file.subarray(0, len));
+    if (!p || p.length + 1 > file.length) continue;
+    file.fill(0);
+    file[0] = 0xff;
+    file.set(p, 1);
+    const n = p.length + 1;
+    [n & 255, (n >> 8) & 255, n >> 16, 0].forEach((x, k) => { d[e + 28 + k] = x; });
+    places.forEach((q, k) => d.set(file.subarray(k * size, (k + 1) * size), q));
   }
+  return d;
+}
+/** the disk as our BASIC left it -> for the user: programs that diskForOurs() changed and nobody touched since are the original text again */
+function diskBack(original, now) {
+  const d = now.slice(), ours = diskForOurs(original), key = (f) => f.places.join();
+  const before = new Map(basFiles(ours).map((f) => [key(f), f])), was = new Map(basFiles(original).map((f) => [key(f), f]));
+  for (const f of basFiles(now)) {
+    const o = before.get(key(f)), t = was.get(key(f));
+    if (!o || !t || o.len !== f.len || t.len === o.len || !f.places.every((p) => { for (let i = p; i < p + f.size; i++) if (now[i] !== ours[i]) return false; return true; })) continue;
+    for (const p of f.places) d.set(original.subarray(p, p + f.size), p);
+    d.set(original.subarray(t.e + 28, t.e + 32), f.e + 28);
+  }
+  return d;
+}
+/** an empty disk of 720 KB with files { name: bytes } */
+function newDisk(files = {}) {
+  const d = new Uint8Array(737280), w = (p, v) => { d[p] = v & 255; d[p + 1] = v >> 8; };
+  d.set([0xeb, 0xfe, 0x90, ...[...'ALTCOM  '].map((c) => c.charCodeAt(0)), 0, 2, 2, 1, 0, 2, 112, 0, 0xa0, 5, 0xf9, 3, 0, 9, 0, 2, 0]);
+  d[30] = 0xc9; // a program that starts the disk itself: there is none
+  const fat = new Array(715).fill(0);
+  let e = 7 * 512, c = 2;
+  for (const [name, b] of Object.entries(files)) {
+    const [n, x = ''] = name.split('.'), many = Math.ceil(b.length / 1024);
+    if (c + many > 715) return null;
+    for (let i = 0; i < 11; i++) d[e + i] = (n.padEnd(8) + x.padEnd(3)).charCodeAt(i);
+    w(e + 24, 0x0821); // 1984-01-01, the date that our BASIC gives, too
+    w(e + 26, many ? c : 0); w(e + 28, b.length); w(e + 30, b.length >> 16);
+    d.set(b, (14 + (c - 2) * 2) * 512);
+    for (let i = 0; i < many; i++, c++) fat[c] = i === many - 1 ? 0xfff : c + 1;
+    e += 32;
+  }
+  fat[0] = 0xff9; fat[1] = 0xfff;
+  for (const s of [512, 2048]) fat.forEach((v, n) => { const p = s + n + (n >> 1); if (n & 1) { d[p] |= (v & 15) << 4; d[p + 1] = v >> 4; } else w(p, v); });
   return d;
 }
 
@@ -266,7 +334,7 @@ type=MSX
 0 0 0 0 84 "" ""
 0 0 0 4 66 "Machines/MSX/cbios.rom" ""
 0 0 4 2 20 "Machines/MSX - C-BIOS/cbios_logo_msx1.rom" ""
-1 0 2 2 20 "Machines/MSX/basic2.rom" ""
+1 0 2 4 6 "Machines/MSX/basic2.rom" ""
 2 0 0 4 20 "Machines/MSX/basic1.rom" ""
 2 0 4 2 23 "" ""
 3 0 0 8 23 "" ""

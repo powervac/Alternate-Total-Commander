@@ -223,3 +223,334 @@ test('a cassette starts by itself, then its program can be listed; BASIC without
   assert.strictEqual(m.type('LIST'), '10 PRINT "HI"\nOk\n');
   assert.deepStrictEqual(started().screen().slice(0, 3), ['Custom open source basic by Powervac', 'Ok', '']);
 });
+
+// ---- files: disks (FAT12), cassettes, printer ----
+const { emptyDisk, checkDisk } = require('./helpers/msxmachine.js');
+const onDisk = (o = {}) => started({ kind: 3, disk: emptyDisk(), ...o });
+const OK = 'Ok\n';
+
+test('disk: SAVE and LOAD, short and as text; FILES, NAME, COPY, KILL, MERGE; the disk stays a valid one', () => {
+  const m = onDisk();
+  assert.strictEqual(m.type('10 PRINT "one":GOTO 30', '20 PRINT "no"', '30 PRINT "end"', 'RUN'), 'one\nend\n' + OK); // RUN puts addresses in place of the 30
+  const list = m.type('LIST');
+  assert.strictEqual(m.type('SAVE "test.bas"'), OK);
+  assert.strictEqual(m.type('SAVE "TEXT",A'), OK);
+  let f = checkDisk(m.disk);
+  assert.deepStrictEqual(Object.keys(f), ['TEST.BAS', 'TEXT']);
+  assert.strictEqual(hex(f['TEST.BAS']), 'ff' + hex(crunchProgram(latin('10 PRINT "one":GOTO 30\n20 PRINT "no"\n30 PRINT "end"\n'))));
+  assert.strictEqual(f.TEXT.toString('latin1'), '10 PRINT "one":GOTO 30\r\n20 PRINT "no"\r\n30 PRINT "end"\r\n\x1a');
+  for (const n of ['TEST.BAS', 'TEXT']) {
+    assert.strictEqual(m.type('NEW', `LOAD "${n}"`), OK);
+    assert.strictEqual(m.type('LIST'), list, n);
+    assert.strictEqual(m.type('NEW', `RUN "a:${n.toLowerCase()}"`), 'one\nend\n' + OK);
+  }
+  m.type('NEW', '20 PRINT "merged"', '25 END', 'SAVE "PART",A', 'LOAD "TEST.BAS"');
+  assert.strictEqual(m.type('MERGE "PART"'), OK);
+  assert.strictEqual(m.type('LIST'), '10 PRINT "one":GOTO 30\n20 PRINT "merged"\n25 END\n30 PRINT "end"\n' + OK);
+  assert.strictEqual(m.type('MERGE "TEST.BAS"'), 'Bad file mode\n' + OK);
+  assert.strictEqual(m.type('FILES'), 'TEST    .BAS TEXT\nPART\n' + OK);
+  assert.strictEqual(m.type('FILES "*.BAS"'), 'TEST    .BAS\n' + OK);
+  assert.strictEqual(m.type('NAME "TEXT" AS "PROG.TXT"'), OK);
+  assert.strictEqual(m.type('NAME "PART" AS "PROG.TXT"'), 'File already exists\n' + OK);
+  assert.strictEqual(m.type('COPY "PROG.TXT" TO "SECOND.TXT"'), OK);
+  f = checkDisk(m.disk);
+  assert.deepStrictEqual(Object.keys(f), ['TEST.BAS', 'PROG.TXT', 'PART', 'SECOND.TXT']);
+  assert.ok(f['PROG.TXT'].equals(f['SECOND.TXT']));
+  assert.strictEqual(m.type('KILL "*.TXT"'), OK);
+  assert.strictEqual(m.type('KILL "*.TXT"'), 'File not found\n' + OK);
+  assert.strictEqual(m.type('LOAD "NONE"'), 'File not found\n' + OK);
+  assert.deepStrictEqual(Object.keys(checkDisk(m.disk)), ['TEST.BAS', 'PART']);
+  m.type('KILL "PART"', 'KILL "TEST.BAS"');
+  assert.deepStrictEqual(checkDisk(m.disk), {});
+  assert.strictEqual(m.type('PRINT DSKF(0)'), ' 713\n' + OK);
+});
+
+test('disk: several open files, PRINT # and INPUT #, APPEND, EOF, LOF, INPUT$', () => {
+  const m = onDisk();
+  m.type('10 MAXFILES=3:OPEN "A.TXT" FOR OUTPUT AS #1:OPEN "B.TXT" FOR OUTPUT AS #2', '20 FOR I=1 TO 300:PRINT#1,I;",";"line";I:PRINT#2,I*I:NEXT', '30 PRINT#1,"x","y":CLOSE',
+    '40 OPEN "A.TXT" FOR INPUT AS #1:OPEN "B.TXT" FOR INPUT AS #2:S=0:T=0', '50 FOR I=1 TO 300:INPUT#1,A,A$:INPUT#2,B:S=S+A:T=T+B:NEXT', '60 LINE INPUT#1,L$:PRINT S;T;A$;":";L$;":";EOF(1);EOF(2);LOF(2)');
+  const f = () => checkDisk(m.disk);
+  assert.strictEqual(m.type('RUN'), ' 45150  9045050 line 300 :x             y:-1 -1  ' + [...Array(300)].reduce((n, _, i) => n + String((i + 1) ** 2).length + 4, 1) + '\n' + OK);
+  let want = '';
+  for (let i = 1; i <= 300; i++) want += ` ${i} ,line ${i} \r\n`;
+  want += 'x             y\r\n\x1a';
+  assert.strictEqual(f()['A.TXT'].toString('latin1'), want);
+  m.type('NEW', '10 OPEN "A.TXT" FOR APPEND AS #1:PRINT#1,"more":PRINT#1,USING"##.#";2.25:END', 'RUN');
+  assert.strictEqual(f()['A.TXT'].toString('latin1'), want.slice(0, -1) + 'more\r\n 2.3\r\n\x1a');
+  assert.strictEqual(m.type('NEW', '10 OPEN"A.TXT"FOR INPUT AS#1:PRINT INPUT$(5,#1):PRINT INPUT$(3,1)', 'RUN'), ' 1 ,l\nine\n' + OK);
+  assert.strictEqual(m.type('CLOSE', 'OPEN "B.TXT" FOR OUTPUT AS #1', 'CLOSE'), OK);
+  assert.strictEqual(f()['B.TXT'].length, 1); // only the mark of the end; its old clusters are free
+  assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #4'), 'Bad file number\n' + OK);
+  assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #1', 'INPUT #1,A'), 'Input past end\n' + OK);
+  assert.strictEqual(m.type('OPEN "B.TXT" FOR INPUT AS #1'), 'File already open\n' + OK);
+  assert.strictEqual(m.type('PRINT #1,"x"'), 'Bad file mode\n' + OK);
+  assert.strictEqual(m.type('KILL "B.TXT"'), 'File still open\n' + OK);
+  assert.strictEqual(m.type('CLOSE', 'PRINT #1,"x"'), 'File not OPEN\n' + OK);
+  f();
+});
+
+test('disk: records with FIELD, LSET, RSET, GET, PUT; strings of a record that were assigned stay', () => {
+  const m = onDisk();
+  m.type('10 OPEN "R.DAT" AS #1 LEN=40:FIELD #1,10 AS N$,8 AS V$,2 AS I$,20 AS R$', '20 FOR I=1 TO 50:LSET N$="rec"+STR$(I):LSET V$=MKD$(I/7):LSET I$=MKI$(I):RSET R$="r":PUT #1,I:NEXT', '30 CLOSE',
+    '40 OPEN "R.DAT" AS #1 LEN=40:FIELD #1,10 AS N$,8 AS V$,2 AS I$,20 AS R$', '50 GET #1,37:A$=N$:PRINT N$;"|";CVD(V$);CVI(I$):GET #1,50:PRINT A$;"|";N$;"|";LEN(R$);RIGHT$(R$,2);LOF(1);LOC(1)', '60 GET #1,2:LSET N$="new":PUT #1,2:GET #1:PRINT N$', '70 GET #1,51');
+  assert.strictEqual(m.type('RUN'), 'rec 37    | 5.2857142857143  37\nrec 37    |rec 50    | 20  r 2000  50\nrec 3\nInput past end in 70\n' + OK);
+  m.type('CLOSE');
+  const d = checkDisk(m.disk)['R.DAT'];
+  assert.strictEqual(d.length, 2000);
+  assert.strictEqual(d.subarray(40, 50).toString(), 'new       ');
+  assert.strictEqual(d.subarray(36 * 40, 36 * 40 + 10).toString(), 'rec 37    ');
+  assert.strictEqual(m.type('OPEN "R.DAT" FOR INPUT AS #1', 'GET #1,1'), 'Sequential I/O only\n' + OK);
+});
+
+test('disk: BSAVE and BLOAD, also of the video memory; a full disk, a protected one, none at all', () => {
+  const m = onDisk();
+  m.type('FOR I=0 TO 2999:POKE &HC000+I,I AND 255:NEXT', 'BSAVE "M.BIN",&HC000,&HCBB7,&HC123', 'FOR I=0 TO 2999:POKE &HC000+I,0:NEXT', 'BLOAD "M.BIN"');
+  const b = checkDisk(m.disk)['M.BIN'];
+  assert.strictEqual(hex(b.subarray(0, 10)), 'fe00c0b7cb23c1000102');
+  assert.strictEqual(b.length, 3007);
+  assert.strictEqual(m.type('PRINT PEEK(&HC0FF);PEEK(&HCBB7)'), ' 255  183\n' + OK);
+  m.type('VPOKE 9000,77:BSAVE "V",9000,9010,S', 'VPOKE 9000,1', 'BLOAD "V",S');
+  assert.strictEqual(m.type('PRINT VPEEK(9000)'), ' 77\n' + OK);
+  m.readOnly = true;
+  assert.strictEqual(m.type('SAVE "X"'), 'Disk write protected\n' + OK);
+  m.readOnly = false;
+  // full: 713 KB
+  m.type('NEW', '10 CLEAR 1000:MAXFILES=2:OPEN "BIG" AS #1:FIELD #1,255 AS A$:LSET A$=STRING$(255,"x")', '20 PUT #1,2800', '30 OPEN "TWO" FOR OUTPUT AS #2', '40 FOR I=1 TO 100:PRINT#2,STRING$(200,"y"):NEXT');
+  assert.strictEqual(m.type('RUN'), 'Disk full in 40\n' + OK);
+  const f = checkDisk(m.type('CLOSE') && m.disk);
+  assert.strictEqual(f.BIG.length, 2800 * 256);
+  assert.strictEqual(m.type('KILL "BIG"', 'SAVE "X"'), OK);
+  checkDisk(m.disk);
+  const none = started();
+  assert.strictEqual(none.type('FILES'), 'Illegal function call\n' + OK);
+});
+
+test('disk: a long program as text and back; lines in any order, a line that is no program', () => {
+  const m = onDisk();
+  let text = '';
+  for (let i = 1; i <= 120; i++) text += `${i * 10} A=A+${i}:IF A>100 THEN PRINT"line ${i}";CHR$(65+${i % 26}):GOSUB ${i * 10}\r\n`;
+  const disk = emptyDisk();
+  const b = Buffer.from(text + '\x1a', 'latin1'), put16 = (p, v) => { disk[p] = v; disk[p + 1] = v >> 8; };
+  // written by hand from cluster 2 on
+  disk.set(b, 14 * 512);
+  const n = Math.ceil(b.length / 1024);
+  for (let c = 2; c < 2 + n; c++) for (const s of [512, 2048]) { const v = c === n + 1 ? 0xfff : c + 1, p = s + c + (c >> 1); if (c & 1) { disk[p] = (disk[p] & 15) | ((v & 15) << 4); disk[p + 1] = v >> 4; } else { disk[p] = v; disk[p + 1] = v >> 8; } }
+  disk.set(Buffer.from('LONG    BAS'), 3584); put16(3584 + 26, 2); put16(3584 + 28, b.length);
+  m.disk = disk;
+  checkDisk(disk);
+  m.type('LOAD "LONG.BAS"', 'SAVE "OUT"', 'SAVE "OUT.TXT",A');
+  const f = checkDisk(m.disk);
+  assert.strictEqual(hex(f.OUT), 'ff' + hex(crunchProgram(latin(text))));
+  assert.strictEqual(f['OUT.TXT'].toString('latin1'), b.toString('latin1'));
+  m.type('NEW', 'OPEN "MIX" FOR OUTPUT AS #1', 'PRINT#1,"30 PRINT 3"', 'PRINT#1,"10 PRINT 1"', 'PRINT#1,"20 PRINT 2"', 'PRINT#1,"30 PRINT 4"', 'CLOSE');
+  assert.strictEqual(m.type('RUN "MIX"'), ' 1\n 2\n 4\n' + OK);
+  m.type('OPEN "BAD" FOR OUTPUT AS #1', 'PRINT#1,"hello"', 'CLOSE');
+  assert.strictEqual(m.type('LOAD "BAD"'), 'Direct statement in file\n' + OK);
+  m.type('NEW', '10 PRINT "auto"', 'SAVE "AUTOEXEC.BAS"');
+  assert.strictEqual(started({ kind: 1, disk: m.disk }).screen()[1], 'auto');
+});
+
+test('cassette: CSAVE and CLOAD, text, BSAVE, a data file', () => {
+  const m = started({ tape: [] });
+  const back = () => { m.at = 0; };
+  m.type('10 PRINT "tape"', '20 GOTO 40', '40 END', 'CSAVE "PROG"', 'SAVE "TEXT"', 'POKE &HC000,99', 'BSAVE "CAS:CODE",&HC000,&HC010');
+  back();
+  assert.strictEqual(m.type('NEW', 'CLOAD "PROG"', 'LIST'), '10 PRINT "tape"\n20 GOTO 40\n40 END\n' + OK);
+  assert.strictEqual(m.type('NEW', 'LOAD "CAS:TEXT"', 'LIST'), '10 PRINT "tape"\n20 GOTO 40\n40 END\n' + OK);
+  assert.strictEqual(m.type('POKE &HC000,0', 'BLOAD "CAS:CODE"', 'PRINT PEEK(&HC000)'), ' 99\n' + OK);
+  m.tape = []; back();
+  m.type('NEW', '10 OPEN "CAS:DATA" FOR OUTPUT AS #1:FOR I=1 TO 200:PRINT#1,I:NEXT:CLOSE');
+  assert.strictEqual(m.type('RUN'), OK);
+  assert.strictEqual(m.tape.length, 24 + Math.ceil((9 * 5 + 90 * 6 + 101 * 7 + 1) / 256) * 264);
+  back();
+  assert.strictEqual(m.type('NEW', '10 OPEN "CAS:DATA" FOR INPUT AS #1', '20 IF EOF(1) THEN PRINT S:END', '30 INPUT#1,A:S=S+A:GOTO 20', 'RUN'), ' 20100\n' + OK);
+  // the memory below &HC000 only: the buffer lies in page 2, where our own memory is switched in
+  m.tape = []; back();
+  assert.strictEqual(m.type('NEW', '5 CLEAR 200,&HB000:MAXFILES=2', '10 OPEN "CAS:DATA" FOR OUTPUT AS #1:OPEN "LPT:" FOR OUTPUT AS #2', '20 FOR I=1 TO 60:PRINT#1,I:PRINT#2,I*2:NEXT:CLOSE', 'RUN'), OK);
+  back();
+  assert.strictEqual(m.type('NEW', '10 CLEAR 200,&HB000:OPEN "CAS:DATA" FOR INPUT AS #1:FOR I=1 TO 60:INPUT#1,A:S=S+A:NEXT:PRINT S', 'RUN'), ' 1830\n' + OK);
+  assert.strictEqual(m.printed.split('\r\n').length, 61);
+});
+
+test('printer: LPRINT, LLIST, LPOS', () => {
+  const m = started();
+  assert.strictEqual(m.type('10 PRINT 1', 'LLIST', 'LPRINT "abc",5', 'LPRINT "xy";', 'PRINT LPOS(0)'), ' 2\n' + OK);
+  assert.strictEqual(m.printed, '10 PRINT 1\r\nabc            5 \r\nxy');
+});
+
+test('CALL and _: the name is not changed, without a cartridge that knows it: Syntax error', () => {
+  const m = started();
+  assert.strictEqual(m.type('10 CALL FORMAT:_format("print")', 'LIST'), '10 CALL FORMAT:_FORMAT("print")\n' + OK);
+  assert.strictEqual(hex(m.mem.subarray(0x8005, m.w(0x8001) - 1)), hex(crunch('CALL FORMAT:_format("print")')));
+  assert.strictEqual(m.type('RUN'), 'Syntax error in 10\n' + OK);
+});
+
+// ---- other machines ----
+const PLACES = {
+  'BIOS in slot 3, memory in slot 0': { bios: '3', rom: '1', banks: '2', ram: '0', own: '1' },
+  'memory in an expanded slot': { ram: '3-2', own: '2' },
+  'all in expanded slots': { bios: '0-0', rom: '3-0', banks: '1-3', ram: '3-2', own: '2-1' },
+  'the ROM in the slot of the BIOS': { bios: '0-0', rom: '0-2', banks: '1', ram: '3', own: '2' },
+  'both ROMs in one slot, both memories in another': { bios: '0', rom: '1-1', banks: '1-3', ram: '3-0', own: '3-1' },
+  'everything in one slot': { bios: '2-0', rom: '2-1', banks: '2-2', ram: '2-3', own: '1' }
+};
+for (const [name, slots] of Object.entries(PLACES)) {
+  test('slots: ' + name, () => {
+    const m = onDisk({ slots });
+    // calls into both other banks, the BIOS, a file, a program in machine code: ld a,(4000h) is seen as the BIOS
+    m.type('10 PRINT SIN(1);VAL("12");HEX$(255):OPEN"X"FOR OUTPUT AS#1:PRINT#1,"file":CLOSE:OPEN"X"FOR INPUT AS#1:INPUT#1,A$:PRINT A$', '20 FOR I=0 TO 5:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000:A=USR(0):PRINT PEEK(&HD100)', '30 DATA &H3A,0,&H40,&H32,0,&HD1,&HC9', '40 PLAY "CDE":PRINT "end"');
+    m.type('20 FOR I=0 TO 6:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000:A=USR(0):PRINT PEEK(&HD100)');
+    const [bp, bs] = (slots.bios || '0').split('-').map(Number);
+    m.pages.get(`${bp}-${bs || 0}-1`).data[0] = 123;
+    assert.strictEqual(m.type('LIST 30'), '30 DATA &H3A,&H0,&H40,&H32,&H0,&HD1,&HC9\n'.replace(/&H0,/g, '0,') + OK);
+    m.log = '';
+    m.press(...Buffer.from('RUN'));
+    m.keys.push(13);
+    m.run(3e6, 997); m.run(3e6, 997);
+    assert.match(m.log, /\.8414709848079 {2}12 FF\nfile\n 123 *\nend\nOk\n/);
+    assert.strictEqual(checkDisk(m.disk).X.toString('latin1'), 'file\r\n\x1a');
+  });
+}
+
+test('a disk drive with its own ROM: sectors through the BIOS, its memory is not touched', () => {
+  const m = onDisk({ kind: 2, diskRom: true, slots: { ram: '3-0', own: '2' } });
+  assert.strictEqual(m.type('10 PRINT "rom"', 'SAVE "R.BAS"', 'NEW', 'RUN "R.BAS"'), 'rom\n' + OK);
+  m.type('10 ON KEY GOSUB 100:KEY(1) ON:PLAY "C":OPEN "F" FOR OUTPUT AS #1:PRINT#1,"x":CLOSE', 'RUN');
+  assert.deepStrictEqual(Object.keys(checkDisk(m.disk)), ['R.BAS', 'F']);
+  assert.ok(m.guarded());
+});
+
+// ---- the page: what was written goes back to the user ----
+vm.runInContext('Object.assign(api, { newDisk, diskFiles, diskForOurs, diskBack, tapeBack, tapeBlocks, hasAutoexec });', box);
+const { newDisk, diskFiles, diskForOurs, diskBack, tapeBack, tapeBlocks } = box.api;
+const same = (a, b, t) => assert.ok(Buffer.from(a).equals(Buffer.from(b)), t);
+
+test('page: a disk that nobody wrote to comes back unchanged, also when its programs were converted; a changed one keeps the other texts', () => {
+  const text = latin('10 PRINT "text"\r\n20 REM ' + 'x'.repeat(200) + '\r\n\x1a'), other = latin('10 PRINT 2\r\n\x1a');
+  const d = newDisk({ 'AUTOEXEC.BAS': text, 'B.BAS': other, 'DATA.TXT': latin('10 no program') });
+  assert.deepStrictEqual(Object.keys(checkDisk(d)), ['AUTOEXEC.BAS', 'B.BAS', 'DATA.TXT']);
+  const ours = diskForOurs(d);
+  assert.strictEqual(checkDisk(ours)['B.BAS'][0], 255);
+  assert.strictEqual(checkDisk(ours)['DATA.TXT'].toString(), '10 no program');
+  same(diskBack(d, ours), d);
+  const m = started({ kind: 1, disk: ours.slice() });
+  assert.strictEqual(m.screen()[1], 'text');
+  m.type('NEW', '10 PRINT 3', 'SAVE "B.BAS"', 'NAME "AUTOEXEC.BAS" AS "OLD.BAS"', 'SAVE "NEW.BAS",A');
+  const f = checkDisk(diskBack(d, m.disk));
+  same(f['OLD.BAS'], text);
+  assert.strictEqual(hex(f['B.BAS']), 'ff' + hex(crunchProgram(latin('10 PRINT 3\n'))));
+  assert.strictEqual(f['NEW.BAS'].toString('latin1'), '10 PRINT 3\r\n\x1a');
+  assert.deepStrictEqual(Object.keys(diskFiles(m.disk)), Object.keys(checkDisk(m.disk)));
+  assert.strictEqual(newDisk({ BIG: new Uint8Array(714 * 1024) }), null);
+});
+
+test('page: a tape comes back with its own blocks and the new ones; CLOAD with a name passes short blocks', () => {
+  const tape = basicTape(latin('10 PRINT "tape"\r\n')), ours = tapeForOurs(tape);
+  same(tapeBack(tape, ours), tape);
+  const m = started({ kind: 0, tape: [...ours] });
+  m.type('20 PRINT "more"', 'CSAVE "TWO"');
+  const back = tapeBack(tape, Uint8Array.from([...m.tape, ...Array(100).fill(0)]));
+  same(back.subarray(0, tape.length), tape);
+  assert.strictEqual(tapeBlocks(back).length, 4);
+  // the emulator does not put its marks at multiples of 8: the first file is followed at once by the second
+  const short = [...ours.slice(0, 24), ...ours.slice(24, 24 + 8 + 15), ...back.slice(tape.length)];
+  const other = started({ tape: short });
+  other.step8 = 1;
+  assert.strictEqual(other.type('CLOAD "TWO"', 'LIST'), '10 PRINT "tape"\n20 PRINT "more"\n' + OK);
+});
+
+test('CLEAR with little memory; BLOAD ,R of a program that comes back', () => {
+  const m = started({ tape: [] });
+  assert.strictEqual(m.type('10 CLEAR 10,&H8310', '20 OPEN "GRP:" AS 1:PRINT "ok"', 'RUN'), 'ok\n' + OK);
+  assert.strictEqual(m.type('CLEAR 200,&HF380', 'NEW', '10 CLEAR 10,&H8310:OPEN "CAS:X" FOR OUTPUT AS #1', 'RUN'), 'Out of memory in 10\n' + OK);
+  assert.strictEqual(m.type('CLEAR 200,&HF380', 'NEW', '10 CLEAR 10,&H8100', 'RUN'), 'Out of memory in 10\n' + OK);
+  const d = onDisk();
+  d.type('POKE &HC000,&H3E:POKE &HC001,77:POKE &HC002,&H32:POKE &HC003,0:POKE &HC004,&HD0:POKE &HC005,&HC9:BSAVE "M",&HC000,&HC005', 'NEW');
+  assert.strictEqual(d.type('10 POKE &HD000,0:BLOAD "M",R:PRINT PEEK(&HD000)', '20 PRINT "back"', 'RUN'), ' 77\nback\n' + OK);
+});
+
+test('slots: the program lies in the slot of page 3, although the BIOS chose another memory for page 2', () => {
+  for (const slots of [{}, { ram: '3-2', own: '3-0' }, { ram: '3-0', own: '1-1', banks: '1-2' }]) {
+    const m = started({ slots, first: true });
+    assert.strictEqual(m.type('10 PLAY "C":PRINT "x"', 'RUN'), 'x\n' + OK);
+    assert.strictEqual((m.a8 >> 4) & 3, m.a8 >> 6);
+    assert.strictEqual((m.sub[3] >> 4) & 3, slots.ram ? +slots.ram[2] : 0);
+  }
+});
+
+test('PLAY: a note lasts as long with 60 interrupts in a second as with 50', () => {
+  for (const [byte, ticks] of [[0x80, 25], [0x91, 25], [0, 30], [0x11, 30]]) {
+    const m = started();
+    m.pages.get('0-0-0').data[0x2b] = byte;
+    assert.strictEqual(m.type('PLAY "T120L4C"'), OK);
+    assert.deepStrictEqual([...m.pages.get('2-0-2').data.subarray(0, 3)], [3, ticks, 0]); // the first packet: a note, its length
+  }
+});
+
+test('counts, jumps and whole numbers: the short ways of fast.s end where the long ones do', () => {
+  const run = (...l) => started().type(...l, 'RUN');
+  assert.strictEqual(run('10 FOR I=1 TO 2:FOR J%=3 TO 1 STEP -1:PRINT I;J%;:NEXT J%,I:PRINT I;J%'), ' 1  3  1  2  1  1  2  3  2  2  2  1\n 3  0\n' + OK);
+  assert.strictEqual(run('10 FOR I=32766 TO 32767:PRINT I;:NEXT:PRINT I'), ' 32766  32767  32768\n' + OK);
+  assert.strictEqual(run('10 FOR I=1 TO 3:I=I+.5:PRINT I;:NEXT:PRINT I'), ' 1.5  3  4\n' + OK);
+  assert.strictEqual(run('10 FOR I=1 TO 9:FOR J=1 TO 9:NEXT I:PRINT I:NEXT J'), ' 10\nNEXT without FOR in 10\n' + OK);
+  assert.strictEqual(run('10 GOSUB 30:GOSUB 30:PRINT "x"', '20 GOTO 40', '30 PRINT "s";:RETURN', '40 RETURN'), 'ssx\nRETURN without GOSUB in 40\n' + OK);
+  assert.strictEqual(run('10 GOSUB 10'), 'Out of memory in 10\n' + OK);
+  assert.strictEqual(run('10 A=1:FOR I=1 TO 2:IF A THEN IF I=1 THEN 20 ELSE PRINT "e" ELSE PRINT "n"', '20 PRINT I;:NEXT'), ' 1 e\n 2\n' + OK);
+  assert.strictEqual(run('10 IF 0 THEN PRINT ":ELSE":IF 1 THEN 10 ELSE 10 ELSE PRINT "y"', '20 IF 1 GOTO 30 ELSE 10', '30 IF 1,THEN PRINT "z"'), 'y\nz\n' + OK);
+  assert.strictEqual(run('10 PRINT 200*200;-181*181;-1*-32768!;256*128;-256*127;-256*128;0*-5', '20 PRINT 30000+30000;-30000-30000;-32768!-1;5 OR 2;7 AND -2;6 MOD 4'), ' 40000 -32761  32768  32768 -32512\n-32768  0\n 60000 -60000 -32769  7  6  2\n' + OK);
+  assert.strictEqual(run('10 PRINT -30000<30000;30000>-30000;2=>2;2><2;1=<0;NOT 1=2;"a"+"b"="ab"'), '-1 -1 -1  0  0 -1 -1\n' + OK);
+});
+
+test('the functions are right to the 14th digit', () => {
+  const ONE = 10n ** 60n, times = (a, b) => a * b / ONE;
+  const exp = (x) => { let t = ONE, r = ONE; for (let i = 1n; t; i++) { t = times(t, x) / i; r += t; } return r; };
+  const tan = (x) => { let t = ONE, i = 1n, a = 0n, b = 0n; for (let k = 0; t; k++, i++) { if (k & 1) a += k & 2 ? -t : t; else b += k & 2 ? -t : t; t = times(t, x) / i; } return a * ONE / b; };
+  const root = (x) => { let r = ONE * 10n ** 7n; for (let n = ONE * 10n ** 6n; n < r;) { r = n; n = (r + x * ONE / r) / 2n; } return r; };
+  const wave = (x, odd) => { let t = ONE, r = 0n; for (let k = 0; t; k++) { if ((k & 1) === odd) r += k & 2 ? -t : t; t = times(t, x) / BigInt(k + 1); } return r; };
+  const ln = (x) => { let y = BigInt(Math.round(Math.log(Number(x) / 1e60) * 1e15)) * 10n ** 45n; for (let i = 0; i < 4; i++) { const e = exp(y); y += 2n * (x - e) * ONE / (x + e); } return y; };
+  const atn = (x) => { let y = BigInt(Math.round(Math.atan(Number(x) / 1e60) * 1e15)) * 10n ** 45n; for (let i = 0; i < 5; i++) { const n = wave(y, 1), c = wave(y, 0); y += times(times(x, c) - n, c); } return y; };
+  const m = started();
+  const value = (t) => { const q = m.type('PRINT ' + t).match(/^([ -])(\d*)\.?(\d*)(?:E([+-]\d+))?/); return BigInt(q[1] + '1') * BigInt(q[2] + q[3]) * 10n ** BigInt(60 - q[3].length + +(q[4] || 0)); };
+  const size = (v) => (v < 0n ? -v : v);
+  let off = 0, all = 0;
+  for (const [name, fn, list] of [['EXP', exp, [1, 2, -1, 0.5, 0.05, 3.7, 10, -10, 40.123, -0.35]], ['TAN', tan, [1, 0.5, 0.05, 0.0641, 0.78, 0.79, 1.5, 1.6, -1, 3, 10, 22]], ['SQR', root, [2, 3, 5, 0.1, 0.5, 10, 99, 0.012345, 12345.678, 1e10]],
+    ['SIN', (x) => wave(x, 1), [1, 0.5, 0.01, 1.57, 2, 3, 6, 10, -4, 31]], ['COS', (x) => wave(x, 0), [1, 0.5, 0.01, 1.5, 2, 3, 6, 10, -4, 31]],
+    ['LOG', ln, [2, 3, 10, 0.5, 0.01, 0.9, 1.1, 1.001, 1234.5, 1e10]], ['ATN', atn, [1, 0.5, 0.01, 2, 10, 100, -1, 0.1, 0.9, 1.1]]]) {
+    for (const x of list) {
+      const want = fn(BigInt(Math.round(x * 1e6)) * 10n ** 54n), got = value(`${name}(${x})`);
+      const unit = 10n ** BigInt(size(want).toString().length - 14);
+      assert.ok(size(got - want) <= unit, `${name}(${x}): ${got} ${want}`);
+      all++; if (2n * size(got - want) > unit) { off++; if (process.env.SHOW) console.log(name, x, got, want); }
+    }
+  }
+  assert.ok(off <= 8, `${off} of ${all} are not the nearest number`);
+  assert.strictEqual(m.type('PRINT EXP(1);TAN(1);SQR(2)'), ' 2.718281828459  1.5574077246549\n 1.4142135623731\n' + OK);
+  assert.strictEqual(m.type('PRINT SQR(0);SQR(144);SQR(1E-30);SQR(.25);EXP(0);TAN(0);EXP(-200)'), ' 0  12  1E-15  .5  1  0  0\n' + OK);
+  assert.strictEqual(m.type('PRINT EXP(146)'), 'Overflow\n' + OK);
+});
+
+test('powers: 14 digits, the last one may be the next one; whole powers, zero and negative numbers', () => {
+  const m = started();
+  assert.strictEqual(m.type('PRINT 2^.5;10^2.5'), ' 1.4142135623731  316.22776601684\n' + OK);
+  assert.strictEqual(m.type('PRINT 0^0;0^2;(-2)^3;(-2)^2;2^-1;4^.5;2^10'), ' 1  0 -8  4  .5  2  1024\n' + OK);
+  assert.strictEqual(m.type('PRINT (-2)^.5'), 'Illegal function call\n' + OK);
+  assert.strictEqual(m.type('PRINT 0^-1'), 'Division by zero\n' + OK);
+  assert.strictEqual(m.type('PRINT 10^70'), 'Overflow\n' + OK);
+});
+
+test('CIRCLE draws the wanted part of the circle only', () => {
+  const at = (args, points) => {
+    const m = started(); m.cls = () => {};
+    m.type('10 SCREEN2:CLS:CIRCLE(100,90),40,15' + args + ':A$=""');
+    points.forEach(([x, y], i) => m.type(`${20 + i} A$=A$+STR$(-(POINT(${x},${y})=15))`));
+    m.type('90 SCREEN0:PRINT A$'); return m.type('RUN').match(/( [01])+/)[0].replace(/ /g, '');
+  };
+  const round = [[140, 90], [100, 50], [60, 90], [100, 130]];    /* right, top, left, bottom */
+  assert.strictEqual(at('', round), '1111');
+  assert.strictEqual(at(',.2,3', round), '0100');
+  assert.strictEqual(at(',3,.2', round), '1011');
+  assert.strictEqual(at(',,1', [[140, 90], [100, 50], [128, 118]]), '100');
+  assert.strictEqual(at(',.1,3,.5', [[100, 70], [100, 50], [140, 90]]), '100');
+  assert.strictEqual(at(',.1,3,2', [[100, 50], [80, 90], [120, 90]]), '100');
+  assert.strictEqual(at(',-1.5708,-3.1416', [[100, 70], [80, 90], [100, 110], [120, 90]]), '1100');
+});

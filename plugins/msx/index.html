@@ -50,23 +50,31 @@ window.openInEmulator = async function (launch) {
     const game = launch.files[0] || { name: 'BASIC.bas' };
     // the core looks at the extension only
     const basic = /\.bas$/i.test(game.name);
-    const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom').replace(/\.bas$/i, '.cas');
-    const data = empty ? new Uint8Array(CAS) : basic ? basicTape(await get(game.url)) : await get(game.url);
+    const file = empty ? null : await get(game.url);
+    // our own BASIC has a disk for a program and for the command line, so that it can write files; a program that is too long for it comes from a tape
+    const made = empty ? newDisk() : basic && !launch.bios ? newDisk({ 'AUTOEXEC.BAS': file }) : null;
+    const rom = '/content/' + game.name.replace(/\.rom$/i, '.rom').replace(/\.bas$/i, made ? '.dsk' : '.cas');
+    const data = made || (basic ? basicTape(file) : file);
     put(rom, data);
-    const disk = /\.dsk$/i.test(game.name);
-    const tape = empty ? ['RUN\r'] : /\.cas$/i.test(rom) ? tapeCommands(data) : [];
+    opened = rom;
+    const disk = !!made || /\.dsk$/i.test(game.name);
+    const tape = /\.cas$/i.test(rom) ? tapeCommands(data) : [];
     if (!tape) throw new Error('this is not a cassette of the MSX');
     if (disk && !isMsxDisk(data)) throw new Error('this is not a disk of the MSX (Amstrad CPC and Spectrum +3 disks have the same extension)');
     const ours = empty || ((disk || tape.length > 0) && !launch.bios);
     if (ours) {
-      put(rom, empty ? data : disk ? diskForOurs(data) : tapeForOurs(data));
-      const b = await get('basic.rom');
-      b[0x4020] = empty ? 2 : disk ? 1 : 0;
+      const image = disk ? diskForOurs(data) : tapeForOurs(data), b = await get('basic.rom');
+      if (!disk) tapeLength = image.length;
+      put(rom, disk ? image : marked(image));
+      b[0x4020] = !disk ? 0 : hasAutoexec(data) ? 1 : 3;
+      left = disk ? () => diskLeft(image, (now) => diskBack(data, now), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
       put(HOME + '/system/Machines/MSX/cbios.rom', cbiosForOurs(files[SYSTEM.indexOf('Machines/MSX - C-BIOS/cbios_main_msx1.rom')]));
       put(HOME + '/system/Machines/MSX/config.ini', OUR_MACHINE);
     } else if (disk || tape.length) {
+      if (!disk) { put(rom, marked(data)); tapeLength = data.length; }
+      left = disk ? () => diskLeft(data, (now) => now, null, game.name) : () => tapeLeft(data, (now) => now, basic ? game.name.replace(/\.bas$/i, '.cas') : game.name);
       const bios = biosWithCommands(await get(launch.bios), tape);
       if (!bios) throw new Error('the selected BIOS is not one of an MSX with BASIC (32 KB)');
       put(HOME + '/system/Machines/MSX/bios.rom', bios);
@@ -89,8 +97,12 @@ window.openInEmulator = async function (launch) {
     Module.callMain(['-v', rom, '-c', HOME + '/retroarch.cfg']);
     canvas.focus();
     window.__emuStarted = true;
-    msg.textContent = empty ? 'Type a program or a command, for example PRINT 2+2' : tape.length ? (basic ? 'The program' : 'The tape') + ' starts by itself. Arrows and Space: play' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
-    setTimeout(() => { msg.style.opacity = 0; }, 6000);
+    msg.textContent = empty ? 'Type a program or a command, for example PRINT 2+2' : basic ? 'The program starts by itself. Arrows and Space: play' : tape.length ? 'The tape starts by itself. Arrows and Space: play. Ctrl+Home: the tape to its start' : disk ? 'The disk starts by itself' + (ours ? '' : ' (if the date is asked, press Enter)') + '. Arrows and Space: play' : 'Arrows and Space: play';
+    // programs up to 0.1.956 close this window without asking for the written files
+    const old = left && /Commander\/0\.1\.(\d+)/.exec(navigator.userAgent);
+    const lost = old && +old[1] <= 956;
+    if (lost) msg.textContent += '. What you save here is lost when the window closes: update Alternate Commander to keep it';
+    setTimeout(() => { msg.style.opacity = 0; }, lost ? 15000 : 6000);
     for (let i = 0; i < tape.length && !ours; i++) { // BASIC is ready after its title
       await new Promise((r) => setTimeout(r, i ? 4000 : 8000));
       await press('F' + (i + 1));
@@ -101,6 +113,54 @@ window.openInEmulator = async function (launch) {
     msg.textContent = 'The game cannot be started: ' + (e && e.message ? e.message : e);
   }
 };
+// ---- what was written ----
+let left = null, opened = '';
+/**
+ * For the program around this page: the files that BASIC wrote or changed -> [{ name, data: Uint8Array, replaces }]; replaces = it is the opened file in its
+ * new state, otherwise a new file. Empty = nothing to save. It may be asked at any time.
+ */
+window.emuChanges = async () => (left ? left() : []);
+const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** a disk: the emulator writes into the file that it was given. made = the disk that this page made: only the files on it count */
+function diskLeft(image, back, made, name) {
+  const now = back(FS.readFile(opened));
+  if (!made) return equal(now, back(image)) ? [] : [{ name, data: now, replaces: true }];
+  if (!name) return equal(now, made) ? [] : [{ name: 'BASIC.dsk', data: now, replaces: false }];
+  const old = diskFiles(made), out = [];
+  for (const [n, data] of Object.entries(diskFiles(now))) if (!old[n] || !equal(old[n], data)) out.push(n === 'AUTOEXEC.BAS' ? { name, data, replaces: true } : { name: n, data, replaces: false });
+  return out;
+}
+/** a tape is only in the memory of the emulator: 32 bytes before its first block, which nothing reads, tell where */
+const MARK = new Uint8Array(32).map((_, i) => (i < 16 ? 0x40 + i : Math.floor(Math.random() * 256)));
+const marked = (d) => { const t = new Uint8Array(32 + d.length); t.set(MARK); t.set(d, 32); return t; };
+/** -> { data: the tape, at: the number of the word with the position } */
+function findTape(length) {
+  const b = HEAPU8, w = new Int32Array(b.buffer, 0, b.length >> 2);
+  for (let i = b.indexOf(0x40); i >= 0; i = b.indexOf(0x40, i + 1)) {
+    let k = 1;
+    while (k < 32 && b[i + k] === MARK[k]) k++;
+    if (k < 32) continue;
+    // the emulator has the position, the size, the address and the length of a mark side by side
+    for (let p = w.indexOf(i); p >= 0; p = w.indexOf(i, p + 1)) {
+      const size = w[p - 1], pos = w[p - 2];
+      if (w[p + 1] === CAS.length && size >= length + 32 && (size - length - 32) % 128 === 0 && pos >= 0 && pos <= size) return { data: b.slice(i + 32, i + size), at: p - 2, words: w };
+    }
+  }
+  return null;
+}
+function tapeLeft(image, back, name) {
+  const t = findTape(image.length);
+  return !t || equal(t.data, image) ? [] : [{ name, data: back(t.data), replaces: true }];
+}
+window.rewindTape = () => { const t = tapeLength && findTape(tapeLength); if (t) t.words[t.at] = 0; return !!t; };
+let tapeLength = 0;
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Home' || !e.ctrlKey || !window.rewindTape()) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  msg.textContent = 'The tape is at its start'; msg.style.opacity = 1;
+  setTimeout(() => { msg.style.opacity = 0; }, 2000);
+}, true);
 async function press(code) {
   for (const type of ['keydown', 'keyup']) {
     canvas.dispatchEvent(new KeyboardEvent(type, { key: code, code, bubbles: true, cancelable: true }));

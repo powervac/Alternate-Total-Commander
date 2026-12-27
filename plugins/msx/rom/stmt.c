@@ -3,10 +3,13 @@
 /* The statements. */
 #pragma codeseg CODE1
 #pragma constseg CODE1
-static u8 *evl[8]; static u8 trig; static u16 ivl, inext;
+static u8 *evl[8]; 
+#define trig B(0xFF4D)
+#define ivl W(0xFF4E)
+#define inext W(0xFF50)
 void restart(void); void run(void);
 /* the number + 80h, then the text */
-static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x97" "Line buffer overflow" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xbb" "File not OPEN" "\xbc" "Direct statement in file" "\xbd" "Bad file mode" "\xc4" "Disk write protected" "\xc5" "Disk I/O error";
+static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x97" "Line buffer overflow" "\xb2" "FIELD overflow" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xb8" "Bad file name" "\xb9" "Direct statement in file" "\xba" "Sequential I/O only" "\xbb" "File not OPEN" "\xbc" "Bad FAT" "\xbd" "Bad file mode" "\xbe" "Bad drive name" "\xbf" "Bad sector number" "\xc0" "File still open" "\xc1" "File already exists" "\xc2" "Disk full" "\xc3" "Too many files" "\xc4" "Disk write protected" "\xc5" "Disk I/O error" "\xc6" "Disk offline" "\xc7" "Rename across disk";
 
 /* ---- lines ---- */
 u8 *line(u16 n) {
@@ -24,21 +27,9 @@ static u8 *target(void) {
   *tp = 0x0D; W(tp + 1) = (u16)p; tp += 3; linked = 1; /* the next time without a search */
   return p;
 }
-static u8 jump;                          /* tp is at the start of a statement */
+u8 jump;                          /* tp is at the start of a statement */
 static void go(u8 *p) { if (!p) error(8); ln = p; tp = p + 4; jump = 1; }
-u8 skiptok(void) {
-  u8 c = *tp++;
-  switch (c) {
-    case '"': while (*tp && *tp != '"') tp++; if (*tp) tp++; break;
-    case 0x0B: case 0x0C: case 0x0D: case 0x0E: case 0x1C: tp += 2; break;
-    case 0x0F: case 0xFF: tp++; break;
-    case 0x1D: tp += 4; break;
-    case 0x1F: tp += 8; break;
-    case 0x8F: while (*tp) tp++; break;
-    case 0x84: while (*tp && *tp != ':') { if (*tp == '"') { tp++; while (*tp && *tp != '"') tp++; if (!*tp) break; } tp++; } break;
-  }
-  return c;
-}
+u8 skiptok(void);                        /* fast.s: one token */
 static void skipline(void) { while (*tp) skiptok(); }
 
 /* ---- the stack of FOR and GOSUB ---- */
@@ -49,14 +40,18 @@ void clearvars(void) {
   arytab = strend = vartab;
   strp = strtop; sst_n = 0;
   cs = (u8 *)(basesp - CSTACK);
-  errtp = 0; inerr = 0; dp = (u8 *)0x8000; ev_on = ev_str = 0; ivl = 0; kon = kpend = kstr = 0; fkind = 0; grpch = nulch = 0;
+  errtp = 0; inerr = 0; dp = (u8 *)0x8000; ev_on = ev_str = 0; ivl = 0; kon = kpend = kstr = 0;
   for (i = 0; i < 10; i++) evk[i] = 0;
   plinit();
   for (i = 0; i < 26; i++) deft[i] = DBL;
   for (i = 0; i < 7; i++) B(0xF858 + i) = rnd0[i];
 }
 void layout(void) {
-  strtop = himem; strbot = himem - strsize;
+  strtop = RECBUF(disk ? maxf : 1); strbot = strtop - strsize;
+  if (!disk) {
+    secbuf = strtop;
+    if (strbot < vartab + CSTACK + 60) { secbuf = 0; strtop = himem; strbot = strtop - strsize; } /* CLEAR left little memory: no files with data on the tape */
+  }
   if (strsize > 0x6000 || strbot < vartab + CSTACK + 60) error(7);
   basesp = (u16)strbot;
   clearvars();
@@ -99,7 +94,8 @@ static void s_for(void) {
   else { __builtin_memcpy(cs + 4, lim, 8); __builtin_memcpy(cs + 12, step, 8); }
   W(cs + 20) = (u16)tp; W(cs + 22) = (u16)ln;
 }
-static void s_next(void) {
+/* NEXT that is not a count in whole numbers (fast.s) */
+void next2(void) {
   static u8 *p; static u8 more;
   for (;;) {
     p = 0; more = 0;
@@ -140,22 +136,16 @@ again:
 }
 
 /* ---- statements ---- */
-static void s_if(void) {
-  static u8 c, nest, yes;
-  ex();
+void s_let(void); u8 toelse(void);            /* fast.s */
+/* IF behind its expression; the usual case is done in fast.s: a true whole number, then THEN */
+void if2(void) {
+  static u8 c, yes;
+  if (jump) { go(target()); return; }                  /* fast.s has seen THEN and a line number */
   if (a.t == STR) error(13);
   yes = a.t == INT ? a.u.i != 0 : DAC[0] != 0;
   have(',');
   if (!have(0xDA) && ch() != 0x89) syn();
-  if (!yes) {
-    nest = 0;
-    for (;;) {
-      if (!*tp) return;
-      c = skiptok();
-      if (c == 0x8B) nest++;
-      if (c == 0xA1) { if (!nest) break; nest--; }
-    }
-  }
+  if (!yes && !toelse()) return;
   c = ch();
   if (c == 0x0E || c == 0x0D) go(target());
   jump = 1;
@@ -208,26 +198,27 @@ static u8 getline(void) {
 }
 /* INPUT #n and LINE INPUT #n */
 static void fileinput(u8 whole) {
-  u8 *p; u8 t; static u8 n, c, q;
-  if (evb() + 1 != fkind) error(59);
+  u8 *p; u8 t; static u8 n, c, q, file;
+  file = evb();
   need(',');
   do {
     p = var(1); t = vt; n = 0; q = 0;
+    finsel(file);
     if (whole && t != STR) error(13);
     if (fend) error(55);
     if (!whole) {
-      do c = fget(); while (!fend && (c == ' ' || c == 13 || c == 10));
+      do c = fgetc_(); while (!fend && (c == ' ' || c == 13 || c == 10));
       if (c == '"' && t == STR) q = 1; else if (c > ' ') lbuf[n++] = c;
       if (c == ',') { n = 0; goto got; }
     }
     while (!fend && n < 250) {
-      c = fget();
+      c = fgetc_();
       if (q) { if (c == '"') { q = 2; break; } }
-      else if (c == 13) { if (!fend && fpeek == 10) fget(); break; }
+      else if (c == 13) { if (!fend && fpeek == 10) fgetc_(); break; }
       else if (!whole && (c == ',' || (c == ' ' && t != STR))) break;
       if (c != 10 || whole) lbuf[n++] = c;
     }
-    if (q == 2) while (!fend && (fpeek == ' ' || fpeek == ',' || fpeek == 13 || fpeek == 10)) { c = fget(); if (c == ',' || (c == 13 && fpeek != 10) || c == 10) break; }
+    if (q == 2 || (c == ' ' && t != STR)) while (!fend && (fpeek == ' ' || fpeek == ',' || fpeek == 13 || fpeek == 10)) { c = fgetc_(); if (c == ',' || (c == 13 && fpeek != 10) || c == 10) break; }
 got:
     if (t == STR) { newstr(n); __builtin_memcpy(a.u.s.p, lbuf, n); } else val(lbuf, lbuf + n);
     store(p, t);
@@ -256,7 +247,7 @@ again:
   if (*q) outs("?Extra ignored\r\n");
 }
 static void outstr(void) { u8 i, n = a.u.s.n; u8 *p = a.u.s.p; for (i = 0; i < n; i++) out(p[i]); }
-static u8 column(void) { return chan ? (gx >> 3) : CSRX - 1; }
+static u8 column(void) { return !chan ? CSRX - 1 : chan == 1 ? gx >> 3 : chan == 2 ? LPTPOS : pcol; }
 static void using(void) {
   u8 *f, *e, *p; u8 any, open = 0; u8 more = 1;
   evs(); f = a.u.s.p; e = f + a.u.s.n; need(';');
@@ -288,17 +279,10 @@ static void using(void) {
   sst_n--;
   if (!open) nl();
 }
-/* the number of an open file for output -> 1 = GRP:, 2 = LPT:, 0 = CRT: */
-static u8 channel(void) {
-  static u8 n;
-  n = evb(); if (n > 15) error(52);
-  if (n + 1 == fkind) error(61);
-  return grpch >> n & 1 ? 1 : nulch >> n & 1 ? 2 : 0;
-}
 static void s_printc(void);
 static void s_print(void) {
   chan = 0;
-  if (have('#')) { chan = channel(); if (ch() && *tp != ':') need(','); }
+  if (have('#')) { static u8 n; n = evb(); chan = fchan(n); if (ch() && *tp != ':') need(','); }
   s_printc();
 }
 static void s_printc(void) {
@@ -378,12 +362,13 @@ static void s_dim(void) {
     newary(t, name, n, x);
   } while (have(','));
 }
+static void relayout(void) { static u8 *keep; keep = tp; layout(); tp = keep; restart(); }
 static void s_clear(void) {
   static u8 c;
   c = ch();
   if (c && c != ':') { strsize = evu(); if (have(',')) himem = (u8 *)evu(); }
-  { static u8 *keep; keep = tp; layout(); tp = keep; }
-  restart();
+  closeall();
+  relayout();
 }
 static void s_poke(void) { u16 ad = evu(); need(','); B(ad) = evb(); }
 static void s_out(void) {
@@ -395,13 +380,6 @@ static void s_out(void) {
     ld a, (_ra)
     out (c), a
   __endasm;
-}
-static void s_let(void) {
-  u8 *p, *b; u8 t;
-  b = strend;
-  p = var(1); t = vt;
-  need(0xEF); ex();
-  store(p, t);
 }
 static void s_midlet(void) {
   u8 *p; u8 n = 255, i, k; int s;
@@ -431,7 +409,13 @@ static void s_locate(void) {
   if (y > 24) y = 24;
   rhl = (x << 8) | y; bios(0xC6);
 }
-static void fetch(void) { if (!loadprog()) { tp = zero; ln = 0; error(0); } vartab = strend; linked = 0; }
+static void fetch(void) {
+  static u8 k;
+  k = loadprog();
+  if (!k) { tp = zero; ln = 0; error(0); }
+  if (k == 2) textload(0);
+  vartab = strend; linked = 0;
+}
 /* LOAD, CLOAD: only with ,R the program starts */
 static void s_load(void) {
   fetch(); layout();
@@ -443,8 +427,8 @@ static void s_load(void) {
 static void s_run(void) {
   static u8 c;
   c = ch();
-  if (c == 0x0E || c == 0x0D) { static u8 *p; p = target(); if (!p) error(8); clearvars(); go(p); restart(); }
-  if (c && c != ':') fetch();
+  if (c == 0x0E || c == 0x0D) { static u8 *p; p = target(); if (!p) error(8); closeall(); clearvars(); go(p); restart(); }
+  if (c && c != ':') fetch(); else closeall();
   layout();
   go((u8 *)0x8001);
   if (!W(0x8001)) error(0);
@@ -457,23 +441,6 @@ static void s_resume(void) {
   if (c == 0x83) { tp = errt; ln = errln; while (*tp && *tp != ':') skiptok(); return; }
   if ((c == 0x0E && W(tp + 1)) || c == 0x0D) { go(target()); return; }
   tp = errt; ln = errln; jump = 1;
-}
-static void s_open(void) {
-  static u8 k, n, mode; static u8 *keep;
-  keep = tp; evs(); k = 0;
-  if (a.u.s.n > 3 && a.u.s.p[a.u.s.n < 5 ? a.u.s.n - 1 : 3] == ':') k = a.u.s.p[0] & 0xDF;
-  mode = 0;
-  if (have(0x82)) { mode = ch(); tp++; if (mode == 0x9C) { need(0xB3); } else if (mode == 'A') { need('P'); need('P'); need(0x81); } else if (mode != 0x85) syn(); }
-  need('A'); need('S'); have('#'); n = evb();
-  if (n > 15) error(52);
-  if (have(0xFF)) { need(0x92); need(0xEF); evb(); }   /* LEN = */
-  if (k == 'G') { grpch |= (u16)1 << n; return; }
-  if (k == 'L') { nulch |= (u16)1 << n; return; }
-  if (k == 'C' && CFG) return;
-  if (mode != 0x85) error(68);                         /* disks can only be read */
-  if (fkind) error(54);
-  { static u8 *end; end = tp; tp = keep; openfile(); tp = end; }
-  fkind = n + 1;
 }
 static void s_key(void) {
   u8 c = ch();
@@ -500,15 +467,12 @@ static void breakin(void) {
   error(0);
 }
 
-static void stmt(void) {
-  u8 c = ch();
-  if (c >= 'A' && c <= 'Z') { s_let(); return; }
-  tp++;
+/* run() of fast.s does LET and NEXT itself; tp is behind c */
+void stmt2(u8 c) {
   switch (c) {
-    case 0x81: error(0);
+    case 0x81: closeall(); error(0);
     case 0x90: if (ch() && *tp != ':' && *tp != 0xA1) { evset(7); return; } breakin();
     case 0x82: s_for(); return;
-    case 0x83: s_next(); return;
     case 0x84: tp--; skiptok(); return;
     case 0x85: s_input(0); return;
     case 0x86: s_dim(); return;
@@ -516,7 +480,6 @@ static void stmt(void) {
     case 0x88: s_let(); return;
     case 0x89: go(target()); return;
     case 0x8A: s_run(); return;
-    case 0x8B: s_if(); return;
     case 0x8C: if (ch() == 0x0E || *tp == 0x0D) { static u8 *p; p = target(); if (!p) error(8); dp = p - 1; } else dp = (u8 *)0x8000; return;
     case 0x8D: { static u8 *p; p = target(); gosub(p, 0); return; }
     case 0x8E: s_return(); return;
@@ -530,6 +493,19 @@ static void stmt(void) {
     case 0xA9: s_auto(); return;
     case 0xAA: s_renum(); return;
     case 0xB7: s_files(); return;
+    case 0xBB: chan = 2; s_files(); chan = 0; return;
+    case 0x9A: savelinks(); s_csave(); return;
+    case 0xBA: savelinks(); s_save(); return;
+    case 0xB6: s_merge(); return;
+    case 0xB1: s_field(); return;
+    case 0xB2: s_get(); return;
+    case 0xB8: s_lset(0); return;
+    case 0xB9: s_lset(1); return;
+    case 0xD0: s_bsave(); return;
+    case 0xD3: s_name(); return;
+    case 0xD4: s_kill(); return;
+    case 0xD6: s_copy(); return;
+    case 0xCA: case '_': s_call(); return;
     case 0x95: s_on(); return;
     case 0x96: { static u8 p, m, x; p = evb(); need(','); m = evb(); x = 0; if (have(',')) x = evb(); do { a.t = INT; rbc = p;
       __asm
@@ -561,15 +537,10 @@ static void stmt(void) {
     case 0xAE: s_deft(DBL); return;
     case 0xAF: if (have(0x85)) s_input(1); else s_line(); return;
     case 0xB0: s_open(); return;
-    case 0xB4: {                                       /* CLOSE */
-      static u8 n;
-      if (!ch() || *tp == ':') { fkind = 0; grpch = nulch = 0; return; }
-      do { have('#'); n = evb(); if (n > 15) error(52); if (n + 1 == fkind) fkind = 0; grpch &= ~((u16)1 << n); nulch &= ~((u16)1 << n); } while (have(','));
-      return;
-    }
+    case 0xB4: s_close(); return;
     case 0x9D: chan = 2; s_printc(); return;
-    case 0x9E: while (ch() && *tp != ':') skiptok(); return;
-    case 0xB3: s_put(); return;
+    case 0x9E: chan = 2; s_list(); return;
+    case 0xB3: if (ch() == 0xC7) s_put(); else s_putrec(); return;
     case 0xBC: s_circle(); return;
     case 0xBD: s_color(); return;
     case 0xBE: s_draw(); return;
@@ -585,7 +556,7 @@ static void stmt(void) {
     case 0xC8: { static u8 r; need('('); r = evb(); need(')'); need(0xEF); rbc = r; rbc |= evb() << 8; bios(0x47); return; }
     case 0xCB: need(0xEF); JIFFY = evu(); return;
     case 0xCC: s_key(); return;
-    case 0xCD: need(0xB7); need(0xEF); evb(); return;
+    case 0xCD: s_maxfiles(); relayout();
     case 0xCE: if (ch() == 0x95 || *tp == 0xEB) tp++; return;
     case 0xCF: s_bload(); return;
     case 0xD8: s_locate(); return;
@@ -599,7 +570,7 @@ static void stmt(void) {
   syn();
 }
 
-static void events(void) {
+void events(void) {
   static u8 i, m;
   if (ev_on & 32 && ivl && (int)(JIFFY - inext) >= 0) { inext += ivl; if (!(ev_str & 32) && evl[5]) { ev_str |= 32; gosub(evl[5], 6); return; } }
   if (ev_on & 64 && !(ev_str & 64) && B(0xF3E7) & 0x20 && evl[6]) { ev_str |= 64; gosub(evl[6], 7); return; }
@@ -608,7 +579,7 @@ static void events(void) {
     if (!(raf >> 8)) trig &= ~m; else if (!(trig & m) && !(ev_str & m)) { trig |= m; ev_str |= m; gosub(evl[i], i + 1); return; }
   }
 }
-static void keyevent(void) {
+void keyevent(void) {
   static u8 i; static u16 m;
   for (i = 0, m = 1; i < 10; i++, m <<= 1) if (kpend & ~kstr & m) {
     kpend &= ~m;
@@ -617,35 +588,12 @@ static void keyevent(void) {
   }
 }
 /* STOP waits for the next STOP, CTRL+STOP ends the program or calls ON STOP */
-static u8 stopkey(void) {
+u8 stopkey(void) {
   if (B(0xFC9B) == 4 && !brk) { B(0xFC9B) = 0; while (!B(0xFC9B)); if (B(0xFC9B) == 4) { B(0xFC9B) = 0; return 0; } }
   B(0xFC9B) = 0; brk = 0;
   if (ev_on & 128 && evl[7]) { if (!(ev_str & 128)) { ev_str |= 128; gosub(evl[7], 8); return 1; } return 0; }
   breakin();
   return 0;
-}
-
-void run(void) {
-  static u8 c;
-  for (;;) {
-    c = ch();
-    if (c == ':') { tp++; continue; }
-    if (!c) {
-      if (!ln || !W(tp + 1)) error(0);
-      ln = tp + 1; tp += 5;
-      continue;
-    }
-    if ((B(0xFC9B) || brk) && stopkey()) continue;
-    if (!ln) kpend = 0;
-    else if (ev_on & 127) { static u8 *was; was = tp; events(); if (was != tp) continue; }
-    if (kpend) { static u8 *was; was = tp; keyevent(); if (was != tp) continue; }
-    st = tp; sst_n = 0; jump = 0;
-    stmt();
-    if (brk) { tp = st; stopkey(); continue; }          /* INPUT was broken off: CONT asks again */
-    if (jump) continue;
-    c = ch();
-    if (c && c != ':' && c != 0xA1) syn();
-  }
 }
 
 /* error(n) comes here with an empty stack; 0 = the end of the program */
@@ -668,9 +616,36 @@ void errentry(void) {
 }
 
 static const char fkeys[] = "color |auto |goto |list |run\r|color 15,4,4\r|cload\"|cont\r|list.\r|\x0crun\r|";
+/* the slots with our other banks and with 16 KB of memory of our own */
+extern u8 pbk[2], prom[2], pram[2], pown[2], cf1, cf2; u16 try1(void); u8 try2(void);
+static u8 findslot(u8 mem) {
+  u8 p, s, x; u8 *q;
+  q = mem ? pown : pbk;
+  for (p = 0; p < 4; p++) for (s = 0; s < 4; s++) {
+    x = B(0xFCC1 + p) & 0x80;
+    if (s && !x) break;
+    q[0] = p * 0x55; q[1] = s * 0x55;
+    if (mem) {
+      if (q[0] == pram[0] && q[1] == pram[1]) continue;
+      cf2 = x; x = try2(); cf2 = q[0] == pram[0]; /* the same slot: other subslots */
+    } else { cf1 = x; x = try1() == 0x4250; cf1 = q[0] == prom[0] && q[1] != prom[1]; }
+    if (x) return 1;
+  }
+  return 0;
+}
 void main(void) {
-  static u8 i; static const char *m;
-  himem = CFG ? (u8 *)0xEB00 : (u8 *)0xF380;
+  static u8 i, kind; static const char *m;
+  kind = B(0x4020);                                    /* 0 = start from the tape, 1 = from the disk, 2 = only the command line, 3 = that with a disk */
+  /* programs that switch slots themselves expect pages 2 and 3 in one slot; C-BIOS takes the first memory it finds for page 2 */
+  if (pown[0] != pram[0] || pown[1] != pram[1]) {
+    cf2 = B(0xFCC1 + (pown[0] & 3)) & 0x80;
+    if (try2()) { pram[0] = pown[0]; pram[1] = pown[1]; try2(); }
+    cf2 = 0;
+  }
+  if (!findslot(0)) for (;;);
+  disk = B(0xFFA7) != 0xC9 ? 2 : kind & 1;             /* H.PHYD: the ROM of a disk drive */
+  himem = disk == 2 ? himem - 512 : disk ? (u8 *)0xF180 : (u8 *)0xF380;
+  secbuf = himem; maxf = 1;
   strsize = 200; B(0xFC9B) = 0;
   B(0x8000) = 0; W(0x8001) = 0;
   vartab = (u8 *)0x8003;
@@ -679,16 +654,17 @@ void main(void) {
   B(0xF3AE) = 37; B(0xF3AF) = 32;
   ra = 0; bios(0x5F);
   tp = zero; ln = 0;
-  basesp = 0xF380;
+  basesp = (u16)himem - 0x100;
   W(0xF676) = 0x8001;                                  /* TXTTAB */
   outs("Custom open source basic by Powervac\r\n");
   for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
   for (i = 0, m = fkeys; *m; m++) if (*m == '|') i = (i + 16) & 0xF0; else B(0xF87F + i++) = *m;
-  basesp = (u16)himem - 0x100;
+  if (!findslot(1)) { outs("16 KB of memory are missing"); for (;;); }
+  finit();
   layout();
   tp = zero;
   vartab = (u8 *)0x8003;
-  if (B(0x4020) == 2) error(0);
+  if (kind & 2) error(0);
   fetch();
   layout();
   go((u8 *)0x8001);

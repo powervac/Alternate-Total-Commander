@@ -23,9 +23,9 @@ extern u16 basesp;
 #define dp (*(u8 **)0xF6C8)
 extern u8 *st;
 extern u16 strsize;
-extern u8 *errtp, *errtx, *errln, *errt; extern u8 inerr;
+extern u8 *errtp, *errln, *errt; extern u8 inerr;
 #define errn B(0xF414)                   /* ERRFLG */
-extern u8 ev_on, ev_str, sst_n, chan, brk;
+extern u8 ev_on, ev_str, sst_n, chan, brk;  /* chan: 0 the screen, 1 GRP:, 2 the printer, 3 the file pfile */
 extern u8 zero[8];
 extern u16 nm; extern u8 nt;
 void syn(void);

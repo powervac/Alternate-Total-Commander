@@ -15,7 +15,7 @@ _pown::	.ds 2			; page 2: our own memory
 _cf0::	.ds 1			; page n: both things lie in the same slot, only the subslots differ
 _cf1::	.ds 1
 _cf2::	.ds 1
-_bank::	.ds 1			; the bank in page 1: 0-2
+_bank::	.ds 1			; the bank in page 1: 0-3
 _on::	.ds 2			; ocopy: how many bytes
 spsave:	.ds 2
 	.area _HDR (ABS)
@@ -255,7 +255,12 @@ start:	di
 	ldir
 	ld hl, #0xF975		; and in the queues of PLAY and RS-232
 	ld de, #0xF976
-	ld bc, #0x023A
+	ld bc, #0x017F		; as far as FAF4h: then come variables of the MSX2
+	ld (hl), #0
+	ldir
+	ld hl, #0xFB02
+	ld de, #0xFB03
+	ld bc, #0x00AD
 	ld (hl), #0
 	ldir
 	ld hl, #0xFF4D		; and in hooks of the original BASIC
@@ -475,6 +480,9 @@ bankto:	push bc
 	ret
 
 ; a function of another bank; its arguments and its result are in registers
+far4:	push af
+	ld a, #3
+	jr far
 far3:	push af
 	ld a, #2
 	jr far
@@ -502,27 +510,33 @@ far:	push hl
 name::	ld iy, #name'_
 	jp far2
 	.endm
+	.macro bank4 name
+	.globl name'_
+name::	ld iy, #name'_
+	jp far4
+	.endm
 	.macro bank3 name
 	.globl name'_
 name::	ld iy, #name'_
 	jp far3
 	.endm
-	bank2 _point
-	bank2 _xy
-	bank2 _grpout
-	bank2 _s_pset
-	bank2 _s_line
-	bank2 _s_circle
-	bank2 _s_paint
-	bank2 _s_draw
+	bank4 _point
+	bank4 _xy
+	bank4 _grpout
+	bank4 _s_pset
+	bank4 _s_line
+	bank4 _s_circle
+	bank4 _s_paint
+	bank4 _s_draw
 	bank2 _s_play
+	bank2 _openrow
 	bank2 _plinit
-	bank2 _getsprite
-	bank2 _s_screen
-	bank2 _s_color
-	bank2 _s_put
-	bank2 _s_sprite
-	bank2 _s_vpoke
+	bank4 _getsprite
+	bank4 _s_screen
+	bank4 _s_color
+	bank4 _s_put
+	bank4 _s_sprite
+	bank4 _s_vpoke
 	bank2 _s_sound
 	bank2 _numstr
 	bank2 _dsin
@@ -535,6 +549,19 @@ name::	ld iy, #name'_
 	bank2 _dpow
 	bank2 _drnd
 	bank2 _val
+	bank2 _vdpset
+	bank2 _vdpget
+	bank2 _base
+	bank2 _baseset
+	bank2 _set2
+	bank2 _get2
+	bank4 _copy2
+	bank4 _picrow
+	bank4 _arrayof
+	bank4 _pictarget
+	bank4 _cls2
+	bank4 _page
+	bank4 _mode2
 	bank3 _crunch
 	bank3 _listline
 	bank3 _s_open
@@ -552,6 +579,8 @@ name::	ld iy, #name'_
 	bank3 _s_kill
 	bank3 _s_name
 	bank3 _s_copy
+	bank3 _picsave
+	bank3 _picarr
 	bank3 _s_call
 	bank3 _closeall
 	bank3 _close0

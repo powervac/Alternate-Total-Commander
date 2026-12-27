@@ -17,9 +17,10 @@ u8 skiptok(void); u8 *line(u16 n); void clearvars(void); void layout(void);
 static void cursor(u8 on) { out(27); out(on ? 'y' : 'x'); out('5'); }
 static u16 at(u8 r, u8 c) {
   static u8 w;
-  w = SCRMOD ? 32 : 40;
+  w = SCRMOD ? 32 : LINLEN > 40 ? 80 : 40;
   return W(0xF922) + (u16)(r - 1) * w + ((u8)(w - LINLEN + 1) >> 1) + c - 1;
 }
+void openrow(u8 r);                     /* rows.c */
 static u8 rd(u16 ad) { rhl = ad; bios(0x4A); return raf >> 8; }
 static void wr(u16 ad, u8 v) { rhl = ad; ra = v; bios(0x4D); }
 static u8 step(void) {                   /* x, y one place on -> 0 = this was the last of the line */
@@ -29,16 +30,6 @@ static u8 step(void) {                   /* x, y one place on -> 0 = this was th
 static void delchar(void) {
   static u16 ad;
   do { ad = at(y, x); if (!step()) { wr(ad, ' '); return; } wr(ad, rd(at(y, x))); } while (1);
-}
-static void openrow(u8 r) {
-  static u8 i;
-  for (i = ROWS; i > r; i--) {
-    rhl = at(i - 1, 1); rde = 0xFC18; rbc = LINLEN; bios(0x59);
-    rhl = 0xFC18; rde = at(i, 1); rbc = LINLEN; bios(0x5C);
-    LT[i] = LT[i - 1];
-  }
-  for (i = 1; i <= LINLEN; i++) wr(at(r, i), ' ');
-  LT[r] = 1;
 }
 static void inschar(void) {
   static u8 c, t; static u16 ad;

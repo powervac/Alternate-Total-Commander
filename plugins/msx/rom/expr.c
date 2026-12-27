@@ -36,7 +36,7 @@ static void lpt(u8 c) {
 void out(u8 c) { if (!chan) con(c); else if (chan == 3) fput(c); else if (chan == 1) grpout(c); else lpt(c); }
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }
-void text(void) { chan = 0; if (SCRMOD > 1) { ra = 0; bios(0x5F); } }
+void text(void) { chan = 0; if (SCRMOD > 1) { if (SCRMOD > 4) { VC = 0; VC = 0x8E; } ra = 0; bios(0x5F); } }
 
 /* ---- numbers ---- */
 void toflt(void) { if (a.t == INT) { itod(a.u.i); a.t = DBL; } else if (a.t == STR) error(13); }
@@ -106,6 +106,8 @@ void newstr(u8 n) { static u8 *p; a.t = INT; p = alloc(n); a.t = STR; a.u.s.n = 
 static void strnb(char *s) { static u8 n, i; for (n = 0; s[n]; n++); newstr(n); for (i = 0; i < n; i++) a.u.s.p[i] = s[i]; }
 
 /* ---- variables ---- */
+/* COPY: is the next thing the name of an array and no text? */
+u8 arrname(void) { u8 *p; u8 c = ch(); if (c < 'A' || c > 'Z') return 0; for (p = tp; (c = *p) >= '0' && c <= 'Z'; p++); return c != '$'; }
 void room(u16 n) { if (strend + n + 20 > cs) error(7); }
 u16 nm; u8 nt;
 u8 zero[8];
@@ -336,6 +338,7 @@ static void usr(void) {
 /* what prim() of fast.s leaves to us: everything but whole numbers and variables; tp is behind c */
 void prim2(u8 c) {
   u8 t;
+  if (c >= '0' && c <= '9') { u8 *e = tp; while (*e >= '0' && *e <= '9') e++; tp = val(tp - 1, e); return; } /* SET PAGE1,1: behind a name digits stay digits */
   switch (c) {
     case 0x0B: case 0x0C: seti(*(int *)tp); tp += 2; return;
     case 0x0E: setu(*(u16 *)tp); tp += 2; return;
@@ -366,9 +369,8 @@ void prim2(u8 c) {
       return;
     }
     case 0xED: { static int x, y; static int gx0, gy0; gx0 = gx; gy0 = gy; xy(); x = gx; y = gy; gx = gx0; gy = gy0; seti(point(x, y)); return; }
-    case 0xC9: { static u8 n; static const u16 bs[] = { 0, 0, 0x800, 0, 0, 0x1800, 0x2000, 0, 0x1B00, 0x3800, 0x1800, 0x2000, 0, 0x1B00, 0x3800, 0x800, 0, 0, 0x1B00, 0x3800 };
-      need('('); n = evb(); need(')'); if (n > 19) fc(); seti(bs[n]); return; }
-    case 0xC8: { static u8 n; need('('); n = evb(); need(')'); if (n > 8) fc(); seti(B(n == 8 ? 0xF3E7 : 0xF3DF + n)); return; }
+    case 0xC9: base(); return;
+    case 0xC8: vdpget(); return;
     case 0xE7: need('('); { static u8 *p; p = var(1); if (vt & 12) { load(p, vt); toflt(); if (vt == DBL) dacget(p); else __builtin_memcpy(p, DAC, 4); } setu((u16)p); } need(')'); return;
     case 0xE3: {                                       /* STRING$ */
       u8 n; need('('); n = evb(); need(','); ex();
@@ -458,6 +460,29 @@ static void arith(u8 c, u8 r) {
 }
 
 
-void vset(u16 ad) { __asm__("di"); VC = ad; VC = (ad >> 8) & 0x3F; __asm__("ei"); }
+/* from SCREEN 5 on an address counts from the page that is drawn to */
+void vset(u16 ad) {
+  __asm__("di");
+  if (SCRMOD > 4) { VC = (ad >> 14) + (B(0xFAF6) << (SCRMOD > 6 ? 2 : 1)); VC = 0x8E; }
+  VC = ad; VC = (ad >> 8) & 0x3F; __asm__("ei"); }
 u8 vget(u16 ad) { vset(ad); return VD; }
-void vput(u16 ad, u8 v) { __asm__("di"); VC = ad; VC = ((ad >> 8) & 0x3F) | 0x40; __asm__("ei"); VD = v; }
+void vput(u16 ad, u8 v) { vset(ad); __asm__("di"); VC = ad; VC = ((ad >> 8) & 0x3F) | 0x40; __asm__("ei"); VD = v; }
+
+/* ---- the little languages of DRAW and PLAY ---- */
+u8 *mp, *me;
+u8 mch(void) { static u8 c; while (mp < me) { c = *mp++; if (c >= 'a' && c <= 'z') c -= 32; if (c != ' ' && c != ';') return c; } return 0; }
+int mnum(int def) {
+  int v = 0; u8 any = 0, neg = 0;
+  while (mp < me && *mp == ' ') mp++;
+  if (mp < me && (*mp == '-' || *mp == '+')) neg = *mp++ == '-';
+  if (mp < me && *mp == '=') {                         /* =name; */
+    u8 *keep = tp, *p;
+    tp = mp + 1; { p = var(1); load(p, vt); toint(); v = a.u.i; }
+    mp = tp; tp = keep; any = 1;
+  } else while (mp < me && *mp >= '0' && *mp <= '9') { v = v * 10 + *mp++ - '0'; any = 1; }
+  if (!any) return def;
+  return neg ? -v : v;
+}
+
+/* a register beyond 7, with its copy for VDP(n) */
+void vreg(u8 r, u8 v) { __asm__("di"); VC = v; VC = r | 0x80; __asm__("ei"); if (r < 8) B(0xF3DF + r) = v; else if (r < 24) B(0xFFE7 - 8 + r) = v; }

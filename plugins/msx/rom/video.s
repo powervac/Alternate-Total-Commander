@@ -1,6 +1,6 @@
 ; Screen 2, eight points at a time: the pattern of a byte is at ad, its colours (points, background) at ad + 2000h.
 	.module video
-	.area _CODE
+	.area _CODE4
 	.globl _cell, _fill8, _same8, _pp, _pk
 
 	.macro rdaddr

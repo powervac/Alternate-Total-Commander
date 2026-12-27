@@ -292,10 +292,11 @@ function newDisk(files = {}) {
  * starts again for the rows 6 to 10), and HOME, INS, DEL and SELECT have wrong codes or none. Another version stays as it is.
  */
 function cbiosForOurs(rom) {
-  const d = rom.slice(), T = 0x279b, FREE = 0x1b00;    // the table of the rows 6 to 10, a gap
+  const d = rom.slice(), T = 0x279b;                   // the table of the rows 6 to 10
+  const FREE = [0x1b00, 0x1b80].find((p) => d.subarray(p, p + 24).every((x) => !x)); // a gap: the MSX has the first one, the MSX2 the second one
   const find = (b) => d.findIndex((x, i) => x === b[0] && b.every((y, n) => d[i + n] === y));
   const at = find([0x78, 0xfe, 0x05, 0x28, 0x07, 0xfe, 0x04, 0x28, 0x1c, 0xc3]);
-  if (at < 0 || d[T + 16] !== 32 || d.subarray(FREE, FREE + 24).some((x) => x)) return d;
+  if (at < 0 || d[T + 16] !== 32 || !FREE) return d;
   const ascii = [d[at + 10], d[at + 11]];
   // push hl, push de, ld de,T, or a, sbc hl,de, pop de, pop hl, jp c,ascii, ld a,b, cp 5, jp at + 3
   d.set([0xe5, 0xd5, 0x11, T & 255, T >> 8, 0xb7, 0xed, 0x52, 0xd1, 0xe1, 0xda, ...ascii, 0x78, 0xfe, 0x05, 0xc3, (at + 3) & 255, (at + 3) >> 8], FREE);
@@ -304,6 +305,35 @@ function cbiosForOurs(rom) {
   d.set([0x0b, 0x12, 0x7f], T + 17);
   return d;
 }
+
+/** does a program in the short form (at = its first byte) need an MSX2? SCREEN 4 to 8, SET, COPY (, COLOR = or SPRITE, WIDTH over 40, VDP(9) and more */
+function wantsMsx2(d, at = 0) {
+  const w = (p) => d[p] | (d[p + 1] << 8);
+  while (at + 4 < d.length && w(at)) {
+    at += 4;
+    for (let c; (c = d[at]); ) {
+      if (c === 0x22) { for (at++; d[at] && d[at] !== 0x22; at++); if (d[at]) at++; continue; }
+      if (c === 0x8f) { while (d[at]) at++; continue; }                                        // REM
+      if (c === 0x84) { while (d[at] && d[at] !== 0x3a) at++; continue; }                      // DATA
+      if (c === 0xd2) return true;
+      at += c === 0xff ? 2 : [0x0b, 0x0c, 0x0d, 0x0e, 0x1c].includes(c) ? 3 : c === 0x0f ? 2 : c === 0x1d ? 5 : c === 0x1f ? 9 : 1;
+      if (![0xa0, 0xbd, 0xc5, 0xc8, 0xd6].includes(c)) continue;
+      let p = at;
+      const skip = () => { while (d[p] === 0x20) p++; };
+      skip();
+      if (c === 0xd6 && d[p] === 0x28) return true;
+      if (c === 0xbd && (d[p] === 0xef || d[p] === 0xc7)) return true;
+      if (c === 0xc8 && d[p] === 0x28) { p++; skip(); }
+      const n = d[p] >= 0x11 && d[p] <= 0x1a ? d[p] - 0x11 : d[p] === 0x0f ? d[p + 1] : -1;
+      if (c === 0xc5 ? n >= 4 && n <= 8 : c === 0xa0 ? n > 40 && n <= 80 : c === 0xc8 && n > 8) return true;
+    }
+    at++;
+  }
+  return false;
+}
+/** the same for a tape (as tapeForOurs() made it) or a disk */
+const tapeWantsMsx2 = (d) => { const b = tapeBlocks(d); return b.some((x, i) => i > 0 && b[i - 1].length >= 16 && b[i - 1].subarray(0, 10).every((y) => y === 0xd3) && wantsMsx2(x)); };
+const diskWantsMsx2 = (d) => Object.entries(diskFiles(d)).some(([n, b]) => /\.BAS$/.test(n) && b[0] === 0xff && wantsMsx2(b, 1));
 
 /** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
 const OUR_MACHINE = `[Video]
@@ -339,3 +369,6 @@ type=MSX
 2 0 4 2 23 "" ""
 3 0 0 8 23 "" ""
 `;
+/** the same as an MSX2: another picture chip with 128 KB, a clock, the second ROM of the BIOS */
+const OUR_MACHINE2 = OUR_MACHINE.replace('TMS9929A', 'V9938').replace('16kB', '128kB').replace('Enable CMOS=0', 'Enable CMOS=1').replace('slot 3=0', 'slot 3=1').replace('type=MSX\n', 'type=MSX-S1985\n')
+  .replace('0 0 0 0 84 "" ""', '0 0 0 0 84 "" ""\n0 0 0 0 32 "" ""').replace('MSX - C-BIOS/cbios_logo_msx1', 'MSX2 - C-BIOS/cbios_logo_msx2').replace('3 0 0 8 23 "" ""', '3 0 0 2 20 "Machines/MSX2 - C-BIOS/cbios_sub.rom" ""\n3 2 0 16 22 "" ""');

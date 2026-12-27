@@ -554,3 +554,148 @@ test('CIRCLE draws the wanted part of the circle only', () => {
   assert.strictEqual(at(',.1,3,2', [[100, 50], [80, 90], [120, 90]]), '100');
   assert.strictEqual(at(',-1.5708,-3.1416', [[100, 70], [80, 90], [100, 110], [120, 90]]), '1100');
 });
+
+// ---- MSX2 ----
+const msx2 = (o) => new Machine({ kind: 2, msx2: true, ...o }).run();
+/** a program whose picture stays on the screen -> a number for every 8 lines */
+function picture(lines) {
+  const m = msx2();
+  lines.forEach((l, i) => m.type(i * 10 + 10 + ' ' + l));
+  m.type('9000 GOTO 9000');
+  for (const c of 'RUN\r') m.keys.push(c.charCodeAt(0));
+  assert.throws(() => m.run(6e6), /come back/);
+  const wide = m.r8(0xfcaf) > 6 ? 256 : 128, out = [];
+  for (let y = 0; y < 212; y += 8) { let s = 0; for (let i = y * wide; i < Math.min(y + 8, 212) * wide; i++) s = (s * 31 + m.vram[i]) >>> 0; out.push(s.toString(36)); }
+  return out.join(' ');
+}
+// the numbers are those of the pictures that the BASIC of a real MSX2 draws with the same programs
+const PICTURES = {
+  lines: [[
+    'SCREEN5:COLOR15,0,0:CLS',
+    'FORI=0TO15:LINE(I*16,0)-(255-I*16,211),I:NEXT',
+    'FORI=0TO12:LINE(0,I*16)-(255,200-I*16),I+1,,XOR:NEXT',
+    'LINE(10,10)-(100,60),5,BF:LINE(30,30)-(130,90),9,BF,AND:LINE(50,50)-(150,120),3,B,XOR:LINE(61,71)-(98,99),6,BF,PRESET'
+  ], 'd5zodt 1g0jvkn 1bw6alc 1hnbki0 1q5nvyf 6bgl8j 16s4pzd 1qto0a1 1nr3awx 4fjcf9 1i3m8ks r8xvzi 18gi5sm a3mt9e cnukle 1hka5i1 r05395 1iwstux 8q7lva 1xl3h6n ccbs5m ft3r9 anecm2 4m0gtq pakpa u0ll6q ob8ws0'],
+  circ: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'CIRCLE(60,60),50,8:CIRCLE(150,60),40,9,,,.5:CIRCLE(200,150),40,10,,,2:CIRCLE(60,150),40,11,.5,4',
+    'CIRCLE(130,150),30,12,-1,-2'
+  ], 'm90cg0 eh8e68 12ula80 114l3pc jhkykg p9phqo 146ieg0 igubls 1yyvpc 1rwqgzk jhi28g 1dxvvuo bwpuo0 1n6901c 14ifaow b93jwo 1w9tjc6 31bjnf ropg4w qn0mhn 17pq1ce lxelrd 1wugk8w 1xloisg m90cg0 m90cg0 fkbocg'],
+  circ7: [[
+    'SCREEN7:COLOR15,4,4:CLS',
+    'CIRCLE(100,60),50,8:CIRCLE(250,60),80,9,,,.5:CIRCLE(400,150),40,10,,,2:CIRCLE(200,150),60,11,,,1'
+  ], '8zgnwg 8zgnwg mfomi8 1ms310g 1v5bvz4 drqf5s 1027xnk h9eohs 1vbz7nk 1seoyrk iy7hnk 1t1u70l 1wa99yz 1cu1fi8 mbz9s0 1n9cb0g 2yksw0 7lw24g jco0zk 1fwnytc s6fzi8 13zdpxc 15jljgg 9enx9c 12wsi68 5xlyww 15ykjhs'],
+  paint: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'CIRCLE(100,100),60,8:LINE(60,60)-(140,140),8:PAINT(110,90),8:PAINT(80,110),3,8:LINE(180,20)-(240,80),9,B:PAINT(200,40),7,9'
+  ], 'm90cg0 m90cg0 1msvrfk m3e4jk m3e4jk 1f9pugw 1weo874 10v4y2o 10dc3cw uotmkg 2bxtlc 1syzi4g z07fgg u2s2yo 1gzrbwg n364u8 90fzls bdhcao 19yz69s 188rx4w y5iuyo m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 fkbocg'],
+  copy: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'FORI=0TO30:LINE(I,I)-(60-I,40),I MOD16:NEXT',
+    'COPY(0,0)-(60,40)TO(100,20):COPY(0,0)-(60,40)TO(20,10):COPY(0,0)-(60,40),0TO(50,100),1,XOR',
+    'SET PAGE0,1:LINE(200,100)-(250,150),7,BF:SET PAGE0,0:COPY(200,100)-(250,150),1TO(150,150),0'
+  ], '134jjr8 dqd55i 1b0g6g2 1ltqvdz zfijlv 1isy642 so1ada 1sd9acw m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 10cu2va 18lpkbc 18lpkbc 18lpkbc 18lpkbc 18lpkbc 18lpkbc 1h1pkw3 fkbocg'],
+  dir: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'FORI=0TO30:LINE(I,I)-(60-I,40),I MOD16:NEXT',
+    'COPY(60,40)-(0,0)TO(200,150):COPY(0,40)-(60,0)TO(100,150):COPY(60,0)-(0,40)TO(100,50),,TPSET:COPY(0,0)-(60,40)TO(230,50):COPY(0,0)-(20,20)TO(150,200)'
+  ], '134jjr8 fi4c0l eaeyva 1wkmtik mwb9ks 92avv dg74gs 1nyuq68 1ldzhzj 1bl002j 1uhb7gc n0pjze m90cg0 d61a1v kjbkkb e0okyh vtui1g 232ofw 1t17ltg m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 1qin5x8 10zxnvx'],
+  clip: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'FORI=0TO30:LINE(I,I)-(60-I,40),I MOD16:NEXT',
+    'COPY(0,0)-(20,30)TO(100,250):COPY(-10,5)-(20,25)TO(100,100):COPY(0,20)-(300,30)TO(0,60):COPY(10,10)-(40,30)TO(300,100):COPY(10,10)-(40,30)TO(-9,120):PUTSPRITE2,(5,5),25,1'
+  ], '134jjr8 fi4c0l eaeyva 1wkmtik mwb9ks 92avv m90cg0 703c9e 16oi468 m90cg0 m90cg0 m90cg0 1bfop36 z0uwfo gk4ilh 16q8bzn 67hctd 1xuhcip m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 1wqv5mo'],
+  clip2: [[
+    'SCREEN5:COLOR15,4,4:CLS:DIMA%(700)',
+    'FORI=0TO30:LINE(I,I)-(60-I,40),I MOD16:NEXT',
+    'COPY(0,0)-(60,40)TOA%:COPYA%TO(230,60):COPYA%,1TO(20,120):COPYA%,2TO(100,20):COPYA%TO(100,200)'
+  ], '3a3n0m 1w07w1y 4ffpy2 1wkmtik mwb9ks 92avv m90cg0 gsxk3h 4pip8 heo6uy khp23z m90cg0 m90cg0 m90cg0 m90cg0 bentx8 185ioij u1sev4 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 fybsn8 xryp2r'],
+  arr: [[
+    'SCREEN5:COLOR15,4,4:CLS:DIMA%(700)',
+    'FORI=0TO30:LINE(I,I)-(60-I,40),I MOD16:NEXT',
+    'COPY(0,0)-(60,40)TOA%:COPYA%TO(100,20):COPYA%,1TO(200,100):COPYA%,2TO(20,150),0,XOR'
+  ], '134jjr8 fi4c0l bron1l g44gow ocfk7m k478j0 2usbtg 1sd9acw m90cg0 m90cg0 m90cg0 m90cg0 t4q5ml 1c0j12p 12rz9eg 1tlnzwp zdd76c 1acep3k 11um16l m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 fkbocg'],
+  scr6: [[
+    'SCREEN6:COLOR3,0,0:CLS',
+    'FORI=0TO31:LINE(I*16,0)-(511-I*16,211),I MOD4:NEXT:CIRCLE(250,100),60,2:LINE(301,51)-(401,101),1,BF'
+  ], 'ym3l8h 1lntx3z 1uiwz1i 17mbwle 3gcjyg andxhb ldyt2j 1rbrsur yedf9y mc9osu 1hh1ges 14ptaf1 1si1wx7 1udur2s 1xixsc7 1l8pm7k 17i2b37 u238od 12n0nfx 1whvd01 1qoib1d 2u7b59 4snhdw 1hbq26w ja49n0 1oxoybg hud5p4'],
+  scr8: [[
+    'SCREEN8:COLOR255,0,0:CLS',
+    'FORI=0TO255:LINE(I,0)-(I,60),I:NEXT:CIRCLE(100,140),50,28:PAINT(100,140),224,28:LINE(10,100)-(240,190),200,B'
+  ], 'g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg g5j4sg 1kpvhc0 0 0 0 fm5fus 17yy8rk 11tllz4 uy04ds 10rc6hc iox3jk 1y6t5ts 17tmj5s 1vo8igw 1axjt6o 1jygg3k gym27s 1shgfds 0 0 0'],
+  draw: [[
+    'SCREEN5:COLOR15,4,4:CLS',
+    'DRAW"BM50,50C8R40D40L40U40E20F20":DRAW"BM150,100C3S8U10R10D10L10A1U20":PSET(200,200),5:PSETSTEP(5,5),6',
+    'VPOKE1000,255:VPOKE33000,18:PRESET(50,50)'
+  ], 's45hph m90cg0 m90cg0 1u5s0xs vvaqyo rccveo 28575s 15l6dq8 15l6dq8 15l6dq8 19eu5kg pczpds 1vek380 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 m90cg0 cmrv3i fkbocg']
+};
+for (const [name, [lines, want]] of Object.entries(PICTURES)) test('MSX2: the picture "' + name + '" is that of the original', () => assert.strictEqual(picture(lines), want));
+
+test('MSX2: errors of the statements in SCREEN 5 and 8', () => {
+  const list = [['PSET(3,3),16', 5, 0], ['PSET(3,3),4,TAND', 0, 0], ['PSET(3,3),4,TOR', 0, 0], ['LINE(0,0)-(3,3),4,,XOR', 0, 0], ['PAINT(3,3),1,16', 5, 0], ['COPY(0,0)-(300,9)TO(3,3)', 0, 0], ['COPY(0,0)-(99,99)TOA%', 5, 5],
+    ['COPY(0,0)-(3,3)TO(3,3),2', 0, 5], ['COPYA%,4TO(3,3)', 5, 5], ['SET PAGE 4,0', 5, 5], ['SET PAGE', 24, 24], ['COLOR=(16,1,1,1)', 5, 5], ['COLOR=(1,8,1,1)', 5, 5], ['COLOR=NEW', 0, 0], ['COLORSPRITE(32)=1', 5, 5], ['VDP(48)=1', 5, 5], ['VDP(24)=0', 0, 0],
+    ['A=VDP(-10)', 5, 5], ['A=BASE(45)', 5, 5], ['BASE(44)=0', 5, 5], ['SET ADJUST(9,0)', 5, 5], ['SET ADJUST(-7,8)', 0, 0], ['SET TITLE "ABCDEFG"', 5, 5], ['SET BEEP 5,1', 5, 5], ['SET DATE "99/99/99"', 5, 5], ['SET TIME "1"', 2, 2], ['GET TIME A', 13, 13], ['WIDTH 81', 5, 5]];
+  [5, 8].forEach((mode, k) => {
+    const m = msx2();
+    m.type('10 ON ERROR GOTO 900:DIM E(99),A%(20):SCREEN ' + mode);
+    list.forEach(([s], i) => m.type(20 + i * 10 + ' N=' + i + ':' + s));
+    m.type('800 ON ERROR GOTO 0:SCREEN 0:WIDTH 40:FOR I=0 TO N:PRINT E(I);:NEXT:END'); m.type('900 E(N)=ERR:RESUME NEXT');
+    const got = m.type('RUN').match(/\d+/g).map(Number);
+    list.forEach((l, i) => assert.strictEqual(got[i], l[1 + k], l[0] + ' in SCREEN ' + mode));
+  });
+});
+
+test('MSX2: an MSX says no to all of it', () => {
+  const m = started();
+  for (const s of ['SCREEN 5', 'WIDTH 80', 'SET PAGE 0,0', 'A=VDP(9)', 'A=BASE(20)']) assert.strictEqual(m.type(s), 'Illegal function call\n' + OK, s);
+});
+
+test('MSX2: the clock, the pages, the memory of the picture, sprites', () => {
+  const m = msx2();
+  assert.strictEqual(m.type('SET TIME "12:34:56":SET DATE "27/12/26":GET TIME A$:GET DATE B$:PRINT A$;" ";B$'), '12:34:56 27/12/26\n' + OK);
+  m.type('10 SCREEN 5:COLOR 15,4,4:CLS:SET PAGE 0,1:CLS:PSET(0,0),7:VPOKE 100,99:A=VPEEK(100):SET PAGE 0,0:B=VPEEK(100):SET PAGE 1,1:C=POINT(0,0):D=VDP(2):SCREEN 0:PRINT A;B;C;D');
+  assert.strictEqual(m.type('RUN'), ' 99  68  7  63\n' + OK);
+  m.type('NEW'); m.type('10 SCREEN 5,2:PUT SPRITE 3,(-3,50),8,1:COLOR SPRITE(4)=70:COLOR SPRITE$(5)="ab":SPRITE$(1)="xyz":GOTO 20'); m.type('20 GOTO 20');
+  for (const c of 'RUN\r') m.keys.push(c.charCodeAt(0));
+  assert.throws(() => m.run(3e6), /come back/);
+  assert.deepStrictEqual([...m.vram.subarray(0x760c, 0x760f)], [50, 29, 4]);
+  assert.deepStrictEqual([m.vram[0x7430], m.vram[0x743f], m.vram[0x7440], m.vram[0x7450], m.vram[0x7451], m.vram[0x7452]], [0x88, 0x88, 70, 97, 98, 15]);
+  assert.strictEqual(String.fromCharCode(...m.vram.subarray(0x7820, 0x7823)), 'xyz');
+  assert.deepStrictEqual([...m.pal].map((x) => x.toString(16)).slice(0, 4), ['0', '0', '1106', '3307']);
+});
+
+test('MSX2: 80 columns: long lines, inserting, LIST', () => {
+  const m = msx2();
+  m.type('WIDTH 80');
+  m.type('10 PRINT "' + 'abcdefghi '.repeat(12) + '"');
+  assert.strictEqual(m.type('LIST').replace(/\n/g, ''), '10 PRINT "' + 'abcdefghi '.repeat(12) + '"Ok');
+  assert.strictEqual(m.type('RUN').replace(/\n/g, ''), 'abcdefghi '.repeat(12).trimEnd() + 'Ok');
+  assert.strictEqual(m.type('WIDTH 40:PRINT 7'), ' 7\n' + OK);
+});
+
+test('MSX2: pictures in arrays and files', () => {
+  for (const [mode, k, bytes] of [[5, 4, '5 0 2 0 84 50 21 67 33'], [6, 0, '5 0 2 0 78 83 144'], [8, 4, '5 0 2 0 5 4 3 2 1 5 4 3 2 1']]) {
+    const m = msx2({ kind: 3, disk: newDisk() });
+    m.type('10 SCREEN' + mode + ':DIM A%(20),B%(20):FORY=0TO1:FORX=0TO6:PSET(X,Y),(X+Y*8+1)AND3+' + k + ':NEXT:NEXT');
+    m.type('20 COPY(4,1)-(0,0)TO"X.PIC":COPY(4,1)-(0,0)TOA%:COPYA%TO"Y.PIC":COPY"X.PIC"TOB%:COPY"X.PIC"TO(9,9):COPYB%,3TO(30,30):E=0');
+    m.type('30 FORI=0TO4:FORJ=0TO1:IF POINT(9+I,9+J)<>POINT(4-I,1-J)OR POINT(30-I,30-J)<>POINT(4-I,1-J)THEN E=E+1');
+    m.type('40 NEXT:NEXT:SCREEN0:PRINT E');
+    assert.strictEqual(m.type('RUN'), ' 0\n' + OK);
+    const f = diskFiles(m.disk);
+    assert.strictEqual([...f['X.PIC']].join(' '), bytes);
+    assert.strictEqual(f['Y.PIC'].length, 42);
+    assert.strictEqual([...f['Y.PIC'].subarray(0, f['X.PIC'].length)].join(' '), bytes);
+  }
+});
+
+test('page: which programs need an MSX2', () => {
+  vm.runInContext('Object.assign(api, { wantsMsx2, diskWantsMsx2, tapeWantsMsx2, OUR_MACHINE2 });', box);
+  const w = (s) => box.api.wantsMsx2(crunchProgram(latin(s)));
+  for (const s of ['10 SCREEN 5', '10 PRINT 1\n20 SCREEN8', '10 COLOR=(1,2,3,4)', '10 COPY (0,0)-(1,1) TO (2,2)', '10 WIDTH 80', '10 VDP(9)=1', '10 SET PAGE 1,1', '10 COLOR SPRITE$(1)="A"']) assert.strictEqual(w(s), true, s);
+  for (const s of ['10 SCREEN 2:A=5', '10 PRINT "SCREEN 8:SET"', '10 WIDTH 40', '10 REM SET PAGE', '10 DATA SET,5\n20 VDP(1)=2', '10 A=VDP(8)', '10 COPY "A" TO "B"', '10 COLOR 5,6', "10 A=8 'SCREEN 5"]) assert.strictEqual(w(s), false, s);
+  assert.strictEqual(box.api.diskWantsMsx2(diskForOurs(newDisk({ 'A.BAS': latin('10 PRINT 1'), 'B.BAS': latin('10 SCREEN 7') }))), true);
+  assert.strictEqual(box.api.diskWantsMsx2(diskForOurs(newDisk({ 'A.BAS': latin('10 PRINT 1') }))), false);
+  assert.strictEqual(box.api.tapeWantsMsx2(tapeForOurs(basicTape(latin('10 SCREEN 5')))), true);
+  assert.strictEqual(box.api.tapeWantsMsx2(tapeForOurs(basicTape(latin('10 SCREEN 1')))), false);
+  assert.match(box.api.OUR_MACHINE2, /V9938[\s\S]*128kB[\s\S]*slot 3=1[\s\S]*cbios_logo_msx2\.rom[\s\S]*cbios_sub\.rom/);
+});

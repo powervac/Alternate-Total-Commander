@@ -1,0 +1,24 @@
+/* the screen: gfx.c, gfx2.c (MSX2) and video.s are in the bank CODE4 */
+#define DPPAGE B(0xFAF5)                 /* the page that is seen, the one that is drawn to */
+#define ACPAGE B(0xFAF6)
+#define LOGOPR B(0xFB02)                 /* 0 = PSET, 1 AND, 2 OR, 3 XOR, 4 PRESET, + 8: colour 0 is not drawn */
+#define cb ((u8 *)0xF806)                /* a command for the video processor (the place of a product in bcd.s) */
+#define cbx(i) (*(u16 *)(0xF806 + (i)))
+__sfr __at 0x9A VP;
+#define sw() (SCRMOD == 6 || SCRMOD == 7 ? 512 : 256)
+#define sh() (SCRMOD > 4 ? 212 : 192)
+void xy_(void);
+void vreg(u8 r, u8 v); u8 vstat(u8 n); void vwait(void); void vcmd(u8 cmd);
+/* video2.s: the colour and the way of a point go through cb */
+void pset2_(int x, int y); int srch2(int x, int y); void chr2(void); void rowput(u8 *p, u16 bits); void rowget(u8 *p, u16 bits);
+#define pset2(x, y, c) (cb[12] = (c), cb[13] = 0, cb[14] = 0x50 | LOGOPR, pset2_(x, y))
+/* a picture on its way between the screen and a file or an array */
+struct pic { int w, h, x, y; signed char dy; u8 back, page, n; };
+#define PIC ((struct pic *)strend)
+#define PICBUF (strend + 32)
+ u8 point2(int x, int y); void box2(int x0, int y0, int x1, int y1, u8 c); void line2(int x0, int y0, int x1, int y1, u8 c);
+void paint2(u8 c, u8 b); void char2(int x, int y, u16 f);
+u8 color2(void); void logop(void);
+#define mode2 mode2_                     /* the other banks call mode2, here it is near */
+void mode2(void); void cls2_(void);
+u16 sprat(void); u16 sprpt(void); void sprline(u8 n, u8 c); void sprshift(u8 n, u8 e);

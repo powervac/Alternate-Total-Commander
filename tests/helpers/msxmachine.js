@@ -15,13 +15,14 @@ const USUAL = { bios: '0', rom: '2', banks: '1', ram: '3', own: '2' };
 class Machine {
   /**
    * kind: 4020h of the ROM: 0 = tape, 1 = disk, 2 = nothing, 3 = nothing starts, but there is a disk. diskRom: the sectors come from the ROM of a drive
-   * through the BIOS (H.PHYD); its workspace in the RAM is guarded. first: the BIOS has put the other memory into page 2, as C-BIOS does it
+   * through the BIOS (H.PHYD); its workspace in the RAM is guarded. first: the BIOS has put the other memory into page 2, as C-BIOS does it.
+   * msx2: with the video processor V9938 (its commands are done at once) and a clock
    */
-  constructor({ kind = 2, disk = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
+  constructor({ kind = 2, disk = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, msx2 = false, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
     const r = fs.readFileSync(rom);
     this.disk = disk; this.tape = tape; this.at = 0; this.readOnly = readOnly;
     this.printed = '';
-    this.vram = new Uint8Array(16384);
+    this.msx2 = msx2; this.vram = new Uint8Array(msx2 ? 131072 : 16384); this.reg = new Uint8Array(64); this.stat = new Uint8Array(16); this.pal = new Uint16Array(16); this.clock = [new Uint8Array(16), new Uint8Array(16), new Uint8Array(16), new Uint8Array(16)];
     this.keys = [];
     this.log = '';
     this.expanded = [false, false, false, false];
@@ -31,11 +32,13 @@ class Machine {
     const cut = (from) => Uint8Array.from(r.subarray(from, from + 16384));
     const main = cut(0x4000);
     main[0x20] = kind;
-    for (const p of [0, 1]) put(where.bios, p, new Uint8Array(16384), false);
+    const low = new Uint8Array(16384);
+    if (msx2) { low[0x2b] = 0xa1; low[0x2d] = 1; }
+    put(where.bios, 0, low, false); put(where.bios, 1, new Uint8Array(16384), false);
     put(where.rom, 0, cut(0), false); put(where.rom, 1, main, false);
     for (let p = 0; p < 4; p++) put(where.ram, p, new Uint8Array(16384).fill(255), true); // memory is not empty after the start
     put(where.own, 2, new Uint8Array(16384), true);
-    this.banks = [0x8000, 0xc000].map(cut);
+    this.banks = [0x8000, 0xc000, 0x10000, 0x14000].map(cut);
     put(where.banks, 1, this.banks[0], 'mapper');
     this.nothing = { data: new Uint8Array(16384).fill(255), write: false };
     this.sub = [0, 0, 0, 0];
@@ -95,7 +98,7 @@ class Machine {
     if (wide === 0xffff && this.expanded[this.a8 >> 6]) { this.sub[this.a8 >> 6] = z.a; z.pc = (z.pc + 3) & 65535; this.show(); return; }
     if (wide >= 0 && this.now[wide >> 14].write !== true) {
       const pg = this.now[wide >> 14];
-      if (pg.write === 'mapper' && wide === 0x6000) { pg.data = this.banks[z.a & 1]; this.show(); }
+      if (pg.write === 'mapper' && wide === 0x6000) { pg.data = this.banks[z.a & 3]; this.show(); }
       z.pc = (z.pc + 3) & 65535;
       return;
     }
@@ -105,22 +108,90 @@ class Machine {
   }
   input(p) {
     if (p === 0xa8) return this.a8;
-    if (p === 0x98) { const v = this.vram[this.vad]; this.vad = (this.vad + 1) & 0x3fff; return v; }
-    if (p === 0x99) return 0x80;
+    if (p === 0x98) { const v = this.vram[this.high() | this.vad]; this.vad = (this.vad + 1) & 0x3fff; return v; }
+    if (p === 0x99) {
+      if (!this.reg[15]) return 0x80;
+      const v = this.stat[this.reg[15]];
+      if (this.reg[15] === 7 && this.sending && this.sending.get) this.sending.next();
+      return v;
+    }
+    if (p === 0xb5) return 0xf0 | (this.ra === 13 ? this.clock.mode : this.clock[this.clock.mode & 3][this.ra]);
     return 255;
   }
   output(p, v) {
     if (p === 0xa8) { this.a8 = v; this.show(); }
-    if (p === 0x98) { this.vram[this.vad] = v; this.vad = (this.vad + 1) & 0x3fff; }
-    if (p === 0x99) { if (this.latch < 0) this.latch = v; else { if (!(v & 0x80)) this.vad = (this.latch | (v << 8)) & 0x3fff; this.latch = -1; } }
+    if (p === 0x98) { this.vram[this.high() | this.vad] = v; this.vad = (this.vad + 1) & 0x3fff; }
+    if (p === 0x99) { if (this.latch < 0) this.latch = v; else { if (!(v & 0x80)) this.vad = (this.latch | (v << 8)) & 0x3fff; else this.setreg(v & 63, this.latch); this.latch = -1; } }
+    if (p === 0x9a) { if (this.half === undefined) this.half = v; else { this.pal[this.reg[16]++ & 15] = this.half << 8 | v; this.half = undefined; } }
+    if (p === 0x9b) { this.setreg(this.reg[17] & 63, v); if (!(this.reg[17] & 128)) this.reg[17]++; }
+    if (p === 0xb4) this.ra = v & 15;
+    if (p === 0xb5) { if (this.ra === 13) this.clock.mode = v & 15; else if (this.ra < 13) this.clock[(this.clock.mode || 0) & 3][this.ra] = v & 15; }
+  }
+  high() { return this.msx2 ? (this.reg[14] & 7) << 14 : 0; }
+  setreg(n, v) { this.reg[n] = v; if (n === 44 && this.sending && !this.sending.get) this.sending.next(); if (n === 46 && this.msx2) this.command(); }
+  /** a point of SCREEN 5 to 8 in the whole video memory; bits = the size of a point */
+  dot(x, y, v) {
+    const m = this.r8(0xfcaf), bits = m === 8 ? 8 : m === 6 ? 2 : 4, wide = m > 6 ? 256 : 128, k = 8 / bits;
+    const at = ((y & (m > 6 ? 511 : 1023)) * wide + ((x & (wide * k - 1)) / k | 0)), sh = 8 - bits - (x % k) * bits, mask = (1 << bits) - 1;
+    if (v !== undefined) this.vram[at] = (this.vram[at] & ~(mask << sh)) | ((v & mask) << sh);
+    return (this.vram[at] >> sh) & mask;
+  }
+  /** the commands of the V9938 that BASIC uses, each of them at once */
+  command() {
+    const r = this.reg, two = (n) => r[n] | (r[n + 1] << 8), m = this.r8(0xfcaf), W = m === 6 || m === 7 ? 512 : 256;
+    let sx = two(32) & 511, sy = two(34) & 1023, dx = two(36) & 511, dy = two(38) & 1023;
+    const nx = (two(40) & 511) || 512, ny = (two(42) & 1023) || 1024, ax = r[45] & 4 ? -1 : 1, ay = r[45] & 8 ? -1 : 1;
+    const put = (x, y, c) => { const o = r[46] & 15, d = this.dot(x, y); if (o & 8 && !c) return; this.dot(x, y, [c, c & d, c | d, c ^ d, ~c][o & 7]); };
+    this.sending = null; this.stat[2] &= ~0x81;
+    if (r[46] >> 4 === 10 || r[46] >> 4 === 11) { // point after point with the processor
+      const get = r[46] >> 4 === 10, x0 = get ? sx : dx; let x = x0, y = get ? sy : dy, i = 0, j = 0;
+      const step = () => { i++; x += ax; if (i < nx && x >= 0 && x < W) return true; i = 0; x = x0; y += ay; if (++j < ny) return true; this.sending = null; this.stat[2] &= ~0x81; return false; };
+      this.stat[2] |= 0x81;
+      this.sending = { get, next: () => { if (get) { if (step()) this.stat[7] = this.dot(x, y); } else { put(x, y, r[44]); step(); } } };
+      if (get) this.stat[7] = this.dot(x, y); else this.sending.next();
+      return;
+    }
+    switch (r[46] >> 4) {
+      case 4: this.stat[7] = this.dot(sx, sy); break;
+      case 5: put(dx, dy, r[44]); break;
+      case 6: {
+        const other = r[45] & 2;
+        this.stat[2] &= ~16;
+        for (; sx >= 0 && sx < W; sx += ax) if ((this.dot(sx, sy) === r[44]) !== !!other) { this.stat[2] |= 16; this.stat[8] = sx; this.stat[9] = sx >> 8; break; }
+        break;
+      }
+      case 7: {
+        let e = (two(40) - 1) >> 1;
+        for (let i = 0; i <= two(40); i++) {
+          put(dx, dy, r[44]);
+          if (r[45] & 1) dy += ay; else dx += ax;
+          if (e < two(42)) { e += two(40); if (r[45] & 1) dx += ax; else dy += ay; }
+          e = (e - two(42)) & 1023;
+          if (dx < 0 || dx >= W) break;
+        }
+        break;
+      }
+      case 8: for (let y = 0; y < ny; y++) for (let x = 0; x < nx && dx + x * ax < W; x++) put(dx + x * ax, dy + y * ay, r[44]); break;
+      case 9: for (let y = 0; y < ny; y++) for (let x = 0, p = dx, q = sx; x < nx && p >= 0 && p < W && q >= 0 && q < W; x++, p += ax, q += ax) put(p, dy + y * ay, this.dot(q, sy + y * ay)); break;
+      case 12: {
+        const k = m === 8 ? 1 : m === 6 ? 4 : 2, bits = 8 / k;
+        for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) this.dot(dx + x, dy + y, r[44] >> (8 - bits - (x % k) * bits));
+        break;
+      }
+      default: throw new Error('command ' + r[46].toString(16));
+    }
   }
   mode(m) {
+    [0, 0, 0x800, 0, 0, 0x1800, 0x2000, 0, 0x1b00, 0x3800, 0x1800, 0x2000, 0, 0x1b00, 0x3800, 0x800, 0, 0, 0x1b00, 0x3800].forEach((v, i) => this.w16(0xf3b3 + i * 2, v));
     this.w8(0xfcaf, m); this.w8(0xf3b0, m ? this.r8(0xf3af) || 32 : this.r8(0xf3ae) || 37);
     this.w16(0xf922, m ? 0x1800 : 0);
     if (m < 2) this.cls();
+    if (m === 4) { this.vram.fill(0, 0, 0x1800); this.vram.fill(this.r8(0xf3ea), 0x2000, 0x3800); for (let i = 0; i < 768; i++) this.vram[0x1800 + i] = i; }
+    this.reg[14] = 0;
   }
-  cls() { const n = this.w(0xf922); this.vram.fill(32, n, n + 960); this.w8(0xf3dc, 1); this.w8(0xf3dd, 1); for (let i = 0; i < 24; i++) this.w8(0xfbb2 + i, 1); }
-  cell(x, y) { const w = this.r8(0xfcaf) ? 32 : 40; return this.w(0xf922) + (y - 1) * w + ((w - this.r8(0xf3b0) + 1) >> 1) + x - 1; }
+  cls() { const n = this.w(0xf922); this.vram.fill(32, n, n + (this.wide() === 80 ? 1920 : 960)); this.w8(0xf3dc, 1); this.w8(0xf3dd, 1); for (let i = 0; i < 24; i++) this.w8(0xfbb2 + i, 1); }
+  wide() { return this.r8(0xfcaf) ? 32 : this.r8(0xf3b0) > 40 ? 80 : 40; }
+  cell(x, y) { const w = this.wide(); return this.w(0xf922) + (y - 1) * w + ((w - this.r8(0xf3b0) + 1) >> 1) + x - 1; }
   // CHPUT with the same table of continued rows as C-BIOS, its mistake when the screen moves up included
   chput(c) {
     const m = this.flat, lf = () => {
@@ -162,7 +233,7 @@ class Machine {
         this.a8 = (this.a8 & keep) | (s << (p * 2)); this.show();
         break;
       }
-      case 0x47: break;
+      case 0x47: this.w8(0xf3df + (z.bc & 255), z.bc >> 8); break;
       case 0x4a: z.a = this.vram[z.hl & 0x3fff]; break;
       case 0x4d: this.vram[z.hl & 0x3fff] = z.a; break;
       case 0x56: this.vram.fill(z.a, z.hl, z.hl + z.bc); break;

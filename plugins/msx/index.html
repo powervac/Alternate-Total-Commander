@@ -62,16 +62,18 @@ window.openInEmulator = async function (launch) {
     if (!tape) throw new Error('this is not a cassette of the MSX');
     if (disk && !isMsxDisk(data)) throw new Error('this is not a disk of the MSX (Amstrad CPC and Spectrum +3 disks have the same extension)');
     const ours = empty || ((disk || tape.length > 0) && !launch.bios);
+    let msx2 = empty;                                  // the command line can do everything
     if (ours) {
       const image = disk ? diskForOurs(data) : tapeForOurs(data), b = await get('basic.rom');
       if (!disk) tapeLength = image.length;
+      if (!empty) msx2 = disk ? diskWantsMsx2(image) : tapeWantsMsx2(image);
       put(rom, disk ? image : marked(image));
       b[0x4020] = !disk ? 0 : hasAutoexec(data) ? 1 : 3;
       left = disk ? () => diskLeft(image, (now) => diskBack(data, now), made ? data : null, empty ? null : game.name) : () => tapeLeft(image, (now) => tapeBack(data, now), game.name);
       put(HOME + '/system/Machines/MSX/basic1.rom', b.subarray(0, 0x8000));
       put(HOME + '/system/Machines/MSX/basic2.rom', b.subarray(0x8000));
-      put(HOME + '/system/Machines/MSX/cbios.rom', cbiosForOurs(files[SYSTEM.indexOf('Machines/MSX - C-BIOS/cbios_main_msx1.rom')]));
-      put(HOME + '/system/Machines/MSX/config.ini', OUR_MACHINE);
+      put(HOME + '/system/Machines/MSX/cbios.rom', cbiosForOurs(files[SYSTEM.indexOf(msx2 ? 'Machines/MSX2 - C-BIOS/cbios_main_msx2.rom' : 'Machines/MSX - C-BIOS/cbios_main_msx1.rom')]));
+      put(HOME + '/system/Machines/' + (msx2 ? 'MSX2' : 'MSX') + '/config.ini', msx2 ? OUR_MACHINE2 : OUR_MACHINE);
     } else if (disk || tape.length) {
       if (!disk) { put(rom, marked(data)); tapeLength = data.length; }
       left = disk ? () => diskLeft(data, (now) => now, null, game.name) : () => tapeLeft(data, (now) => now, basic ? game.name.replace(/\.bas$/i, '.cas') : game.name);
@@ -90,7 +92,7 @@ window.openInEmulator = async function (launch) {
       'system_directory = "' + HOME + '/system"', 'savefile_directory = "' + HOME + '/saves"', 'savestate_directory = "' + HOME + '/states"',
       'core_options_path = "' + HOME + '/core-options.cfg"', 'global_core_options = "true"', 'video_font_enable = "false"'
     ].join('\n') + '\n');
-    put(HOME + '/core-options.cfg', 'bluemsx_msxtype = "' + (/\.(mx1|cas|dsk)$/i.test(rom) ? 'MSX' : 'MSX2+') + '"\n');
+    put(HOME + '/core-options.cfg', 'bluemsx_msxtype = "' + (/\.(mx1|cas|dsk)$/i.test(rom) ? (msx2 ? 'MSX2' : 'MSX') : 'MSX2+') + '"\n');
     const fit = () => { const k = Math.min(innerWidth / 4, innerHeight / 3); canvas.style.width = Math.floor(k * 4) + 'px'; canvas.style.height = Math.floor(k * 3) + 'px'; };
     fit();
     addEventListener('resize', fit);

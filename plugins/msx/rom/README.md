@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It runs programs for MSX BASIC 1.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -22,13 +22,16 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 | `stmt.c` | the statements, errors, events (ON KEY, STRIG, INTERVAL, SPRITE, STOP) |
 | `edit.c` | the command line: screen editor, storing of lines, LIST, NEW, DELETE, AUTO, RENUM, CONT |
 | `tok.c`, `words.h` | a typed line to the short form and back |
+| `rows.c` | a new row on the screen for the editor |
 | `gfx.c`, `video.s` | LINE, CIRCLE, PAINT, DRAW, sprites |
-| `music.c` | PLAY in the background, three voices |
+| `gfx2.c`, `video2.s` | MSX2: SCREEN 4 to 8 with the commands of the V9938, pages, palette, sprite colours, COPY of pictures |
+| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, SET, GET DATE and TIME |
+| `play.c`, `music.c` | PLAY and SOUND; the part in the interrupt, three voices |
 | `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
 | `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
-`basic.rom` has 64 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 32 KB are two banks of 16 KB for page 1 of another slot, as a
-cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); both begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
+`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one is empty) of 16 KB for page 1 of another slot, as a
+cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); they begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
 `build.js`.
 
 ### Slots and memory
@@ -51,7 +54,7 @@ command line, 3 = the command line on a machine with a disk.
 - One drive at a time while files are open. Files have no real date (1984-01-01). No folders of MSX-DOS 2.
 - A file for output is on the disk after CLOSE, END or a new program, as on the original.
 - CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM and no CALL FORMAT of our own.
-- DSKI$, DSKO$, SET, IPL and CMD are missing. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
+- DSKI$, DSKO$, IPL and CMD are missing. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
 - The numbers of the disk errors (50 to 71) were written down from memory of the manuals and not checked against an original.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work. Calls to the BIOS do.
 - SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases
@@ -87,7 +90,24 @@ FATs, all chains, sizes, lost clusters. The ROM has not been tried in openMSX or
 
 An empty list = nothing was written. A program that was typed but not saved is not in the list.
 
-## Later: BASIC 2.0 (MSX2)
+## MSX2
 
-Not started. It needs SCREEN 4 to 8, COPY for pictures, SET PAGE and SET SCROLL, COLOR=(...), VDP with the new registers, SET and GET DATE / TIME, SET BEEP,
-PROMPT, SCREEN, TITLE and PASSWORD. BASIC 3.0 and 4.0 (MSX2+, turbo R: SCREEN 10 to 12, CHGCPU, GETCPU, PCMPLAY, PCMREC) are not planned.
+The same ROM works on an MSX (BASIC 1.0) and on an MSX2 (BASIC 2.0): it looks at the byte 002Dh of the BIOS. On an MSX the words of BASIC 2.0 give an
+"Illegal function call". The page takes an MSX2 for the command line without a program and when a program has SCREEN 4 to 8, SET, COLOR= or COLOR SPRITE, COPY (,
+WIDTH above 40 or VDP(9) and more (`wantsMsx2` in `../basic.js`); all other programs run on an MSX as before. Machine code cannot be recognised.
+
+What there is: SCREEN 0 to 8 with WIDTH up to 80, SET PAGE, COLOR=(...), COLOR=NEW, COLOR=RESTORE, COLOR SPRITE and COLOR SPRITE$, the logical operations (AND, OR, XOR, PSET,
+PRESET and the same with T) behind PSET, PRESET, LINE and COPY and for PRINT #, COPY between the screen, its pages, arrays and files in all forms, VDP(n) and BASE(n) with the new
+numbers, VPEEK and VPOKE in the page that is drawn to, SET ADJUST, SET and GET DATE and TIME.
+
+What differs:
+
+- SET BEEP, SCREEN, TITLE, PROMPT, PASSWORD and VIDEO are read and checked, but do nothing. There is no memory disk (CALL MEMINI) and no text of a second character set (Kanji).
+- Checked against an original MSX2 in WebMSX, in December 2026: twelve pictures point by point (the tests have their numbers), 84 statements for their errors in SCREEN 2 to 8, the files and
+  arrays of COPY byte by byte. Of 30 random arcs 23 are the same, in the others a few points differ, mostly in the line to the middle.
+- PAINT in SCREEN 4 writes a byte that is wholly filled in another way than the original (all points set and not all points clear); it looks the same.
+- Speed against the original on an MSX2 (statements in SCREEN 5): PSET, LINE and POINT take 0.6 of its time, CIRCLE 0.9, PRINT # the same. LINE BF took 1.3, COPY from screen to
+  screen 1.6, COPY with arrays 1.6 and PAINT 1.7 of the time of the original. Most of that is waiting for the picture processor, which the two emulators do not run at the same speed, so these
+  four say little.
+
+BASIC 3.0 and 4.0 (MSX2+, turbo R: SCREEN 10 to 12, SET SCROLL, CHGCPU, GETCPU, PCMPLAY, PCMREC) are not planned.

@@ -1,6 +1,6 @@
 'use strict';
-// Builds the BASIC for the MSX plugin: node plugins/msx/rom/build.js (needs SDCC: SDCC=<folder>, usual place D:\AI\sdcc) -> ../basic.rom (64 KB:
-// 32 KB for pages 0 and 1 of one slot, then two banks of 16 KB for page 1 of another slot, an ASCII16 cartridge)
+// Builds the BASIC for the MSX plugin: node plugins/msx/rom/build.js (needs SDCC: SDCC=<folder>, usual place D:\AI\sdcc) -> ../basic.rom (96 KB, the last 16 KB are empty:
+// 32 KB for pages 0 and 1 of one slot, then three banks of 16 KB for page 1 of another slot, an ASCII16 cartridge)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,12 +33,13 @@ function index() {
 (async () => {
   fs.writeFileSync(path.join(out, 'wordidx.h'), index());
   const o = (f) => path.join(out, f + '.rel');
-  await Promise.all([run('sdasz80', ['-o', o('rom'), 'rom.s']), run('sdasz80', ['-o', o('bcd'), 'bcd.s']), run('sdasz80', ['-o', o('video'), 'video.s']), run('sdasz80', ['-o', o('fast'), 'fast.s']), ...['expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map((f) => run('sdcc', ['-mz80', '-I' + out, f === 'gfx' ? '--opt-code-speed' : '--opt-code-size', '--max-allocs-per-node', process.env.FAST ? '1000' : '10000', '-c', f + '.c', '-o', o(f)]))]);
-  for (const m of ['stmt', 'gfx', 'num', 'math', 'edit', 'tok', 'using']) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _DATA /m, 'A _DATA2 '), 'latin1');
+  await Promise.all([run('sdasz80', ['-o', o('rom'), 'rom.s']), run('sdasz80', ['-o', o('bcd'), 'bcd.s']), run('sdasz80', ['-o', o('video'), 'video.s']), run('sdasz80', ['-o', o('video2'), 'video2.s']), run('sdasz80', ['-o', o('fast'), 'fast.s']), ...['expr', 'stmt', 'gfx', 'gfx2', 'msx2', 'play', 'rows', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map((f) => run('sdcc', ['-mz80', '-I' + out, f.startsWith('gfx') ? '--opt-code-speed' : '--opt-code-size', '--max-allocs-per-node', process.env.FAST ? '1000' : '10000', '-c', f + '.c', '-o', o(f)]))]);
+  // the variables of the MSX2 lie between the two rooms (FAF5h-FB02h)
+  for (const m of ['stmt', 'gfx', 'gfx2', 'msx2', 'play', 'rows', 'num', 'math', 'edit', 'tok', 'using']) fs.writeFileSync(o(m), fs.readFileSync(o(m), 'latin1').replace(/^A _DATA /m, ['num', 'edit', 'tok', 'using', 'gfx2', 'msx2'].includes(m) ? 'A _DATA3 ' : 'A _DATA2 '), 'latin1');
   const size = (n) => { const m = fs.readFileSync(path.join(out, 'b.map'), 'latin1').match(new RegExp('^' + n + '\\s+([0-9A-F]{8})\\s+([0-9A-F]{8})', 'm')); return m ? [parseInt(m[1], 16), parseInt(m[2], 16)] : [0, 0]; };
-  const link = (home) => run('sdcc', ['-mz80', '--no-std-crt0', '--code-loc', '0x0080', '--data-loc', '0xF43E', '-Wl-b_DATA2=0xF975', '-Wl-b_FIX=0x4024', '-Wl-b_CODE1=0x41A0', '-Wl-b_CODE2=0x141A0', '-Wl-b_CODE3=0x241A0', '-Wl-b_HOME=0x' + home.toString(16), ...['rom', 'bcd', 'video', 'fast', 'expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map(o), '-o', path.join(out, 'b.ihx')]);
+  const link = (home) => run('sdcc', ['-mz80', '--no-std-crt0', '--code-loc', '0x0080', '--data-loc', '0xF43E', '-Wl-b_DATA2=0xF975', '-Wl-b_FIX=0x4024', '-Wl-b_CODE1=0x41A0', '-Wl-b_CODE2=0x141A0', '-Wl-b_CODE3=0x241A0', '-Wl-b_CODE4=0x341A0', '-Wl-b_DATA3=0xFB03', '-Wl-b_HOME=0x' + home.toString(16), ...['rom', 'bcd', 'video', 'video2', 'fast', 'expr', 'stmt', 'gfx', 'gfx2', 'msx2', 'play', 'rows', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'].map(o), '-o', path.join(out, 'b.ihx')]);
   // a call from one bank of page 1 straight into another would end in the wrong code
-  const mods = ['rom', 'bcd', 'video', 'fast', 'expr', 'stmt', 'gfx', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'], home = {}, uses = [];
+  const mods = ['rom', 'bcd', 'video', 'video2', 'fast', 'expr', 'stmt', 'gfx', 'gfx2', 'msx2', 'play', 'rows', 'file', 'num', 'math', 'music', 'edit', 'tok', 'using'], home = {}, uses = [];
   for (const m of mods) {
     let area = '';
     const own = new Set(), refs = [];
@@ -54,7 +55,7 @@ function index() {
   await link(0x3000);
   await link(0x80 + size('_CODE')[1]); // the routines of the library follow the code
   if (process.env.MAP) fs.copyFileSync(path.join(out, 'b.map'), process.env.MAP);
-  const mem = new Uint8Array(0x30000), used = new Uint8Array(0x30000);
+  const mem = new Uint8Array(0x40000), used = new Uint8Array(0x40000);
   let high = 0;
   for (const l of fs.readFileSync(path.join(out, 'b.ihx'), 'latin1').split('\n')) {
     const n = parseInt(l.slice(1, 3), 16), ad = parseInt(l.slice(3, 7), 16), t = l.slice(7, 9);
@@ -62,11 +63,11 @@ function index() {
     if (t === '00') for (let i = 0; i < n; i++) { const x = high + ad + i; if (used[x]) throw new Error('two things at ' + x.toString(16)); used[x] = 1; mem[x] = parseInt(l.substr(9 + i * 2, 2), 16); }
   }
   const last = (a, b) => { let x = b; while (x > a && !used[x - 1]) x--; return x; };
-  for (const [n, end] of [['_CODE', 0x4000], ['_CODE1', 0x8000], ['_CODE2', 0x18000], ['_CODE3', 0x28000], ['_FIX', 0x41a0], ['_DATA', 0xF55E], ['_DATA2', 0xFBB0], ['_HOME', 0x4000]]) { const [a, l] = size(n); console.log(`${n} ${a.toString(16)} +${l} free ${end - a - l}`); if (a + l > end) process.exitCode = 1; }
+  for (const [n, end] of [['_CODE', 0x4000], ['_CODE1', 0x8000], ['_CODE2', 0x18000], ['_CODE3', 0x28000], ['_CODE4', 0x38000], ['_FIX', 0x41a0], ['_DATA', 0xF55E], ['_DATA2', 0xFAF5], ['_DATA3', 0xFBB0], ['_HOME', 0x4000]]) { const [a, l] = size(n); console.log(`${n} ${a.toString(16)} +${l} free ${end - a - l}`); if (a + l > end) process.exitCode = 1; }
   // tests/msxbasic.test.js calls the arithmetic of the finished ROM
   const map = fs.readFileSync(path.join(out, 'b.map'), 'latin1'), at = (n) => parseInt(map.match(new RegExp('([0-9A-F]{8})\\s+_' + n + '\\b'))[1], 16);
   fs.writeFileSync(path.join(__dirname, 'symbols.json'), JSON.stringify(Object.fromEntries(['error', 'dadd', 'dsub', 'dmul', 'ddiv', 'dcmp', 'dsng', 'dfix', 'dmag', 'itod', 'utod'].map((n) => [n, at(n)]))) + '\n');
-  for (const b of [0x10000, 0x20000]) { mem.copyWithin(b + 0x4002, 0x4002, 0x41a0); mem[b + 0x4000] = 0x50; mem[b + 0x4001] = 0x42; } // "PB": the start looks for it
-  fs.writeFileSync(path.join(__dirname, '..', 'basic.rom'), Buffer.concat([mem.slice(0, 0x8000), mem.slice(0x14000, 0x18000), mem.slice(0x24000, 0x28000)]));
+  for (const b of [0x10000, 0x20000, 0x30000]) { mem.copyWithin(b + 0x4002, 0x4002, 0x41a0); mem[b + 0x4000] = 0x50; mem[b + 0x4001] = 0x42; } // "PB": the start looks for it
+  fs.writeFileSync(path.join(__dirname, '..', 'basic.rom'), Buffer.concat([mem.slice(0, 0x8000), mem.slice(0x14000, 0x18000), mem.slice(0x24000, 0x28000), mem.slice(0x34000, 0x38000), new Uint8Array(0x4000).fill(255)]));
   fs.rmSync(out, { recursive: true, force: true });
 })().catch((e) => { console.error(e.message); process.exit(1); });

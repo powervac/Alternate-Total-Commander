@@ -395,7 +395,7 @@ static void s_midlet(void) {
 static void s_width(void) {
   static u8 n;
   n = evb();
-  if (!n || n > 40) fc();
+  if (!n || n > (!SCRMOD && slot0(0x2D) ? 80 : 40)) fc();
   if (SCRMOD) B(0xF3AF) = n > 32 ? 32 : n; else B(0xF3AE) = n;
   if (SCRMOD < 2) { ra = SCRMOD; bios(0x5F); }
 }
@@ -498,13 +498,14 @@ void stmt2(u8 c) {
     case 0xBA: savelinks(); s_save(); return;
     case 0xB6: s_merge(); return;
     case 0xB1: s_field(); return;
-    case 0xB2: s_get(); return;
+    case 0xB2: if (!get2()) s_get(); return;
     case 0xB8: s_lset(0); return;
     case 0xB9: s_lset(1); return;
     case 0xD0: s_bsave(); return;
+    case 0xD2: set2(); return;
     case 0xD3: s_name(); return;
     case 0xD4: s_kill(); return;
-    case 0xD6: s_copy(); return;
+    case 0xD6: if (ch() == '(' || arrname()) copy2(); else s_copy(); return;
     case 0xCA: case '_': s_call(); return;
     case 0x95: s_on(); return;
     case 0x96: { static u8 p, m, x; p = evb(); need(','); m = evb(); x = 0; if (have(',')) x = evb(); do { a.t = INT; rbc = p;
@@ -518,7 +519,7 @@ void stmt2(u8 c) {
     case 0x98: s_poke(); return;
     case 0x9B: case 0xB5: s_load(); return;
     case 0x9C: s_out(); return;
-    case 0x9F: raf = 0; bios(0xC3); return;
+    case 0x9F: if (SCRMOD > 4) { cls2(); return; } raf = 0; bios(0xC3); return;
     case 0xA0: s_width(); return;
     case 0xA1: skipline(); return;
     case 0xA2: case 0xA3: return;
@@ -553,7 +554,8 @@ void stmt2(u8 c) {
     case 0xC5: s_screen(); return;
     case 0xC6: s_vpoke(); return;
     case 0xC7: if (ch() == '$') { tp++; s_sprite(); } else evset(6); return;
-    case 0xC8: { static u8 r; need('('); r = evb(); need(')'); need(0xEF); rbc = r; rbc |= evb() << 8; bios(0x47); return; }
+    case 0xC8: vdpset(); return;
+    case 0xC9: baseset(); return;
     case 0xCB: need(0xEF); JIFFY = evu(); return;
     case 0xCC: s_key(); return;
     case 0xCD: s_maxfiles(); relayout();

@@ -1,5 +1,6 @@
 #include "basic.h"
 #include "core.h"
+#include "gfx.h"
 /* Files on disks (FAT12, reading and writing), on cassettes and on the screen or printer; SAVE, LOAD, BSAVE, BLOAD, FIELD ... In the third bank. */
 #pragma codeseg CODE3
 #pragma constseg CODE3
@@ -666,11 +667,41 @@ void s_name_(void) {
   sector(ds, 1);
 }
 /* COPY "one" TO "another": 512 bytes at a time through the free memory */
+/* a picture into a file: its width and height, then the points as in an array */
+static void picopen(u8 mode) { if (maxf == 15) error(67); if (dev != DSK) error(62); close(0); open(0, mode | RAW, 0); }
+void picsave_(void) {
+  u16 n, h;
+  onename(); picopen(OUT);
+  wrn((u8 *)PIC, 4);
+  for (h = PIC->h; h; h--) { n = picrow(1); wrn(PICBUF, n); PICBUF[0] = PICBUF[n]; }
+  if (PIC->n) wrn(PICBUF, 1);
+  close(0);
+}
+void picarr_(void) { onename(); picopen(OUT); wrn(pica, picn); close(0); }
+static void picload(u8 dir) {
+  u16 n, h; u8 k, bi;
+  room(600); bi = pictarget(dir);
+  picopen(INP);
+  if (!rdn((u8 *)PIC, 4)) error(55);
+  if ((u16)(PIC->w - 1) > 511) fc();
+  for (h = PIC->h; h; h--) {
+    k = PIC->n ? 1 : 0;
+    n = ((PIC->w * bi + PIC->n + 7) >> 3) - k;
+    if (n && !rdn(PICBUF + k, n)) error(55);
+    n = picrow(0); PICBUF[0] = PICBUF[n];
+  }
+  close(0);
+}
 void s_copy_(void) {
   u8 to[11], d, i, l; u16 n;
-  if (ch() == '(') fc();                               /* pictures: MSX2 */
   if (maxf == 15) error(67);
   onename(); d = dev; l = len83;
+  i = 0; if (have(',')) i = evb() | 0x80;
+  if (ch() == 0xD9) { u8 *p = tp + 1; while (*p == ' ') p++; if (*p == '(') { tp = p; picload(i & 0x7F); return; }
+    p = tp++; if (!i && arrname()) { arrayof(); picopen(INP); if (picn > f.size) picn = f.size; rdn(pica, picn); close(0); return; }
+    tp = p;
+  }
+  if (i) syn();
   for (i = 0; i < 11; i++) to[i] = name[i];
   need(0xD9); onename();
   for (i = 0; i < 11; i++) { u8 c = name[i]; name[i] = to[i]; to[i] = c; }

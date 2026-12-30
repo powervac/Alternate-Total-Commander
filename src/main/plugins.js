@@ -109,9 +109,10 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
 
   /** the plugin and everything it needs, the needed ones first */
   function withRequired(id, get) {
-    const out = [];
+    const out = [], seen = new Set();
     const walk = (x, depth) => {
-      if (out.includes(x) || depth > 5) return;
+      if (seen.has(x) || depth > 5) return;
+      seen.add(x);
       const m = get(x);
       if (m) for (const r of strings(m.requires)) walk(r, depth + 1);
       out.push(x);
@@ -232,8 +233,8 @@ function create({ dir, index = [], url = DEFAULT_URL, appVersion = '0', system =
   function install(id, onProgress = () => {}) {
     if (!validId(id)) return Promise.reject(new Error('Unknown plugin'));
     // one after another: two plugins may need the same third one
-    const run = Promise.allSettled([...busy.values()]).then(() => installNow(id, onProgress));
     if (busy.has(id)) return busy.get(id);
+    const run = Promise.allSettled([...busy.values()]).then(() => installNow(id, onProgress));
     busy.set(id, run);
     const free = () => { busy.delete(id); };
     run.then(free, free);

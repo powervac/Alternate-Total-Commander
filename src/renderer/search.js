@@ -1,7 +1,7 @@
 'use strict';
 // Alt+F7 "Find Files": tabs General / Advanced / Load-Save, results list with sorting, the first matching line of a text hit,
 // duplicate groups. The engine is main/searchengine.js. For a server (FIND_CTX.server) the same window searches the database of the
-// server's files (main/remotecatalog.js) and has the buttons that build it. Uses helpers from app.js (A, P, esc, fmtNum, fmtDate, store, openModal, modalCount, needLocal).
+// server's files (main/remotecatalog.js) and has the buttons that build it. Uses helpers from app.js (A, P, esc, fmtNum, fmtDate, store, openModal).
 
 const SEARCH_DEFAULTS = {
   masks: '*', regexName: false, dirs: '', depth: -1, archives: false, selectedOnly: false,
@@ -22,13 +22,11 @@ function activeFilters(s) {
 }
 
 function openSearch() {
-  if (modalCount > 0) return;
   const panel = A();
-  const srv = window.FIND_WINDOW && FIND_CTX.server ? FIND_CTX.server : null; // { id, name, type }
-  if (!srv && needLocal('Find Files', panel)) return;
+  const srv = FIND_CTX.server || null; // { id, name, type }
   const saved = { ...SEARCH_DEFAULTS, ...(store.get('search2', {}) || {}) };
   const history = (store.get('searchHistory', []) || []).slice(0, 30);
-  const hasSel = !srv && panel.sel && panel.sel.size > 0 && !panel.arc && !panel.rem;
+  const hasSel = !srv && panel.sel.size > 0;
 
   const box = document.createElement('div');
   box.className = 'dlg search';
@@ -92,7 +90,6 @@ function openSearch() {
     fitWindow();
   };
   const fitWindow = () => {
-    if (!window.FIND_WINDOW) return;
     const compact = box.classList.contains('compact');
     api.findSize({ compact, height: compact ? Math.ceil(q('.s-status').getBoundingClientRect().bottom) + 8 : 0 });
   };
@@ -114,7 +111,7 @@ function openSearch() {
   const tri = { ro: saved.attrRo, hid: saved.attrHidden, dir: saved.attrDir };
   const triBox = { ro: q('.s-a-ro'), hid: q('.s-a-hid'), dir: q('.s-a-dir') };
   const paintTri = () => { for (const k of Object.keys(tri)) { triBox[k].indeterminate = tri[k] == null; triBox[k].checked = tri[k] === true; } };
-  for (const k of Object.keys(tri)) triBox[k].addEventListener('click', (e) => { e.preventDefault(); tri[k] = tri[k] == null ? true : tri[k] === true ? false : null; paintTri(); });
+  for (const k of Object.keys(tri)) triBox[k].addEventListener('click', (e) => { e.preventDefault(); tri[k] = tri[k] == null ? true : tri[k] === true ? false : null; setTimeout(paintTri, 0); }); // (after the event: the browser puts the old state back when it ends)
 
   // what the database of a server does not have: text inside files, zip contents, the read-only attribute
   const NOT_ON_SERVER = ['.s-usetext', '.s-arc', '.s-selonly', '.s-a-ro', '.s-d-cont'];
@@ -400,11 +397,8 @@ function openSearch() {
   function gotoFile() {
     const r = results[cursor];
     if (!r) return;
-    if (window.FIND_WINDOW) { api.findAction({ type: 'goto', r, panelIdx: FIND_CTX.panelIdx || 0 }); close(); return; } // the main window shows the folder
+    api.findAction({ type: 'goto', r, panelIdx: FIND_CTX.panelIdx || 0 }); // the main window shows the folder
     close();
-    if (r.arc) panel.loadArc(r.arc.file, r.arc.inner, { focusName: r.name });
-    else panel.load(r.dir, { focusName: r.name });
-    panel.focus();
   }
 
   // ---------------- Load / Save
@@ -414,7 +408,7 @@ function openSearch() {
     const l = tplLoad();
     q('.s-tpl-list').innerHTML = l.length ? l.map((t, i) => `<div class="s-tpl-it${i === tplSel ? ' on' : ''}" data-i="${i}">${esc(t.name)}</div>`).join('') : '<div class="s-hint" style="padding:8px">No saved searches yet. Fill in the form, type a name and press "Save current".</div>';
   }
-  q('.s-tpl-list').addEventListener('mousedown', (e) => { const it = e.target.closest('.s-tpl-it'); if (it) { tplSel = +it.dataset.i; tplRender(); } });
+  q('.s-tpl-list').addEventListener('mousedown', (e) => { const it = e.target.closest('.s-tpl-it'); if (it && tplSel !== +it.dataset.i) { tplSel = +it.dataset.i; tplRender(); } }); // (drawn again at every click, the second one of a double click would be lost)
   q('.s-tpl-list').addEventListener('dblclick', (e) => { if (e.target.closest('.s-tpl-it')) q('.s-tpl-load').click(); });
   q('.s-tpl-save').onclick = () => {
     const name = q('.s-tpl-name').value.trim();
@@ -448,7 +442,7 @@ function openSearch() {
 
   q('.s-cur').onclick = () => {
     if (srv) { $dir.value = FIND_CTX.dir || '/'; return; }
-    const dirs = [...new Set(panels.map((p) => (p.arc || p.rem ? null : p.realDir())).filter(Boolean))];
+    const dirs = [...new Set(panels.map((p) => p.realDir()).filter(Boolean))];
     if (dirs.length) $dir.value = dirs.join(';');
   };
 
@@ -473,7 +467,7 @@ function openSearch() {
     const outside = (e) => { if (pop.contains(e.target) || e.target.closest('.s-drives')) return; pop.remove(); document.removeEventListener('mousedown', outside, true); };
     document.addEventListener('mousedown', outside, true);
   };
-  q('.s-help').onclick = () => (window.FIND_WINDOW ? api.findAction({ type: 'help' }) : openHelp('search'));
+  q('.s-help').onclick = () => api.findAction({ type: 'help' });
   $start.onclick = start;
   q('.s-goto').onclick = gotoFile;
   /** F3 / F4 on a result: the viewer / editor of the program opens above this window (the results are its file list: arrows / n p go through them) */
@@ -481,16 +475,7 @@ function openSearch() {
     const r = results[cursor];
     if (!r || r.isDir) { $status.textContent = 'Select a file first.'; return; }
     const files = results.filter((x) => !x.isDir);
-    const items = files.map((x) => ({ name: P.join(x.dir, x.name), isDir: false, size: x.size || 0, mtime: x.mtime || 0, arc: x.arc || null, entry: x.arc ? x.name : null, res: x }));
-    let at = Math.max(0, files.indexOf(r));
-    if (window.FIND_WINDOW) { api.findAction({ type: edit ? 'edit' : 'view', list: files, index: at }); return; } // the viewer / editor of the main window shows it
-    const fake = {
-      dir: '', arc: null, rem: null, list: { label: 'Search result' }, view: items,
-      cur: () => items[at], setCursor: (i) => { at = i; const k = results.indexOf(items[i].res); if (k >= 0) markRow(k); }, focus: () => {}, refresh: () => {},
-    };
-    box.style.visibility = 'hidden'; // the editor lies under dialogs: this window waits until the viewer / editor is closed
-    const back = setInterval(() => { if (!document.querySelector('.viewer')) { clearInterval(back); box.style.visibility = ''; $list.focus(); } }, 150);
-    (edit ? openEditor(fake, true) : openViewer(fake, true));
+    api.findAction({ type: edit ? 'edit' : 'view', list: files, index: Math.max(0, files.indexOf(r)) }); // the viewer / editor of the main window shows it
   }
   q('.s-view').onclick = () => openResult(false);
   q('.s-edit').onclick = () => openResult(true);
@@ -510,9 +495,8 @@ function openSearch() {
     // all results go into the panel as one list (files inside zip archives too: they are opened through a temporary copy); the dialog closes
     const list = results.slice();
     if (!list.length) { $status.textContent = 'There is nothing to put into the list: start a search first.'; return; }
-    if (window.FIND_WINDOW) { api.findAction({ type: 'feed', list, label: srv ? `Found on ${srv.name}` : '', panelIdx: FIND_CTX.panelIdx || 0 }); close(); return; }
+    api.findAction({ type: 'feed', list, label: srv ? `Found on ${srv.name}` : '', panelIdx: FIND_CTX.panelIdx || 0 });
     close();
-    panel.loadList(list, 'Search result');
   };
   q('.s-close').onclick = close;
   $list.addEventListener('mousedown', (e) => { const r = e.target.closest('.s-row'); if (r) { markRow(+r.dataset.i); $list.focus(); } });

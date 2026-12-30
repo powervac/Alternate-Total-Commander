@@ -26,7 +26,7 @@ function parseFTC(b) {
       lines.push({ noise: no & 31, accNoise: no & 128, noiseMask: no & 64, tone: ((th & 15) << 8) | tl, accTone: th & 128, toneMask: th & 64,
         level: lv & 15, vs: (lv & 32) ? ((lv & 16) ? -1 : 1) : 0, envAdd: s8(b[q + 4]), accEnv: lv & 128, env: lv & 64 });
     }
-    return { loop, lines };
+    return lines.length ? { loop, lines } : null;
   };
   const ornament = i => {
     const o = u16(b, 146 + i * 2) - base; if (o < 0 || o + 3 > b.length) return null;
@@ -35,7 +35,7 @@ function parseFTC(b) {
       const q = o + 3 + j * 2; if (q + 2 > b.length) break;
       lines.push({ noise: b[q] & 31, keepNoise: b[q] & 128, keepNote: b[q] & 64, note: s8(b[q + 1]) });
     }
-    return { loop, lines };
+    return lines.length ? { loop, lines } : null;
   };
   for (const p of new Set(m.pos.map(x => x.pat))) {
     const o = patOff + p * 6; if (o + 6 > b.length) throw new Error('FTC: неверный номер паттерна');

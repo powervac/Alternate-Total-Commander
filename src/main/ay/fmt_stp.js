@@ -101,11 +101,11 @@ class STPPlayer {
       const st = this.ch[c];
       const smp = this.m.samples[st.smp], orn = this.m.orns[st.orn];
       if (!st.en || !smp || !smp.lines.length) { regs[8 + c] = 0; mixer |= (1 << c) | (8 << c); continue; }
-      const ln = smp.lines[st.pis];
+      const ln = smp.lines[Math.min(st.pis, smp.lines.length - 1)];
       st.slide += st.gliss;
       let lvl = ln.level - st.vol; if (lvl < 0) lvl = 0;
       regs[8 + c] = lvl | ((ln.envMask && st.env) ? 16 : 0);
-      const ol = (!st.env && orn && orn.lines.length) ? orn.lines[st.pio] : 0;
+      const ol = (!st.env && orn && orn.lines.length) ? orn.lines[Math.min(st.pio, orn.lines.length - 1)] : 0;
       const note = Math.max(0, Math.min(95, st.note + trans + ol));
       const per = Math.max(0, Math.min(4095, ST_TABLE[note] + st.slide + ln.vib));
       regs[c * 2] = per & 255; regs[c * 2 + 1] = per >> 8;

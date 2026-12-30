@@ -123,7 +123,7 @@ function sshDragStart(panel, e) {
 async function sshDragDownload(src, dst, item) {
   if (dst.rem || dst.arc) return msg('SSH', 'Drop the file on a panel that shows a local folder.');
   const base = sshCwd(src);
-  const destDir = dst.dir;
+  const destDir = dst.dir, id = src.rem.id; // (the panel can show something else when the job has ended)
   const conflicts = await api.conflicts({ sources: [item.name], destDir, rename: null });
   let overwrite = 'skip';
   if (conflicts.length) {
@@ -140,12 +140,12 @@ async function sshDragDownload(src, dst, item) {
     overwrite = c.value;
   }
   const res = await withProgress('Copying', (jobId) =>
-    api.nasDownload({ id: src.rem.id, jobId, base, destDir, overwrite, items: [{ name: item.name, isDir: item.isDir, size: item.size, mtime: item.mtime }] })
+    api.nasDownload({ id, jobId, base, destDir, overwrite, items: [{ name: item.name, isDir: item.isDir, size: item.size, mtime: item.mtime }] })
   );
   if (res.error) res.errors = [res.error];
   await Promise.all(panels.map((p) => p.refresh()));
   if (res.errors && res.errors.length) await showErrors(res.errors);
-  else if (!res.cancelled) sshNote(src.rem.id, `"${item.name}" copied to ${destDir}`);
+  else if (!res.cancelled) sshNote(id, `"${item.name}" copied to ${destDir}`);
 }
 
 /** directory uploads go to: the console's current directory, else the file list's folder */
@@ -191,21 +191,22 @@ async function sshShowConsole(panel) {
   await new Promise((r) => requestAnimationFrame(r));
   try { t.fit.fit(); } catch { /* not visible yet */ }
   if (!panel.rem) return; // disconnected while the console was opening
+  const id = panel.rem.id; // (the panel can leave the server while the shell starts)
   t.startPath = panel.rem.path;
   sshRefreshFiles(t);
   if (!t.started) {
     t.started = true;
-    const r = await api.sshShell({ id: panel.rem.id, cols: t.term.cols, rows: t.term.rows });
+    const r = await api.sshShell({ id, cols: t.term.cols, rows: t.term.rows });
     if (r.error) t.term.write(`\r\n\x1b[31m${r.error}\x1b[0m\r\n`);
     else {
-      setTimeout(() => api.sshWrite({ id: panel.rem.id, data: SSH_HOOK }), 250);
+      setTimeout(() => api.sshWrite({ id, data: SSH_HOOK }), 250);
       // a server that never answers the shell request would leave a black, silent window
       setTimeout(() => {
         if (!t.gotData) t.term.write('\r\n\x1b[33m[Commander] The server has not sent anything yet. Press Enter; if nothing appears, the server may not allow an interactive shell for this account (use Ctrl+O for the file list).\x1b[0m\r\n');
       }, 5000);
     }
   }
-  sshStatus(panel.rem.id);
+  sshStatus(id);
   t.term.focus();
 }
 

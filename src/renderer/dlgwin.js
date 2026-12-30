@@ -28,7 +28,6 @@ function dlgShade() {
 
 /** -> the function that closes the dialog, or null when a window could not be opened (the dialog then stays in the page) */
 function dlgPopup(box) {
-  if (window.FIND_WINDOW) return null;
   const host = dlgStack.length ? dlgStack[dlgStack.length - 1].win : window;
   let pw = null;
   try {
@@ -104,6 +103,12 @@ function dlgPopup(box) {
       stretch();
     });
   } catch { /* ignore */ }
+  // the element with the focus can go away (a button that is removed or switched off after a click): the keys still belong to the dialog
+  doc.addEventListener('keydown', (e) => {
+    if (box.contains(e.target)) return;
+    const { key, code, ctrlKey, shiftKey, altKey, metaKey } = e;
+    if (!box.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey, shiftKey, altKey, metaKey, bubbles: false, cancelable: true }))) e.preventDefault();
+  });
   // the real size is known when the style sheets and the font are there; a few more fits catch late changes
   Promise.all(loaded).then(() => { setTimeout(fit, 30); try { doc.fonts.ready.then(() => setTimeout(fit, 30)); } catch { /* old engine */ } setTimeout(fit, 250); setTimeout(fit, 700); });
   try { pw.focus(); } catch { /* ignore */ }
@@ -131,6 +136,9 @@ function dlgPopup(box) {
   }, 200);
   return finish;
 }
+
+// the page is loaded again (another language, settings from another computer): its dialogs would stay on the screen without a program behind them
+window.addEventListener('pagehide', () => { for (const d of dlgStack) d.win.close(); });
 
 // ---------------------------------------------------------------- developer mode (About > Developer mode): lines go to the log window of the main process
 const devLog = (tag, text) => { try { if (store.get('devMode', false)) api.devLog(tag, text); } catch { /* ignore */ } };

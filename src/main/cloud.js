@@ -403,7 +403,7 @@ class GDrive {
       if (exp && !display.toLowerCase().endsWith('.' + exp[0])) display += '.' + exp[0];
       if (seen.has(display)) display = `${display} (${f.id.slice(0, 4)})`;
       seen.add(display);
-      return { id, display, isDir: mime === GFOLDER, mime, exportMime: exp ? exp[1] : '', size: f.size ? +f.size : 0, mtime: Date.parse(f.modifiedTime || '') || 0, thumb: f.thumbnailLink || '' };
+      return { id, own: f.id, display, isDir: mime === GFOLDER, mime, exportMime: exp ? exp[1] : '', size: f.size ? +f.size : 0, mtime: Date.parse(f.modifiedTime || '') || 0, thumb: f.thumbnailLink || '' };
     });
   }
 
@@ -452,15 +452,15 @@ class GDrive {
 
   async rename(p, newName) {
     const e = await this.resolve(p);
-    await this.api('PATCH', `${GGL.api}/drive/v3/files/${e.id}?supportsAllDrives=true&fields=id`, { name: newName });
+    await this.api('PATCH', `${GGL.api}/drive/v3/files/${e.own}?supportsAllDrives=true&fields=id`, { name: newName });
     this.cache.clear();
   }
 
-  /** to the Trash (recoverable), not forever */
+  /** to the Trash (recoverable), not forever; of a shortcut only the shortcut itself (own), never the file it leads to */
   async remove(paths) {
     for (const p of paths) {
       const e = await this.resolve(p);
-      await this.api('PATCH', `${GGL.api}/drive/v3/files/${e.id}?supportsAllDrives=true&fields=id`, { trashed: true });
+      await this.api('PATCH', `${GGL.api}/drive/v3/files/${e.own}?supportsAllDrives=true&fields=id`, { trashed: true });
     }
     this.cache.clear();
   }
@@ -628,11 +628,12 @@ async function loopbackCode({ port, openUrl, buildUrl, what }) {
     server.listen(port, '127.0.0.1', res);
   });
   const redirect = `http://127.0.0.1:${server.address().port}`;
+  let mine = null;
   try {
     const code = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Sign-in timed out (no answer from the browser within 3 minutes).')), 180000);
       if (activeSignIn) activeSignIn(); // only one sign-in at a time
-      activeSignIn = () => { clearTimeout(timer); reject(new Error('Sign-in was cancelled.')); };
+      activeSignIn = mine = () => { clearTimeout(timer); reject(new Error('Sign-in was cancelled.')); };
       server.on('request', (req, res) => {
         const u = new URL(req.url, redirect);
         if (u.searchParams.get('state') !== state && !u.searchParams.get('error')) { res.writeHead(404); return res.end(); }
@@ -647,7 +648,7 @@ async function loopbackCode({ port, openUrl, buildUrl, what }) {
     });
     return { code, redirect };
   } finally {
-    activeSignIn = null;
+    if (activeSignIn === mine) activeSignIn = null; // a newer sign-in that ended this one stays cancellable
     server.close();
   }
 }

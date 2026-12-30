@@ -3,6 +3,8 @@
 // Split / Combine, Encode / Decode, Compare By Content, Test Archive(s). Engine: main/filetools.js.
 // Uses helpers from app.js (A, O, P, esc, fmtNum, fmtDate, store, dialog, msg, openModal, modalCount, needLocal, panels, api).
 
+/** these tools work on files of this computer: not on a server, not inside an archive */
+const ftNoLocal = (title, p) => needLocal(title, p) || (!!p.arc && !!msg(title, 'Copy the files out of the archive first.'));
 const ftFull = (p, it) => P.join(p.dir, it.name);
 const ftPaths = (p) => p.targets().map((i) => ftFull(p, i));
 const ftBytes = (n) => (n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(2) + ' GB' : n >= 1024 ** 2 ? (n / 1024 ** 2).toFixed(2) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' bytes');
@@ -58,7 +60,7 @@ function ftForm(title, bodyHtml, okLabel = 'OK', init) {
 async function ftAttributes() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Change Attributes', p)) return;
+  if (ftNoLocal('Change Attributes', p)) return;
   const files = ftPaths(p);
   if (!files.length) return;
   const cur = await api.ftAttrsGet({ files });
@@ -86,7 +88,7 @@ async function ftAttributes() {
 async function ftProperties() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Properties', p)) return;
+  if (ftNoLocal('Properties', p)) return;
   const it = p.cur();
   if (!it || it.up) return;
   const file = ftFull(p, it);
@@ -107,7 +109,7 @@ async function ftProperties() {
 async function ftCalcSpace() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Calculate Occupied Space', p)) return;
+  if (ftNoLocal('Calculate Occupied Space', p)) return;
   const paths = p.sel.size || (p.cur() && !p.cur().up) ? ftPaths(p) : [];
   const list = paths.length ? paths : p.view.filter((i) => !i.up).map((i) => ftFull(p, i));
   if (!list.length) return;
@@ -124,7 +126,7 @@ async function ftCalcSpace() {
 async function ftComment() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Edit Comment', p)) return;
+  if (ftNoLocal('Edit Comment', p)) return;
   const it = p.cur();
   if (!it || it.up) return;
   const old = await api.ftCommentGet({ dir: p.dir, name: it.name });
@@ -138,7 +140,7 @@ async function ftComment() {
 async function ftChecksumCreate() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Create Checksum File(s)', p)) return;
+  if (ftNoLocal('Create Checksum File(s)', p)) return;
   const files = ftPaths(p);
   if (!files.length) return;
   const box = await ftForm('Create Checksum File(s)',
@@ -158,7 +160,7 @@ async function ftChecksumCreate() {
 async function ftChecksumVerify() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Verify Checksums', p)) return;
+  if (ftNoLocal('Verify Checksums', p)) return;
   const files = ftPaths(p).filter((f) => /\.(md5|sha1|sha256|sha512|sfv)$/i.test(f));
   if (!files.length) return msg('Verify Checksums', 'Select a checksum file (.md5, .sha1, .sha256, .sha512 or .sfv) first.');
   const lines = [];
@@ -192,7 +194,7 @@ const ftTreeButton = (b, input) => {
 async function ftSplit() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Split File', p)) return;
+  if (ftNoLocal('Split File', p)) return;
   const it = p.cur();
   if (!it || it.isDir || it.up) return msg('Split File', 'Put the cursor on a file first.');
   const last = store.get('splitSize', '8 MB');
@@ -216,7 +218,7 @@ async function ftSplit() {
 async function ftCombine() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Combine', p)) return;
+  if (ftNoLocal('Combine', p)) return;
   const it = p.cur();
   if (!it || it.isDir || it.up || !/\.(\d{3,4}|crc)$/i.test(it.name)) return msg('Combine', 'Put the cursor on a part of a split file (name.001, name.002 ...) or on its name.crc.');
   const first = it.name.replace(/\.(\d{3,4}|crc)$/i, '');
@@ -236,7 +238,7 @@ async function ftCombine() {
 async function ftEncode() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Encode File', p)) return;
+  if (ftNoLocal('Encode File', p)) return;
   const files = ftPaths(p).filter((f) => true);
   const it = p.cur();
   if (!it || it.isDir || it.up) return msg('Encode File', 'Put the cursor on a file first.');
@@ -252,7 +254,7 @@ async function ftEncode() {
 async function ftDecode() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Decode File', p)) return;
+  if (ftNoLocal('Decode File', p)) return;
   const it = p.cur();
   if (!it || it.isDir || it.up) return msg('Decode File', 'Put the cursor on an encoded file (.b64, .uue, ...) first.');
   const dest = await dialog({ title: 'Decode File', text: `Decode ${it.name} (MIME / Base64 or UUE) into the folder:`, input: ftOtherDir(), buttons: [{ label: 'OK', value: 'ok', primary: true }, { label: 'Cancel', value: 'cancel', cancel: true }] });
@@ -266,7 +268,7 @@ async function ftDecode() {
 async function ftCompare() {
   if (modalCount > 0) return;
   const p = A(), o = O();
-  if (needLocal('Compare By Content', p)) return;
+  if (ftNoLocal('Compare By Content', p)) return;
   let a, b;
   const sel = p.targets().filter((i) => !i.isDir && !i.up);
   if (sel.length === 2) [a, b] = sel.map((i) => ftFull(p, i));
@@ -317,7 +319,7 @@ function ftDiffView(a, b, r) {
 async function ftTestArchives() {
   if (modalCount > 0) return;
   const p = A();
-  if (needLocal('Test Archive(s)', p)) return;
+  if (ftNoLocal('Test Archive(s)', p)) return;
   const files = ftPaths(p).filter((f) => /\.(zip|jar|docx|xlsx|pptx|odt|ods|odp|apk)$/i.test(f));
   if (!files.length) return msg('Test Archive(s)', 'Select one or more zip archives first.');
   const lines = [];

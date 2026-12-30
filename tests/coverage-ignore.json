@@ -1,0 +1,158 @@
+{
+ "src/main/main.js": [
+  {
+   "text": "if (!firstCopy) app.exit(0);",
+   "reason": "A second copy of the program ends here at once, before it can write down what ran. The test sees that it ends."
+  },
+  {
+   "text": "} else if (samePath(t.src, t.target)) {",
+   "reason": "op:run has refused the same path before it makes the tasks: a second check."
+  },
+  {
+   "text": "throw new Error('source and target are the same');",
+   "reason": "op:run has refused the same path before it makes the tasks: a second check."
+  },
+  {
+   "text": "'https://altcom.cc/cfg-",
+   "reason": "The tests never ask the real site."
+  },
+  {
+   "text": "process.exit(0), 5000",
+   "reason": "The last resort 5 s after the end of a program that hangs: nothing can be written down any more."
+  }
+ ],
+ "src/main/filetools.js": [
+  {
+   "text": "res.bad.push(`${en.fileName}: size mismatch`)",
+   "reason": "yauzl checks the size itself and reports an error first."
+  },
+  {
+   "text": "if (!x.bytesRead) return",
+   "reason": "Files of the same content were found equal before this loop; it only ends the loop when a file changes meanwhile."
+  }
+ ],
+ "src/main/cloud.js": [
+  {
+   "text": "if (!finished && sessionId)",
+   "reason": "The first piece is never the last one here (the file is bigger than 100 MB): a guard."
+  }
+ ],
+ "src/main/fileindex-worker.js": [
+  {
+   "text": "&& ctl.cancel) break;",
+   "reason": "The search runs in one go: no message (and so no cancel) can come in between."
+  },
+  {
+   "text": "if (s) s.cancel = true;",
+   "reason": "The search runs in one go: it is always over when the next message is read."
+  }
+ ],
+ "src/main/preload.js": [
+  {
+   "text": "return () => ipcRenderer.removeListener('find:action', h)",
+   "reason": "This listener stays for the life of the page: the page never takes it back."
+  },
+  {
+   "text": "return () => ipcRenderer.removeListener('ssh:closed', h);",
+   "reason": "This listener stays for the life of the page: the page never takes it back."
+  }
+ ],
+ "src/main/ay/fmt_asc.js": [
+  {
+   "text": "|| this.emptyS",
+   "reason": "The numbers of samples and ornaments have five bits and the reader makes all 32 of both."
+  }
+ ],
+ "src/main/ay/fmt_psm.js": [
+  {
+   "text": "if (s.note & 0x80) cell.en = false;",
+   "reason": "The sum of the two values the file can hold never gets this bit."
+  }
+ ],
+ "src/main/ay/fmt_stc.js": [
+  {
+   "text": "if (!m.pos.length) throw",
+   "reason": "The check of the header (posOff + 3) has refused a file without a whole position already."
+  }
+ ],
+ "src/main/shellmenu.js": [
+  {
+   "text": "path.join(process.resourcesPath, 'ShellMenu.exe')",
+   "reason": "Only in the installed program: the tests run from the source folder."
+  }
+ ],
+ "src/renderer/nas.js": [
+  {
+   "text": "$port ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$user ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$key ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$openas ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$insecure ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$sec ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$rdir ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$ldir ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$keep ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$cmds ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$appkey ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  },
+  {
+   "text": "$clientid ? ",
+   "reason": "The form has all fields in every kind of connection, some of them hidden: a guard."
+  }
+ ],
+ "src/renderer/help.js": [
+  {
+   "text": "typeof hkLabel === 'function'",
+   "reason": "hotkeys.js is always loaded in the same page: a guard."
+  }
+ ],
+ "src/renderer/settingsync.js": [
+  {
+   "text": "typeof nasLoad === 'function'",
+   "reason": "nas.js is always loaded in the same page: a guard."
+  }
+ ],
+ "src/renderer/editor.js": [
+  {
+   "text": "catch { t = new TextDecoder('windows-1251')",
+   "reason": "The decoder without `fatal` never fails, and the names of the encodings are fixed: a guard."
+  }
+ ],
+ "src/renderer/quickview.js": [
+  {
+   "text": "catch { text = new TextDecoder('windows-1251')",
+   "reason": "The decoder without `fatal` never fails, and the names of the encodings are fixed: a guard."
+  }
+ ]
+}

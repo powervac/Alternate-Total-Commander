@@ -207,7 +207,7 @@ async function openEditor(panelArg, force) {
   }
 
   // ---- find / replace
-  function status(t) { $pos.textContent = t; }
+  function status(t) { cancelAnimationFrame(posRaf); $pos.textContent = t; } // (the position of the cursor would replace the message at once)
   function findNext(dir = 1) {
     const needle = $find.value;
     if (!needle) return false;
@@ -258,9 +258,17 @@ async function openEditor(panelArg, force) {
   }
 
   // ---- save / close
+  // Saving to a server or into an archive takes a while and the user may go on typing: what was typed meanwhile is not saved yet.
+  let saving = null; // the save that runs now; the next one waits for it, so that an older text never arrives last
   async function save() {
+    while (saving) await saving.catch(() => {});
+    saving = saveNow();
+    try { return await saving; } finally { saving = null; }
+  }
+  async function saveNow() {
     let useEnc = $enc.value;
-    let { bytes: out, bad } = edEncode($ta.value, useEnc, eol);
+    const text = $ta.value, useEol = eol;
+    let { bytes: out, bad } = edEncode(text, useEnc, useEol);
     if (bad) {
       const d = await dialog({
         title: 'Save',
@@ -276,7 +284,7 @@ async function openEditor(panelArg, force) {
       if (d.value === 'utf8') {
         useEnc = 'utf-8';
         $enc.value = useEnc;
-        out = edEncode($ta.value, useEnc, eol).bytes;
+        out = edEncode(text, useEnc, useEol).bytes;
       }
     }
     let w = await api.writeFile({ file, data: out });
@@ -301,14 +309,21 @@ async function openEditor(panelArg, force) {
       await Promise.all(panels.map((p) => p.refresh()));
     }
     origBytes = out;
-    enc = useEnc;
-    modified = false;
+    enc = $enc.value;
+    modified = $ta.value !== text || eol !== useEol || enc !== useEnc;
     setTitle();
     $ta.focus();
     return true;
   }
 
+  let closing = false;
   async function tryClose() {
+    if (closing) return;
+    closing = true;
+    try { await closeAsked(); } finally { closing = false; }
+  }
+  async function closeAsked() {
+    while (saving) await saving.catch(() => {});
     if (modified) {
       const d = await dialog({
         title: 'Edit',
@@ -320,7 +335,7 @@ async function openEditor(panelArg, force) {
         ],
       });
       if (d.value === 'cancel') { $ta.focus(); return; }
-      if (d.value === 'save' && !(await save())) return;
+      if (d.value === 'save' && (!(await save()) || modified)) return; // also when something was typed while it was saved
     }
     box.remove();
     modalCount--;

@@ -217,7 +217,7 @@ function heicMeta(buf) {
         parts.push([base + off, len]);
       }
       if (id !== exifId) continue;
-      const idat = method === 1 ? child(buf, meta, 'idat') : null;
+      const idat = method === 1 ? child(buf, meta, 'idat', 4) : null;
       if (method > 1 || (method === 1 && !idat)) break;
       const from = idat ? idat.start : 0;
       const data = Buffer.concat(parts.map(([o, l]) => buf.subarray(from + o, from + o + l)));

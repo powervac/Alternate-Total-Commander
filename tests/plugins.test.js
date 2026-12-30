@@ -243,3 +243,93 @@ test('plugins/ and the list inside the program agree (node tools/plugins.js --in
     for (const v of Object.values(m.magic || {})) for (const h of v) assert.match(h, /^([0-9a-f]{2})+$/, id);
   }
 });
+
+/** the bytes of a zip with something changed in the list of its files (at the end): f(bytes, place of the entry with this name) */
+function patch(zip, name, f) {
+  const b = Buffer.from(zip);
+  for (let i = 0; (i = b.indexOf('PK\x01\x02', i, 'latin1')) >= 0; i++) if (b.toString('utf8', i + 46, i + 46 + b.readUInt16LE(i + 28)) === name) f(b, i);
+  return b;
+}
+test('zips that are built wrong are refused', async (t) => {
+  const s = await site(t), p = s.make(), file = path.join(s.dir, 'x.zip');
+  const refuse = async (b, re) => { fs.writeFileSync(file, b); await assert.rejects(p.installFile(file), re); assert.deepStrictEqual(fs.readdirSync(s.dir), ['x.zip']); };
+  const good = await pack(manifest('game'), { 'aa/evil.js': 'x' });
+  await refuse('not a zip at all', /./);
+  await refuse(Buffer.from(good.toString('latin1').replaceAll('aa/evil.js', 'aa:evil.js'), 'latin1'), /wrong file name/);
+  await refuse(patch(good, 'aa/evil.js', (b, i) => b.writeUInt32LE(2e9, i + 24)), /too big/);
+  await refuse(patch(good, 'aa/evil.js', (b, i) => b.writeUInt16LE(99, i + 10)), /./);
+  await refuse(await pack(manifest('game', { version: 'x' })), /no valid version/);
+  await refuse(await pack(manifest('game', { requires: ['..'] })), /"requires"/);
+  await refuse(await zipOf({ 'plugin.json': '5' }), /damaged/);
+  await refuse(await pack(manifest('game', { minApp: '9.0' })), /newer version/);
+  const z = new yazl.ZipFile(); z.addEmptyDirectory('empty'); z.addBuffer(Buffer.from(JSON.stringify(manifest('game', { requires: ['base'] }))), 'plugin.json'); z.end();
+  const out = []; for await (const c of z.outputStream) out.push(c);
+  fs.writeFileSync(file, Buffer.concat(out));
+  assert.deepStrictEqual(await p.installFile(file), { ok: true, id: 'game', missing: ['base'] });
+  assert.ok(fs.statSync(path.join(s.dir, 'game', 'empty')).isDirectory());
+  assert.strictEqual(p.ready('game'), false);
+  assert.strictEqual(p.program('game'), '');
+  assert.strictEqual(p.installed('../x'), null);
+  assert.strictEqual(p.installed('none'), null);
+  fs.writeFileSync(path.join(s.dir, 'game', 'plugin.json'), '{}');
+  assert.strictEqual(p.installed('game'), null);
+  await assert.rejects(p.install('../x'), /Unknown/); await assert.rejects(p.remove('../x'), /Unknown/);
+  assert.ok(!isNewer('', '0') && isNewer('1.a.1', '1'));
+});
+test('the site gives nonsense, nothing, or stops in the middle', async (t) => {
+  const dir = tmp();
+  let answer;
+  const srv = http.createServer((q, r) => answer(q, r));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const slow = global.setTimeout, limit = AbortSignal.timeout;
+  t.after(() => { global.setTimeout = slow; AbortSignal.timeout = limit; srv.closeAllConnections(); srv.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const p = create({ dir, url: `http://127.0.0.1:${srv.address().port}/catalog.json`, index: [{ id: 'nat', native: {}, version: '1' }] });
+  const err = async () => (await p.list({ online: true })).error;
+  const send = (code, body) => { answer = (_q, r) => { r.writeHead(code); r.end(body); }; };
+  send(404); assert.match(await err(), /no plugins on the site/);
+  send(500); assert.match(await err(), /HTTP 500/);
+  send(200, '{}'); assert.match(await err(), /catalog is damaged/);
+  send(200, JSON.stringify({ plugins: [{ id: 'x', version: '1' }, 5, { id: 'nat', version: '1', format: 2, native: { [process.platform + '-' + process.arch]: { exe: 'a' } } }] })); assert.deepStrictEqual(await p.list({ online: true }), { plugins: [], error: '' }); // no checksums
+  AbortSignal.timeout = () => limit.call(AbortSignal, 60); answer = () => {}; assert.match(await err(), /did not answer/); AbortSignal.timeout = limit;
+  // the catalog names a file; the file is missing, endless, stops, or is too big
+  const entry = { id: 'big', version: '1', file: 'big-1.zip', sha256: '0'.repeat(64) };
+  const zip = (f) => { answer = (q, r) => { if (/catalog/.test(q.url)) return r.end(JSON.stringify({ plugins: [entry] })); f(r); }; };
+  await assert.rejects(p.install('none'), /./);
+  zip((r) => { r.writeHead(403); r.end(); }); await assert.rejects(p.install('big'), /HTTP 403/);
+  await assert.rejects(p.install('other'), /not on the site: other/);
+  global.setTimeout = (f, ms, ...a) => slow(f, ms === 20000 ? 80 : ms, ...a);
+  zip(() => {}); await assert.rejects(p.install('big'), /did not answer/);
+  zip((r) => { r.write('x'); }); await assert.rejects(p.install('big'), /did not answer/);
+  global.setTimeout = slow;
+  const mb = Buffer.alloc(4 << 20);
+  zip(async (r) => { for (let i = 0; i < 80 && !r.destroyed; i++) if (!r.write(mb)) await new Promise((ok) => { r.once('drain', ok); r.once('close', ok); }); r.end(); }); await assert.rejects(p.install('big'), /too big/);
+  assert.deepStrictEqual(fs.readdirSync(dir), []);
+});
+test('the old version comes back when the new one cannot take its place; two requests are one installation', async (t) => {
+  const s = await site(t), p = s.make();
+  await s.put(manifest('game'), { a: '1' });
+  const [x, y] = [p.install('game'), p.install('game')]; assert.deepStrictEqual([(await x).installed, (await y).installed], [['game'], ['game']]);
+  await s.put(manifest('game', { version: '2' }), { a: '2' });
+  const { rename, rm } = fs.promises;
+  t.after(() => Object.assign(fs.promises, { rename, rm }));
+  fs.promises.rename = async (a, b) => { if (/\.new-/.test(a)) throw new Error('locked'); return rename(a, b); };
+  fs.promises.rm = async (f, o) => { if (/\.(new|old)-/.test(f)) { await rm(f, o); throw new Error('in use'); } return rm(f, o); };
+  await assert.rejects(p.install('game'), /locked/);
+  assert.strictEqual(p.installed('game').version, '1.0.0');
+  assert.strictEqual(fs.readFileSync(path.join(s.dir, 'game', 'a'), 'utf8'), '1');
+});
+test('plugins that need each other in a circle do not hang the program', async (t) => {
+  const s = await site(t), p = s.make();
+  await s.put(manifest('a1', { requires: ['b1'] })); await s.put(manifest('b1', { requires: ['a1'] }));
+  assert.deepStrictEqual((await p.install('a1')).installed.sort(), ['a1', 'b1']);
+});
+test('a file from a zip is another plugin or not for this system', async (t) => {
+  const s = await site(t), p = s.make({ system: 'linux-x64' });
+  const { createHash } = crypto, zip = await pack(manifest('other')), nat = await pack(manifest('nat', { format: 2, native: { 'win32-x64': { exe: 'a.exe' } } }), { 'a.exe': 'x' });
+  for (const [b, re] of [[zip, /another plugin: other/], [nat, /not made for this system|another/]]) {
+    await s.put(manifest(b === nat ? 'nat' : 'game'), {});
+    const cat = p; const orig = global.fetch;
+    global.fetch = async (u, o) => { if (/\.zip/.test(u)) return new Response(b); const r = await orig(u, o); const j = await r.json(); for (const x of j.plugins) x.sha256 = createHash('sha256').update(b).digest('hex'); return new Response(JSON.stringify(j)); };
+    try { await assert.rejects(cat.install(b === nat ? 'nat' : 'game'), re); } finally { global.fetch = orig; }
+  }
+});

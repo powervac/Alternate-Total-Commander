@@ -129,8 +129,8 @@ class PT2Player {
       const st = this.ch[c];
       if (!st.en) { regs[8 + c] = 0; mixer |= (1 << c) | (8 << c); continue; }
       const smp = this.m.samples[st.smp], orn = this.m.orns[st.orn];
-      const sl = smp && smp.lines.length ? smp.lines[st.pis] : { noiseOff: 1, toneOff: 1, noise: 0, level: 0, vib: 0 };
-      const ol = orn && orn.lines.length ? orn.lines[st.pio] : 0;
+      const sl = smp && smp.lines.length ? smp.lines[Math.min(st.pis, smp.lines.length - 1)] : { noiseOff: 1, toneOff: 1, noise: 0, level: 0, vib: 0 };
+      const ol = orn && orn.lines.length ? orn.lines[Math.min(st.pio, orn.lines.length - 1)] : 0;
       const note = Math.max(0, Math.min(95, st.note + ol));
       const per = Math.max(0, Math.min(4095, PT2_TABLE[note] + st.sliding + sl.vib));
       regs[c * 2] = per & 255; regs[c * 2 + 1] = per >> 8;

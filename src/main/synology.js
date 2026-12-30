@@ -478,7 +478,9 @@ class Syno {
       timeout: 120000,
       onReq,
     });
-    const j = JSON.parse((await readBody(res)).toString('utf8'));
+    const text = (await readBody(res)).toString('utf8');
+    let j;
+    try { j = JSON.parse(text); } catch { throw new SynoError(`HTTP ${res.statusCode}`, res.statusCode); } // the error page of a relay or a proxy
     if (!j.success) {
       const c = j.error && j.error.code;
       throw new SynoError(COMMON_ERRORS[c] || `DSM error ${c}`, c);

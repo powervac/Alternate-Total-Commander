@@ -8,9 +8,9 @@ const vm = require('vm');
 const dir = path.join(__dirname, '..', '..', 'src', 'main', 'ay');
 
 function loadEngine(files, names) {
-  const code = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n') + `\nthis.exports = { ${names.join(', ')} };`;
-  const ctx = { atob, Buffer, console };
-  vm.runInNewContext(code, ctx, { filename: files.join('+') });
+  const ctx = vm.createContext({ atob, Buffer, console });
+  for (const f of files) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: path.join(dir, f) }); // the real path: tools/coverage.js counts it
+  vm.runInContext(`this.exports = { ${names.join(', ')} };`, ctx);
   return ctx.exports;
 }
 

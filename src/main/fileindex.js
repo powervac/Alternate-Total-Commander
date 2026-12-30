@@ -49,7 +49,7 @@ function stopWorker() {
   progress = null;
 }
 
-const ready = () => new Promise((r) => { if (last.roots.length || !worker) return r(); loadedWaiters.push(r); setTimeout(r, 15000); });
+const ready = () => new Promise((r) => { if (last.roots.length || !worker) return r(); const t = setTimeout(r, 15000); loadedWaiters.push(() => { clearTimeout(t); r(); }); });
 
 async function init(userData, send, cfg) {
   start(userData, send);

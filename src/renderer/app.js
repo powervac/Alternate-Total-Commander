@@ -1352,6 +1352,7 @@ const okRes = (r) => !r.errors.length && !r.cancelled;
 
 async function addToArchive(kind) {
   const src = A(), dst = O();
+  const dir = src.dir; // the panel can show another folder when the job has ended
   if (arcReadOnly(dst.arc)) return remoteArcMsg();
   const items = src.targets();
   if (!items.length) return;
@@ -1379,10 +1380,10 @@ async function addToArchive(kind) {
   }
   const prefix = arcPrefix(dst);
   const res = await arcModify('Adding to archive', dst.arc.file, {
-    add: chosen.map((i) => ({ abs: P.join(src.dir, i.name), rel: prefix + i.name })),
+    add: chosen.map((i) => ({ abs: P.join(dir, i.name), rel: prefix + i.name })),
   });
   if (kind === 'move' && okRes(res)) {
-    const d = await api.del({ sources: chosen.map((i) => P.join(src.dir, i.name)), permanent: false });
+    const d = await api.del({ sources: chosen.map((i) => P.join(dir, i.name)), permanent: false });
     await Promise.all(panels.map((p) => p.refresh()));
     await showErrors(d.errors);
   }
@@ -1500,7 +1501,7 @@ async function doUpload(dst, items, kind, askFirst = false) {
   if (!items.length || !dst.rem) return;
   const destPath = dst.uploadDir();
   if (destPath === '/' && dst.rem.type === 'nas') return msg('NAS', NAS_ROOT_MSG);
-  const where = `${dst.rem.name}:${destPath}`;
+  const where = `${dst.rem.name}:${destPath}`, id = dst.rem.id; // (the panel can leave the server while the job waits in the queue)
   const label = kind === 'copy' ? 'Copy' : 'Move';
   const what = items.length === 1 ? `"${items[0].name}"` : `${items.length} file(s)/dir(s)`;
   // dropping onto the console asks nothing but the overwrite question: the target is obvious
@@ -1508,7 +1509,7 @@ async function doUpload(dst, items, kind, askFirst = false) {
     const r = await dialog({ title: label, text: `${label} ${what} to ${remTitle(dst.rem.type)} folder:\n${where}`, buttons: OKCANCEL });
     if (r.value !== 'ok') return;
   }
-  const listing = await api.nasList({ id: dst.rem.id, path: destPath });
+  const listing = await api.nasList({ id, path: destPath });
   if (listing.error) return msg('Upload', listing.error);
   const have = new Set(listing.items.map((i) => i.name));
   let chosen = items;
@@ -1530,7 +1531,7 @@ async function doUpload(dst, items, kind, askFirst = false) {
     if (!chosen.length) return;
   }
   const res = await withProgress(kind === 'copy' ? 'Uploading' : 'Moving', (jobId) =>
-    api.nasUpload({ id: dst.rem.id, jobId, sources: chosen.map((i) => i.abs), destPath, overwrite })
+    api.nasUpload({ id, jobId, sources: chosen.map((i) => i.abs), destPath, overwrite })
   );
   if (res.error) res.errors = [res.error];
   if (kind === 'move' && !res.error && !res.errors.length && !res.cancelled) {
@@ -1539,7 +1540,7 @@ async function doUpload(dst, items, kind, askFirst = false) {
   }
   await Promise.all(panels.map((p) => p.refresh()));
   if (!res.errors.length && !res.cancelled && dst.consoleOn && typeof sshNote === 'function') {
-    sshNote(dst.rem.id, `${chosen.length} item(s) uploaded to ${destPath}`);
+    sshNote(id, `${chosen.length} item(s) uploaded to ${destPath}`);
   }
   await showErrors(res.errors || []);
 }
@@ -1730,6 +1731,8 @@ async function copyMove(kind, opts = {}) {
   if (dst.arc) return addToArchive(kind);
   const label = kind === 'copy' ? 'Copy' : 'Move';
   const names = items.map((i) => i.name);
+  // where the files come from: a job can wait in the queue or run in the background, and the panel shows something else by then
+  const rem = src.rem && { ...src.rem }, arc = src.arc && { ...src.arc };
   let destDir, rename = null;
   let inBackground = false; // F2 Queue: no progress window, the job waits in the queue window
 
@@ -1774,15 +1777,15 @@ async function copyMove(kind, opts = {}) {
   const label2 = (kind === 'copy' ? 'Copying' : 'Moving') + ' ' + (names.length === 1 ? names[0] : names.length + ' items');
   const res = await runJob(label2, async (id) => {
     let r;
-    if (src.rem) {
+    if (rem) {
       r = await api.nasDownload({
-        id: src.rem.id, jobId: id, base: src.rem.path, destDir, rename, overwrite,
+        id: rem.id, jobId: id, base: rem.path, destDir, rename, overwrite,
         items: items.map((i) => ({ name: i.name, isDir: i.isDir, size: i.size, mtime: i.mtime })),
       });
       if (r.error) r = { errors: [r.error], cancelled: false, skipped: 0 };
     } else {
-      r = src.arc
-        ? await api.zipExtract({ id, archive: src.arc.file, inner: src.arc.inner, names, destDir, rename, overwrite })
+      r = arc
+        ? await api.zipExtract({ id, archive: arc.file, inner: arc.inner, names, destDir, rename, overwrite })
         : await api.runOp({ id, kind, sources, destDir, rename, overwrite });
     }
     return r;
@@ -1790,15 +1793,15 @@ async function copyMove(kind, opts = {}) {
   await Promise.all(panels.map((p) => p.refresh()));
   if (res.errors.length) {
     await msg('Error', res.errors.slice(0, 8).join('\n') + (res.errors.length > 8 ? `\n... and ${res.errors.length - 8} more` : ''));
-  } else if (kind === 'move' && src.rem && !res.cancelled && !res.skipped) {
+  } else if (kind === 'move' && rem && !res.cancelled && !res.skipped) {
     // downloaded fine: remove the originals from the NAS
-    const d = await api.nasDelete({ id: src.rem.id, paths: names.map((n) => remJoin(src.rem.path, n)) });
+    const d = await api.nasDelete({ id: rem.id, paths: names.map((n) => remJoin(rem.path, n)) });
     await Promise.all(panels.map((p) => p.refresh()));
     if (d.error) await msg('NAS', d.error);
-  } else if (kind === 'move' && src.arc && !res.cancelled && !res.skipped) {
+  } else if (kind === 'move' && arc && !res.cancelled && !res.skipped) {
     // "move" out of an archive = extracted fine, now drop the entries from the archive
-    const pre = arcPrefix(src);
-    await arcModify('Removing from archive', src.arc.file, { remove: names.map((n) => pre + n) });
+    const pre = arcPrefix({ arc });
+    await arcModify('Removing from archive', arc.file, { remove: names.map((n) => pre + n) });
   }
 }
 
@@ -1875,6 +1878,7 @@ const packKindOf = (name) => (/\.rar$/i.test(name) ? 'rar' : /\.tar\.gz$|\.tgz$/
 async function packSel() {
   if (A().list && A().targets().some((i) => i.srv)) return serverListMsg();
   const src = A(), dst = O();
+  const dir = src.dir; // the panel can show another folder when the job has ended
   if (needLocal('Pack', src, dst)) return;
   if (src.arc || dst.arc) return msg('Pack', 'Packing from or into an archive is not supported yet.');
   const items = src.targets();
@@ -1947,12 +1951,12 @@ async function packSel() {
     }
     // zip made by the built-in packer (fast; no password, normal rate); everything else by 7za / WinRAR
     const res = await withProgress('Packing', (id) => (kind === 'zip' && !password && level === 6
-      ? api.zipPack({ id, sources: jb.names.map((n) => P.join(src.dir, n)), archive: jb.archive })
-      : api.arcPack({ id, kind, cwd: src.dir, names: jb.names, archive: jb.archive, password, level })));
+      ? api.zipPack({ id, sources: jb.names.map((n) => P.join(dir, n)), archive: jb.archive })
+      : api.arcPack({ id, kind, cwd: dir, names: jb.names, archive: jb.archive, password, level })));
     allErrors.push(...res.errors);
     if (res.cancelled) break;
     if (move && !res.errors.length) {
-      const d = await api.del({ sources: jb.names.map((n) => P.join(src.dir, n)), permanent: false });
+      const d = await api.del({ sources: jb.names.map((n) => P.join(dir, n)), permanent: false });
       if (d && d.errors && d.errors.length) allErrors.push(...d.errors);
     }
   }
@@ -1995,8 +1999,9 @@ async function unpackSel() {
   if (r.value !== 'ok' || !val) return;
   const destDir = P.resolve(src.realDir(), val.replace(/\*\.\*$/, '') || '.');
   const allErrors = [];
+  const dir = src.dir; // the panel can show another folder while the archives are unpacked one after another
   for (const a of archives) {
-    const archive = a.full || P.join(src.dir, a.name);
+    const archive = a.full || P.join(dir, a.name);
     if (!isZip(a.name)) {
       // 7z, tar, tar.gz, gz, bz2, xz, rar: the whole archive at once (7za / unrar)
       const there = await api.stat(destDir);
@@ -2013,13 +2018,6 @@ async function unpackSel() {
       continue;
     }
     const info = await api.zipInspect({ archive, destDir });
-    if (info.error && /encrypted/i.test(info.error)) {
-      // a zip with a password: 7za unpacks it (AES and the old ZipCrypto)
-      const res = await retryWithPassword({ errors: [], needPassword: true }, a.name, (password) => withProgress('Unpacking', (id) => api.arcUnpack({ id, archive, destDir, overwrite: 'all', password })));
-      allErrors.push(...res.errors);
-      if (res.cancelled) break;
-      continue;
-    }
     if (info.error) { allErrors.push(`${a.name}: ${info.error}`); continue; }
     let overwrite = 'skip';
     if (info.conflictCount) {
@@ -2036,7 +2034,12 @@ async function unpackSel() {
       if (c.value === 'cancel') break;
       overwrite = c.value;
     }
-    const res = await withProgress('Unpacking', (id) => api.zipUnpack({ id, archive, destDir, overwrite }));
+    let res;
+    if (info.encrypted) {
+      // a zip with a password: 7za unpacks it (AES and the old ZipCrypto); the password is asked for when it is not known yet
+      const unpack = (password) => withProgress('Unpacking', (id) => api.arcUnpack({ id, archive, destDir, overwrite, password }));
+      res = await retryWithPassword(await unpack(), a.name, unpack);
+    } else res = await withProgress('Unpacking', (id) => api.zipUnpack({ id, archive, destDir, overwrite }));
     allErrors.push(...res.errors);
     if (res.cancelled) break;
   }
@@ -2407,9 +2410,11 @@ document.addEventListener('keydown', async (e) => {
     return api.home;
   };
   const startDir = (i) => nearest(store.get(`dir${i}`, null) || api.home);
+  // both are read before anything is loaded: a panel that shows its folder also draws (and saves) the tabs of the other one
+  const savedTabs = [store.get('tabs0', null), store.get('tabs1', null)];
   for (const i of [1, 0]) {
     const p = panels[i];
-    const saved = store.get(`tabs${i}`, null);
+    const saved = savedTabs[i];
     if (saved && Array.isArray(saved.list) && saved.list.length > 1) {
       // restore the tabs of the previous session
       const dirs = await Promise.all(saved.list.map(nearest));

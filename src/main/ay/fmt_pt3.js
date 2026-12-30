@@ -196,7 +196,7 @@ class PT3Player {
         else {
           const ln = smp.lines[st.pis % smp.lines.length];
           const toneAddon = ln.toneOff + st.acc; if (ln.keepTone) st.acc = toneAddon;
-          const ol = orn && orn.lines.length ? orn.lines[st.pio] : 0;
+          const ol = orn && orn.lines.length ? orn.lines[Math.min(st.pio, orn.lines.length - 1)] : 0;
           const note = Math.max(0, Math.min(95, st.note + ol));
           const per = Math.max(0, Math.min(4095, T[note] + st.sl.val + toneAddon));
           regs[c * 2] = per & 255; regs[c * 2 + 1] = per >> 8;

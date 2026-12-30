@@ -86,7 +86,7 @@ class PT1Player {
       const st = this.ch[c];
       const smp = this.m.samples[st.smp], orn = this.m.orns[st.orn];
       if (!st.en || !smp || !smp.lines.length) { regs[8 + c] = 0; mixer |= (1 << c) | (8 << c); continue; }
-      const ln = smp.lines[st.pis];
+      const ln = smp.lines[Math.min(st.pis, smp.lines.length - 1)];
       const half = Math.max(0, Math.min(95, st.note + (orn ? orn[st.pis & 63] : 0)));
       const per = Math.max(0, Math.min(4095, PT2_TABLE[half] + ln.vib + (half === 46 ? 1 : 0)));
       regs[c * 2] = per & 255; regs[c * 2 + 1] = per >> 8;

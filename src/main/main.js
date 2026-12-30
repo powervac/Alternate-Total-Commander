@@ -267,7 +267,8 @@ ipcMain.handle('find:size', (_e, { compact, height } = {}) => {
   const { screen } = require('electron');
   const wa = screen.getDisplayMatching(w.getBounds()).workArea;
   if (compact) {
-    if (ch > height + 120) findTall = ch;
+    if (ch > height + 120 && w.hadForm) findTall = ch; // (not the height a new window starts with)
+    w.hadForm = true;
     w.setContentSize(cw, Math.min(Math.round(height), wa.height - 40));
   } else if (ch < findTall - 20) {
     w.setContentSize(cw, Math.min(findTall, wa.height - 40));
@@ -867,6 +868,7 @@ ipcMain.handle('arc:pack', async (e, { id, kind, cwd, names, archive, password, 
     ctx.current = archive;
     ctx.curSrc = cwd;
     ctx.curDst = archive;
+    let warning = '';
     if (kind === 'rar') {
       const exe = findRar();
       if (!exe) throw new Error('WinRAR (Rar.exe) was not found: install it to make .rar archives.');
@@ -878,11 +880,11 @@ ipcMain.handle('arc:pack', async (e, { id, kind, cwd, names, archive, password, 
         p.stdout.on('data', (c) => { buf += c.toString('latin1'); const m = buf.match(/(\d{1,3})%/g); if (m) { ctx.done = Math.min(100, parseInt(m[m.length - 1], 10)); ctx.tick(); } if (buf.length > 4096) buf = buf.slice(-256); });
         p.stderr.on('data', (c) => (err += c));
         p.on('error', reject);
-        p.on('close', (code) => (code === 0 || code === 1 ? resolve() : reject(new Error((err || 'Rar.exe exited with code ' + code).trim().split('\n').slice(-2).join(' ')))));
+        p.on('close', (code) => (code === 0 || code === 1 ? (code && (warning = err.trim() || 'some files could not be read'), resolve()) : reject(new Error((err || 'Rar.exe exited with code ' + code).trim().split('\n').slice(-2).join(' ')))));
       });
-    } else await sevenzip.pack(kind, cwd, names, archive, { password, level, hold, onPct: (v) => { ctx.done = v; ctx.tick(); } });
+    } else warning = await sevenzip.pack(kind, cwd, names, archive, { password, level, hold, onPct: (v) => { ctx.done = v; ctx.tick(); } });
     ctx.tick(true);
-    return { errors: [], cancelled: false };
+    return { errors: warning ? ['Not everything was packed: ' + warning] : [], cancelled: false }; // an error, so that "move to archive" keeps the files
   } catch (err) {
     return { errors: ctx.cancel ? [] : [err.message], cancelled: ctx.cancel };
   } finally {
@@ -938,7 +940,7 @@ ipcMain.handle('zip:pack', async (e, { id, sources, archive }) => {
     return { errors: [] };
   } catch (err) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
-    return { errors: [err.message] };
+    return ctx.cancel ? { cancelled: true, errors: [] } : { errors: [err.message] }; // a stream that was stopped by Cancel is no error
   } finally {
     jobs.delete(id);
   }
@@ -1071,7 +1073,7 @@ ipcMain.handle('zip:modify', async (e, { id, archive, add = [], remove = [], ren
     return { errors: [] };
   } catch (err) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
-    return { errors: [err.message] };
+    return ctx.cancel ? { cancelled: true, errors: [] } : { errors: [err.message] }; // a stream that was stopped by Cancel is no error
   } finally {
     if (z) z.close();
     jobs.delete(id);
@@ -1111,8 +1113,10 @@ ipcMain.handle('zip:inspect', async (_e, { archive, destDir }) => {
     let total = 0;
     const conflicts = [];
     let conflictCount = 0;
+    let encrypted = false; // (such a zip is unpacked by 7za, yauzl cannot decrypt)
     for (const en of r.entries) {
       if (isDirEntry(en)) continue;
+      if (en.isEncrypted()) encrypted = true;
       files++;
       total += en.uncompressedSize;
       const t = safeTarget(destDir, en.fileName);
@@ -1121,7 +1125,7 @@ ipcMain.handle('zip:inspect', async (_e, { archive, destDir }) => {
         if (conflicts.length < 5) conflicts.push(en.fileName);
       }
     }
-    return { files, total, conflicts, conflictCount };
+    return { files, total, conflicts, conflictCount, encrypted };
   } catch (err) {
     return { error: err.message };
   } finally {
@@ -1477,7 +1481,6 @@ const localKey = () => {
   return k;
 };
 const safeStorage = {
-  isEncryptionAvailable: () => true,
   systemAvailable: () => sysStorage.isEncryptionAvailable(),
   encryptString(text) {
     if (sysStorage.isEncryptionAvailable()) return sysStorage.encryptString(text);
@@ -1923,7 +1926,6 @@ ipcMain.handle('shell:openUrl', (_e, url) => {
 });
 
 ipcMain.handle('nas:crypt', nasWrap(async (_e, { text, decrypt }) => {
-  if (!safeStorage.isEncryptionAvailable()) { return { unavailable: true }; }
   if (decrypt) return { text: safeStorage.decryptString(Buffer.from(text, 'base64')) };
   return { text: safeStorage.encryptString(text).toString('base64') };
 }));
@@ -1934,7 +1936,6 @@ ipcMain.handle('settings:cloud', async (_e, { action, kind, appKey, clientId, en
     const st = { kind: kind || 'dropbox', appKey, clientId, clientSecret, dir };
     dlog('sync', `${action} kind=${st.kind} password=${password ? 'yes, ' + password.length + ' chars' : 'no'} systemKeyStore=${safeStorage.systemAvailable()}`);
     if (st.kind !== 'local') {
-      if (!safeStorage.isEncryptionAvailable()) return { error: 'The system cannot decrypt the saved login here.' };
       st.token = safeStorage.decryptString(Buffer.from(enc, 'base64'));
       if (encSecret) st.clientSecret = safeStorage.decryptString(Buffer.from(encSecret, 'base64'));
     }
@@ -2114,13 +2115,15 @@ ipcMain.handle('fs:renameBatch', async (_e, { dir, pairs }) => {
   }
   for (const s of staged) {
     try {
-      if ((await exists(s.dst)) && !samePath(s.dst, s.src) && !from.has(fold(s.dst))) throw new Error('target already exists');
+      if (await exists(s.dst)) throw new Error('target already exists');
       await fsp.rename(s.tmp, s.dst);
     } catch (err) {
       errors.push(`${path.basename(s.src)}: ${err.message}`);
-      try {
-        await fsp.rename(s.tmp, s.src); // best effort: put the original name back
-      } catch {}
+      // the original name back; when another file of the list has it by now, a free one like it: nothing is overwritten
+      const { dir: d, name, ext } = path.parse(s.src);
+      let back = s.src;
+      for (let i = 2; await exists(back); i++) back = path.join(d, `${name} (${i})${ext}`);
+      try { await fsp.rename(s.tmp, back); } catch { /* it keeps the temporary name */ }
     }
   }
   return { errors };
@@ -2627,6 +2630,7 @@ ipcMain.handle('update:install', async (e, { info }) => {
       const order = [...cands.filter((u) => isMirror(u) && mirrorUp), ...cands.filter((u) => !isMirror(u)), ...cands.filter((u) => isMirror(u) && !mirrorUp)];
       dlog('update', `mirror ${mirrorUp ? 'answers' : 'does not answer'}; download order: ${order.join(' , ')}; file ${file}`);
       for (const u of order) {
+        let ws = null;
         try {
           dlog('update', 'downloading ' + u);
           const ctl = new AbortController();
@@ -2636,19 +2640,21 @@ ipcMain.handle('update:install', async (e, { info }) => {
           if (!r.ok) { lastErr = `Download failed: HTTP ${r.status}`; dlog('update', `${u}: HTTP ${r.status}`); continue; }
           const total = +r.headers.get('content-length') || w.size || 0;
           const hash = require('crypto').createHash('sha256');
-          const ws = fs.createWriteStream(file);
+          ws = fs.createWriteStream(file);
           let done = 0, last = 0;
-          for await (const chunk of r.body) {
-            hash.update(chunk);
-            if (!ws.write(chunk)) await new Promise((res) => ws.once('drain', res));
-            done += chunk.length;
-            if (Date.now() - last > 250) { last = Date.now(); e.sender.send('update:progress', { done, total }); }
-          }
-          await new Promise((res) => ws.end(res));
+          await require('stream/promises').pipeline(r.body, async function* (body) { // also ends with an error when the disk is full
+            for await (const chunk of body) {
+              hash.update(chunk);
+              done += chunk.length;
+              if (Date.now() - last > 250) { last = Date.now(); e.sender.send('update:progress', { done, total }); }
+              yield chunk;
+            }
+          }, ws);
           if (w.sha256 && hash.digest('hex').toLowerCase() !== String(w.sha256).toLowerCase()) { await fsp.rm(file, { force: true }); lastErr = 'The downloaded file is damaged (checksum mismatch)'; continue; }
           got = true;
           break;
-        } catch (err) { lastErr = err.name === 'AbortError' ? 'The download server did not answer' : err.message; dlog('update', `${u}: ERROR ${err.stack || err}`); }
+        } catch (err) { if (ws && !ws.closed) await new Promise((res) => { ws.once('close', res); ws.destroy(); }); // else the next address cannot write the file
+          lastErr = err.name === 'AbortError' ? 'The download server did not answer' : err.message; dlog('update', `${u}: ERROR ${err.stack || err}`); }
       }
       if (!got) return { error: lastErr };
       // silent install over the current one; the new version starts itself
@@ -2708,7 +2714,8 @@ ipcMain.handle('editor:open', async (_e, { exe, args, file }) => {
     if (isMac && st.isDirectory() && /\.app$/i.test(exe)) { spawn('open', ['-a', exe, file], { detached: true, stdio: 'ignore' }).unref(); return { ok: true }; }
     const list = splitArgs(args, file);
     const bat = isWin && /\.(cmd|bat)$/i.test(exe);
-    const child = spawn(exe, list, { detached: true, stdio: 'ignore', shell: bat });
+    // a .cmd / .bat runs through the command line: every part in quotes, or a space or a & in the name of a file would end it there
+    const child = bat ? spawn(`"${exe}"`, list.map((a) => `"${a}"`), { detached: true, stdio: 'ignore', shell: true }) : spawn(exe, list, { detached: true, stdio: 'ignore' });
     child.on('error', () => {});
     child.unref();
     return { ok: true };

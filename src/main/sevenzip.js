@@ -41,6 +41,17 @@ const pwArg = (archive) => '-p' + (passwords.get(archive) || '');
 /** the error means that a password is needed (or was wrong) */
 const needsPassword = (msg) => /password|encrypted|headers error|data error/i.test(String(msg));
 
+/** the exit code of 7za; one that was stopped (Cancel) has none: that is a failure, its half-written archive must not be kept */
+const exitCode = (code) => (code === null ? 255 : code);
+
+/** exit code 1 of 7za while it packs: the archive is made, but a file could not be read (locked by another program, gone). -> what it says about it */
+const leftOut = (code, err) => {
+  if (code !== 1) return '';
+  const lines = err.split(/[\r\n]+/).map((l) => l.trim());
+  const at = lines.findIndex((l) => /^WARNING/i.test(l));
+  return lines.slice(Math.max(0, at)).filter((l) => l && !/^\d+%|^-+$|^Scan WARNINGS|^WARNINGS for files/i.test(l)).slice(0, 6).join(' ') || 'some files could not be read';
+};
+
 function run(args, cwd) {
   return new Promise((resolve, reject) => {
     if (global.devlog) global.devlog('7za', `${bin} ${args.map((a) => (/^-p/.test(a) ? '-p***' : a)).join(' ')}`);
@@ -50,7 +61,8 @@ function run(args, cwd) {
     p.stdout.on('data', (c) => out.push(c));
     p.stderr.on('data', (c) => (err += c));
     p.on('error', (e) => { if (global.devlog) global.devlog('7za', 'spawn ERROR ' + e.message); reject(e); });
-    p.on('close', (code) => {
+    p.on('close', (c) => {
+      const code = exitCode(c);
       if (global.devlog) global.devlog('7za', `exit ${code}${err ? ' | stderr: ' + err.trim().slice(0, 500) : ''}`);
       if (code > 1) return reject(new Error((err || Buffer.concat(out).toString()).trim().split('\n').slice(-2).join(' ') || '7za exited with code ' + code));
       resolve(Buffer.concat(out).toString('utf8'));
@@ -77,30 +89,14 @@ function pipeTwo(archive, args2, onPct, hold) {
     const finish = () => {
       if (d1 === null || d2 === null) return;
       if (d2 > 1) return reject(msg(e2, d2));
-      if (d1 > 1 && !hold) return reject(msg(e1, d1));
+      if (d1 > 1) return reject(msg(e1, d1));
       resolve(Buffer.concat(out).toString('utf8'));
     };
     p1.on('error', reject);
     p2.on('error', reject);
-    p1.on('close', (c) => { d1 = c; finish(); });
-    p2.on('close', (c) => { d2 = c; finish(); });
+    p1.on('close', (c) => { d1 = exitCode(c); finish(); });
+    p2.on('close', (c) => { d2 = exitCode(c); p1.stdout.resume(); finish(); }); // (resume: what the first one still says goes nowhere; unread, it would never end)
   });
-}
-
-const unwrapped = new Map(); // archive -> { sig, tar }
-/** a .tar.gz is two layers: unpack the outer one into a temp folder once and work with the .tar inside */
-async function inner(archive) {
-  if (!WRAPPED.test(archive)) return archive;
-  const st = await fsp.stat(archive);
-  const sig = st.mtimeMs + ':' + st.size;
-  const c = unwrapped.get(archive);
-  if (c && c.sig === sig && fs.existsSync(c.tar)) return c.tar;
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-zip-'));
-  await run(['x', '-y', '-spd', '-o' + dir, archive]);
-  const names = (await fsp.readdir(dir)).filter((n) => /\.tar$/i.test(n));
-  const tar = names.length ? path.join(dir, names[0]) : path.join(dir, (await fsp.readdir(dir))[0] || '');
-  unwrapped.set(archive, { sig, tar });
-  return tar;
 }
 
 /** [{ name: 'dir/file', size, mtime, dir }] */
@@ -162,7 +158,7 @@ async function checkPassword(archive, entry) {
         p.stdout.on('data', (c) => { if (all.length < 20000) all += c; });
         p.stderr.on('data', (c) => { if (all.length < 20000) all += c; });
         p.on('error', reject);
-        p.on('close', (code) => (code > 1 ? reject(new Error(all || '7za exited with code ' + code)) : resolve()));
+        p.on('close', (code) => (exitCode(code) > 1 ? reject(new Error(all || '7za exited with code ' + code)) : resolve()));
       });
     }
   } catch (err) {
@@ -174,12 +170,12 @@ async function checkPassword(archive, entry) {
 }
 
 /** extract the given archive paths (files or folders, with everything inside) into destDir, keeping their paths */
-async function extractRar(archive, paths, destDir, cancelled) {
+async function extractRar(archive, paths, destDir, cancelled, skip) {
   const { createExtractorFromFile } = require('node-unrar-js');
   await fsp.mkdir(destDir, { recursive: true });
   const ex = await createExtractorFromFile({ filepath: archive, targetPath: destDir, password: passwords.get(archive) });
   const want = paths && paths.length ? paths.map((x) => String(x).replace(/\\/g, '/').replace(/\/+$/, '')) : null;
-  const pick = want ? (h) => { const n = String(h.name).replace(/\\/g, '/'); return want.some((w) => n === w || n.startsWith(w + '/')); } : undefined;
+  const pick = want || skip ? (h) => { const n = String(h.name).replace(/\\/g, '/'); return (!want || want.some((w) => n === w || n.startsWith(w + '/'))) && !(skip && fs.existsSync(path.join(destDir, n))); } : undefined; // skip: what exists stays as it is
   const { files } = ex.extract(pick ? { files: pick } : {});
   for (const f of files) { void f; if (cancelled && cancelled()) break; } // the files are written to destDir while the generator runs
 }
@@ -204,37 +200,49 @@ function runProgress(args, cwd, onPct, hold) {
     p.stdout.on('data', (c) => { buf += c.toString('latin1'); const m = buf.match(/(\d{1,3})%/g); if (m && onPct) onPct(Math.min(100, parseInt(m[m.length - 1], 10))); if (buf.length > 4096) buf = buf.slice(-256); });
     p.stderr.on('data', (c) => (err += c));
     p.on('error', reject);
-    p.on('close', (code) => (code > 1 ? reject(new Error((err || '7za exited with code ' + code).trim().split('\n').slice(-2).join(' '))) : resolve()));
+    p.on('close', (code) => (exitCode(code) > 1 ? reject(new Error((err || '7za exited with code ' + code).trim().split('\n').slice(-2).join(' '))) : resolve(leftOut(code, err))));
   });
 }
 
 /** unpack the whole archive into destDir. overwrite: 'all' | 'skip'. onPct(0..100), hold.kill() to stop */
 async function unpackAll(archive, destDir, { overwrite = 'skip', onPct, hold, cancelled, password } = {}) {
   if (password) setPassword(archive, password);
+  if (/\.(7z|zip|rar)$/i.test(archive)) {
+    // a wrong password is found before anything is written: 7za leaves empty files behind, and "skip existing" would keep them the next time
+    const locked = (await list(archive)).filter((en) => en.enc && !en.dir);
+    if (locked.length && !(await checkPassword(archive, locked.reduce((a, b) => (b.size < a.size ? b : a)).name))) throw new Error('Wrong password');
+  }
   await fsp.mkdir(destDir, { recursive: true });
-  if (isRar(archive)) { await extractRar(archive, [], destDir, cancelled); if (onPct) onPct(100); return; }
+  if (isRar(archive)) { await extractRar(archive, [], destDir, cancelled, overwrite !== 'all'); if (onPct) onPct(100); return; }
   if (lzh.isLzh(archive)) { await lzh.extract(archive, [], destDir, { overwrite, onPct, cancelled }); return; }
-  if (WRAPPED.test(archive)) { await pipeTwo(archive, ['x', '-y', overwrite === 'all' ? '-aoa' : '-aos', '-spd', '-si', '-ttar', '-o' + destDir], onPct, hold); if (onPct) onPct(100); return; }
+  if (WRAPPED.test(archive)) {
+    const said = await pipeTwo(archive, ['x', '-y', overwrite === 'all' ? '-aoa' : '-aos', '-spd', '-si', '-ttar', '-o' + destDir], onPct, hold);
+    if (/^Compressed: 0\s*$/m.test(said)) throw new Error('There is no tar in ' + path.basename(archive) + ': the archive is damaged.'); // 7za calls that "Ok" (an empty tar has 10240 bytes)
+    if (onPct) onPct(100);
+    return;
+  }
   // no -p: 7za would wait for a password on the console; -p with an empty password makes it fail at once with "Wrong password"
   await runProgress(['x', '-y', overwrite === 'all' ? '-aoa' : '-aos', '-spd', pwArg(archive), '-o' + destDir, '--', archive], undefined, onPct, hold);
 }
 
-/** pack sources (all of them in the same folder `cwd`, given by name) into archive. kind: 7z | tar | tgz | tbz2 | txz | gz | bz2 | xz */
+/** pack sources (all of them in the same folder `cwd`, given by name) into archive. kind: 7z | tar | tgz | tbz2 | txz | gz | bz2 | xz
+ *  -> '' or the warning that some files are not in the archive */
 async function pack(kind, cwd, names, archive, { onPct, hold, password, level } = {}) {
   const mx = '-mx=' + (Number.isInteger(level) && level >= 0 && level <= 9 ? level : 5);
   await fsp.mkdir(path.dirname(archive), { recursive: true });
   const tmp = archive + '.part';
   await fsp.rm(tmp, { force: true });
   const type = { '7z': '7z', zip: 'zip', tar: 'tar', gz: 'gzip', bz2: 'bzip2', xz: 'xz' };
+  let warning = '';
   try {
     if (password && kind !== '7z' && kind !== 'zip') throw new Error('Encryption works for zip and 7z archives only.');
     if (kind === '7z' || kind === 'tar' || kind === 'zip') {
       // password: 7z gets AES-256 and encrypted file names (-mhe), zip gets AES-256 (the old ZipCrypto is weak)
       const enc = !password ? [] : kind === '7z' ? ['-p' + password, '-mhe=on'] : ['-p' + password, '-mem=AES256'];
-      await runProgress(['a', '-t' + type[kind], '-y', '-spd', ...(kind === '7z' || kind === 'zip' ? [mx] : []), ...enc, tmp, '--', ...names], cwd, onPct, hold);
+      warning = await runProgress(['a', '-t' + type[kind], '-y', '-spd', ...(kind === '7z' || kind === 'zip' ? [mx] : []), ...enc, tmp, '--', ...names], cwd, onPct, hold);
     } else if (kind === 'gz' || kind === 'bz2' || kind === 'xz') {
       if (names.length !== 1) throw new Error('A .' + kind + ' holds one file: select one file (or pack several into a .tar.' + kind + ').');
-      await runProgress(['a', '-t' + type[kind], '-y', mx, tmp, '--', names[0]], cwd, onPct, hold);
+      warning = await runProgress(['a', '-t' + type[kind], '-y', mx, tmp, '--', names[0]], cwd, onPct, hold);
     } else {
       // tgz / tbz2 / txz: the tar is made and compressed at the same time through a pipe (no big temporary tar on the system disk)
       const wrap = { tgz: 'gzip', tbz2: 'bzip2', txz: 'xz' }[kind];
@@ -243,7 +251,7 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
       await new Promise((resolve, reject) => {
         const p1 = spawn(bin, ['a', '-ttar', '-so', '-bsp2', '-bso0', '-spd', 'x.tar', '--', ...names], { cwd, windowsHide: true });
         const p2 = spawn(bin, ['a', '-t' + wrap, '-y', mx, '-bso0', '-bsp0', '-si' + tarName, tmp], { windowsHide: true });
-        let e1 = '', e2 = '', buf = '', done1 = null, done2 = null;
+        let e1 = '', e2 = '', buf = '', done1 = null, done2 = null, failure = null;
         if (hold) hold.kill = () => { try { p1.kill(); } catch { /* gone */ } try { p2.kill(); } catch { /* gone */ } };
         p1.stdout.pipe(p2.stdin);
         p2.stdin.on('error', () => { /* the second one ended early: its error is reported below */ });
@@ -252,18 +260,21 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
         p2.stdout.on('data', () => {});
         const last2 = (x, code) => new Error((x || '7za exited with code ' + code).trim().split('\n').slice(-2).join(' '));
         const finish = () => {
+          if (failure && done2 !== null) return reject(failure);
           if (done1 === null || done2 === null) return;
           if (done1 > 1) return reject(last2(e1, done1));
           if (done2 > 1) return reject(last2(e2, done2));
+          warning = leftOut(done1, e1);
           resolve();
         };
-        p1.on('error', reject);
+        p1.on('error', (e) => { failure = e; p2.kill(); }); // it holds the unfinished archive open
         p2.on('error', reject);
-        p1.on('close', (c) => { done1 = c; finish(); });
-        p2.on('close', (c) => { done2 = c; finish(); });
+        p1.on('close', (c) => { done1 = exitCode(c); finish(); });
+        p2.on('close', (c) => { done2 = exitCode(c); p1.stdout.resume(); finish(); }); // (resume: see pipeTwo)
       });
     }
     await fsp.rename(tmp, archive);
+    return warning;
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
     throw e;

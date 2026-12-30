@@ -44,7 +44,7 @@ function vDetect(b) {
   try {
     const cut = Math.min(b.length, 65536);
     // do not fail on a multibyte char cut at the end of the sample
-    new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(0, cut === b.length ? cut : Math.max(0, cut - 3)));
+    new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(0, cut), { stream: cut < b.length });
     return 'utf-8';
   } catch {
     return 'windows-1251';

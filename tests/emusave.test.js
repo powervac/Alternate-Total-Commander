@@ -90,6 +90,20 @@ test('several new files go into one folder, files there are replaced only after 
   assert.strictEqual(fs.readFileSync(file, 'utf8'), 'P');
 });
 
+test('many files, a place for the second one, no folder chosen', async (t) => {
+  const d = folder(t), file = path.join(d, 'p.bas');
+  fs.writeFileSync(file, 'old');
+  const many = Array.from({ length: 14 }, (_x, i) => ({ name: 'F' + i, data: u8('f') }));
+  const q = answers(SAVE, { canceled: false, filePaths: [d] }, SAVE, { canceled: true, filePaths: [] }, SAVE, { canceled: false, filePaths: [d] }, { response: 0 });
+  for (const f of many) fs.writeFileSync(path.join(d, f.name), 'old');
+  q.showMessageBox = ((f) => async (w, o) => (o.type === 'warning' && !q.asked ? ((q.asked = o), { response: 1 }) : f(w, o)))(q.showMessageBox);
+  assert.strictEqual(await ask(q, many, { dir: d }), true);
+  assert.match(q.asked.detail, /2 more$/); assert.match(q.log[0].detail, /\.\.\. 2 more/);
+  const one = answers(SAVE, { canceled: false, filePath: path.join(d, 'new.bas') });
+  assert.strictEqual(await ask(one, [{ name: 'p.bas', data: u8('P'), replaces: true }, { name: 'new.bas', data: u8('N') }], { file, stamp: await stamp(file), dir: d }), true);
+  assert.match(one.log[0].detail, /place of new\.bas/); assert.strictEqual(fs.readFileSync(file, 'utf8'), 'P');
+});
+
 test('a closed file window and an error lead back to the question; nothing is lost', async (t) => {
   const d = folder(t), good = path.join(d, 'x.bas');
   const q = answers(SAVE, { canceled: true, filePath: '' }, SAVE, { canceled: false, filePath: path.join(d, 'no', 'such', 'x.bas') }, { response: 0 }, SAVE, { canceled: false, filePath: good });

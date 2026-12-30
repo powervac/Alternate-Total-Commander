@@ -18,6 +18,7 @@ const SIZE_UNIT = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
 const POOL = 6; // files whose contents are read at the same time
 const CHUNK = 1 << 20;
 const MAX_LINE = 1 << 16;
+const OVERLAP = 1 << 12; // of a longer line only so much is kept for the next block: a text on the border of two blocks is found
 const ZIP_MAX = 64 * 1024 * 1024; // largest zip entry read for a text search
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -81,29 +82,6 @@ function searchString(str, match) {
   return null;
 }
 
-/** stream a file through one text decoder and look for a matching line */
-async function searchFileDecoded(file, label, match, ctx) {
-  const dec = new TextDecoder(label);
-  const fh = await fsp.open(file, 'r');
-  try {
-    const buf = Buffer.allocUnsafe(CHUNK);
-    let carry = '';
-    let lineNo = 0;
-    for (;;) {
-      if (ctx.cancelled()) return null;
-      const { bytesRead } = await fh.read(buf, 0, CHUNK, null);
-      const str = carry + dec.decode(bytesRead ? buf.subarray(0, bytesRead) : new Uint8Array(0), { stream: !!bytesRead });
-      const parts = str.split(/\r\n|\n|\r/);
-      carry = bytesRead ? parts.pop() : '';
-      if (carry.length > MAX_LINE) { parts.push(carry); carry = ''; }
-      for (const p of parts) { lineNo++; if (match(p)) return { line: lineNo, snippet: snip(p) }; }
-      if (!bytesRead) { if (carry) { lineNo++; if (match(carry)) return { line: lineNo, snippet: snip(carry) }; } return null; }
-    }
-  } finally {
-    await fh.close();
-  }
-}
-
 /** all decoders over ONE read of the file (big videos are read once, not once per encoding) */
 async function searchFileMulti(file, labels, match, ctx) {
   const st = labels.map((label) => ({ dec: new TextDecoder(label), carry: '', lineNo: 0 }));
@@ -118,9 +96,12 @@ async function searchFileMulti(file, labels, match, ctx) {
         const str = s.carry + s.dec.decode(last ? new Uint8Array(0) : buf.subarray(0, bytesRead), { stream: !last });
         const parts = str.split(/\r\n|\n|\r/);
         s.carry = last ? '' : parts.pop();
-        if (s.carry.length > MAX_LINE) { parts.push(s.carry); s.carry = ''; }
         if (last && !parts.length) continue;
         for (const p of parts) { s.lineNo++; if (match(p)) return { line: s.lineNo, snippet: snip(p) }; }
+        if (s.carry.length > MAX_LINE) {
+          if (match(s.carry)) return { line: s.lineNo + 1, snippet: snip(s.carry) };
+          s.carry = s.carry.slice(-OVERLAP);
+        }
       }
       if (last) return null;
     }

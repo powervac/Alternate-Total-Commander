@@ -224,8 +224,10 @@ async function renderXlsx(z, entries) {
     for (const r of rows.slice(0, MAX_ROWS)) {
       const ri = (parseInt(r.attrs.r, 10) || grid.length + 1) - 1;
       const row = {};
+      let next = 0; // a cell without an address stands behind the one before it
       for (const c of kids(r, 'c')) {
-        const ci = colIndex(c.attrs.r);
+        const ci = c.attrs.r ? colIndex(c.attrs.r) : next;
+        next = ci + 1;
         if (ci >= MAX_COLS) continue;
         const t = c.attrs.t;
         let v = textOf(kid(c, 'v'));
@@ -307,10 +309,10 @@ async function renderOdf(z, entries, ext) {
     let out = '';
     for (const c of n.kids) {
       if (c.name === 'text:h') out += `<h${Math.min(6, parseInt(c.attrs['text:outline-level'] || '1', 10))}>${inline(c)}</h${Math.min(6, parseInt(c.attrs['text:outline-level'] || '1', 10))}>`;
-      else if (c.name === 'text:p') { const h = inline(c); out += h.trim() ? `<p>${h}</p>` : '<p class="d-empty">&nbsp;</p>'; }
+      else if (c.name === 'text:p') { const h = inline(c); out += h.trim() ? `<p>${h}</p>` : '<p class="d-empty">&nbsp;</p>'; for (const f of kids(c, 'draw:frame')) out += block(f); } // a text box usually hangs on a paragraph
       else if (c.name === 'text:list') for (const li of find(c, 'text:list-item')) out += `<p style="margin-left:22px"><span class="d-bullet">&bull;</span> ${kids(li, 'text:p').map(inline).join('<br>')}</p>`;
       else if (c.name === 'table:table') out += '<table class="d-table">' + kids(c, 'table:table-row').map((r) => '<tr>' + kids(r, 'table:table-cell').map((tc) => `<td>${block(tc)}</td>`).join('') + '</tr>').join('') + '</table>';
-      else if (c.name === 'text:section' || c.name === 'office:text' || c.name === 'draw:text-box') out += block(c);
+      else if (c.name === 'text:section' || c.name === 'office:text' || c.name === 'draw:frame' || c.name === 'draw:text-box') out += block(c);
     }
     return out;
   };

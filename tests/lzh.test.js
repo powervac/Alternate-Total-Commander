@@ -125,3 +125,82 @@ test('games of the MSX are found in an archive, other archives are left alone', 
   assert.strictEqual(await labels(['COMMAND.COM', com], ['G.COM', com]), null);   // DOS of a PC
   assert.strictEqual(maybeMsx([{ name: 'a.txt', size: 1 }, { name: 'b.jpg', size: 5 }]), false);
 });
+
+// ------------------------------------------------------------ every kind of header, every kind of table
+const { lh5 } = require('./helpers/lh5.js');
+const raw = (...parts) => { const f = path.join(temp(), 'r.lzh'); fs.writeFileSync(f, Buffer.concat(parts.map((x) => Buffer.from(x)))); return f; };
+test('LZH: headers of level 3, more headers with a folder and a time, the system of the names, folders', async () => {
+  const data = Buffer.from('level three');
+  const ext = (list, wide) => { const out = []; list.forEach((x, i) => { const n = i + 1 < list.length ? list[i + 1].length + wide : 0; out.push(...x, ...(wide === 2 ? u16(n) : u32(n))); }); return out; };
+  const list = [[1, ...Buffer.from('deep.txt')], [2, ...Buffer.from('a\xffb\xff', 'latin1')], [0x54, ...u32(1500000000)]];
+  const e3 = ext(list, 4), three = [...u16(4), ...Buffer.from('-lh0-'), ...u32(data.length), ...u32(data.length), ...u32(1), 0x20, 3, ...u16(lzh.crc16(data)), 0x55, ...u32(32 + e3.length), ...u32(list[0].length + 4), ...e3, ...data];
+  const e1 = ext([[1, ...Buffer.from('one.txt')], [2, ...Buffer.from('caf\xe9\xff', 'latin1')]], 2), n1 = Buffer.from('short');
+  const h1 = [...Buffer.from('-lh0-'), ...u32(data.length + e1.length), ...u32(data.length), ...u32(0), 0x20, 1, n1.length, ...n1, ...u16(lzh.crc16(data)), 0x41, ...u16(8 + 2)];
+  const one = [h1.length, h1.reduce((a, x) => (a + x) & 255, 0), ...h1, ...e1, ...data];
+  const h0 = [...Buffer.from('-lhd-'), ...u32(0), ...u32(0), ...u32(0), 0x10, 0, 4, ...Buffer.from('dir\\'), 0, 0, 0x41];
+  const zero = [h0.length, h0.reduce((a, x) => (a + x) & 255, 0), ...h0];
+  const f = raw(three, one, zero, entry(1, 'EMPTY.LZ', Buffer.alloc(0), { method: '-lh5-' }), [0]);
+  const l = await lzh.list(f);
+  assert.deepStrictEqual(l.map((x) => [x.name, x.size, x.dir]), [['a/b/deep.txt', 11, false], ['café/one.txt', 11, false], ['dir', -1, true], ['EMPTY.LZ', 0, false]]);
+  assert.deepStrictEqual([l[0].mtime, l[1].mtime], [1500000000000, 0]);
+  const to = temp(), seen = [];
+  await lzh.extract(f, [], to, { onPct: (p) => seen.push(p) });
+  assert.deepStrictEqual([fs.readFileSync(path.join(to, 'a', 'b', 'deep.txt'), 'utf8'), fs.statSync(path.join(to, 'dir')).isDirectory(), seen.at(-1)], ['level three', true, 100]);
+  fs.writeFileSync(path.join(to, 'a', 'b', 'deep.txt'), 'mine');
+  await lzh.extract(f, ['a\\b'], to, { overwrite: 'skip' });
+  assert.strictEqual(fs.readFileSync(path.join(to, 'a', 'b', 'deep.txt'), 'utf8'), 'mine');
+  const none = temp(); await lzh.extract(f, [], none, { cancelled: () => true }); assert.deepStrictEqual(fs.readdirSync(none), []);
+});
+test('LZH: tables of all shapes', async () => {
+  const cases = [Buffer.alloc(9000, 65), Buffer.from('ab'.repeat(20) + 'c'), Buffer.from(Array.from({ length: 20000 }, (_x, i) => (i * i * 7 + (i >> 3)) & 255)), Buffer.from(Array.from({ length: 40000 }, (_x, i) => Math.min(255, Math.clz32(Math.imul(i, 2654435761) >>> 0) * 9)))];
+  for (const d of cases) {
+    const h = [...Buffer.from('-lh5-'), ...u32(0), ...u32(d.length), ...u32(0), 0x20, 0, 1, 65, ...u16(lzh.crc16(d))], body = lh5(d);
+    h.splice(5, 4, ...u32(body.length));
+    const to = temp();
+    await lzh.extract(raw([h.length, h.reduce((a, x) => (a + x) & 255, 0), ...h], body, [0]), [], to);
+    assert.ok(fs.readFileSync(path.join(to, 'A')).equals(d));
+  }
+});
+test('LZH: every kind of damage has its own answer', async () => {
+  const get = (b) => lzh.extract(raw(b), [], temp());
+  const small = [...entry(0, 'A', Buffer.from('x'), { method: '-lh0-' })];
+  const change = (f) => { const b = small.slice(); return f(b) || b; };
+  const sum = (b) => { b[1] = b.slice(2, b[0] + 2).reduce((a, x) => (a + x) & 255, 0); return b; };
+  for (const [b, re] of [
+    [[], /nothing in it/], [[0], /nothing in it/], [small.slice(0, 10), /cut off/], [change((x) => { x[20] = 7; }), /unknown header/], [change((x) => { x[21] = 200; return sum(x); }), /cut off/], [change((x) => { x[1]++; }), /check sum/],
+    [change((x) => { x[20] = 3; }), /unknown header/], [entry(2, 'A', Buffer.from('x'), { method: '-lh0-' }).subarray(0, 30), /cut off/],
+    [change((x) => { x[7] = 99; return sum(x); }), /cut off/], [change((x) => { x[14] = 0x7f; return sum(x); }), /too large/]]) await assert.rejects(get(b), re, String(re));
+  /** the bits of a packed file of 5 bytes */
+  const packed = (fill) => { const w = bits(); fill(w); const body = w.bytes(); const h = [...Buffer.from('-lh5-'), ...u32(body.length), ...u32(5), ...u32(0), 0x20, 0, 1, 65, 0, 0]; return get(Buffer.concat([Buffer.from([h.length, h.reduce((a, x) => (a + x) & 255, 0), ...h]), body])); };
+  const text = (w, dist) => { w.put(0, 5); w.put(0, 5); w.put(0, 9); w.put(dist === undefined ? 65 : 256, 9); if (dist !== undefined) { w.put(0, 4); w.put(dist, 4); } else { w.put(0, 4); w.put(0, 4); } };
+  await assert.rejects(packed((w) => { w.put(0, 16); w.put(0, 16); }), /empty block/);
+  await assert.rejects(packed((w) => { w.put(1, 16); w.put(31, 5); w.put(0, 30); }), /wrong table/);
+  await assert.rejects(packed((w) => { w.put(1, 16); w.put(3, 5); w.put(0xffff, 16); w.put(0xffff, 16); w.put(0xffff, 16); }), /wrong table/);
+  await assert.rejects(packed((w) => { w.put(1, 16); w.put(4, 5); w.put(1, 3); w.put(1, 3); w.put(1, 3); w.put(0, 2); w.put(1, 3); w.put(0, 30); }), /wrong code/);
+  await assert.rejects(packed((w) => { w.put(1, 16); w.put(0, 5); w.put(5, 5); w.put(511, 9); w.put(0, 30); }), /wrong table/);
+  await assert.rejects(packed((w) => { w.put(1, 16); w.put(3, 5); w.put(2, 3); w.put(0, 3); w.put(0, 3); w.put(0, 2); w.put(0x1ff, 9); w.put(0xffff, 16); }), /wrong/);
+  await assert.rejects(packed((w) => { w.put(5, 16); text(w, 14); w.put(0xffff, 16); }), /distance|damaged/);
+  await assert.rejects(packed((w) => { w.put(1, 16); text(w, 1); }), /cut off|damaged/); // three spaces from before the start, then nothing more
+});
+test('files of the MSX: cassettes, disks, BASIC that starts itself, what is no game', async () => {
+  const dir = temp(), msx = require('../src/main/msxarchive');
+  const put = (n, d) => { const f = path.join(dir, n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, d); };
+  put('t.cas', Buffer.from('1fa6debacc137d7400', 'hex')); put('bad.cas', 'no'); put('d.dsk', makeDisk([{ name: 'A', data: Buffer.alloc(0) }, { name: '.x', data: Buffer.from('1') }])); put('short.dsk', 'x'); put('apple.dsk', Buffer.alloc(204800));
+  put('auto/AUTOEXEC.BAS', '10 PRINT 1\r\n20 END\r\n'); put('__MACOSX/x.rom', 'x'); put('dos/MSXDOS.SYS', 'x');
+  assert.deepStrictEqual((await msx.games(dir, 'T', { isMsxRom, isMsxBasic })).map((x) => [x.label, !!x.file]), [['d.dsk', true], ['t.cas', true], ['auto', false]]);
+  assert.strictEqual(makeDisk([{ name: 'A', data: Buffer.alloc(70e6) }]), null);
+  assert.strictEqual(maybeMsx([]), false);
+  const none = await msx.find('x.zip', temp(), { sevenzip: { list: async () => [{ name: 'a.bas', size: 9 }], unpackAll: async (_a, to) => { fs.mkdirSync(to, { recursive: true }); for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(to, i + '.bas'), Buffer.from([255, 7, 128, 10, 0, 129, 0, 0, 0])); } }, isMsxRom, isMsxBasic });
+  assert.strictEqual(none, null, 'too many files for a disk');
+});
+
+test('LZH: long codes, headers that are cut off in the middle, a header whose first byte is zero', async () => {
+  const { lh5 } = require('./helpers/lh5.js'); let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const d = Buffer.from(Array.from({ length: 50000 }, () => Math.min(255, Math.floor(-Math.log2(1 - rnd()) * 1.0) * 7 + (rnd() < 0.002 ? Math.floor(rnd() * 200) : 0)))); const body = lh5(d);
+  const whole = entry(0, 'A', d, { method: '-lh0-' }), h = Buffer.from(whole.subarray(0, whole.length - d.length)); h.write('-lh5-', 2, 'latin1'); h.writeUInt32LE(body.length, 7); h[1] = h.subarray(2).reduce((a, x) => (a + x) & 255, 0);
+  const to = temp(); await sevenzip.unpackAll(archive(Buffer.concat([h, body])), to, { overwrite: 'all' }); assert.ok(fs.readFileSync(path.join(to, 'A')).equals(d));
+  const two = entry(2, 'n'.repeat(100), Buffer.from('x'), { method: '-lh0-', dir: 'd'.repeat(100) });
+  for (const cut of [40, 140, 200]) { const f = path.join(temp(), 'c.lzh'); fs.writeFileSync(f, two.subarray(0, cut)); await assert.rejects(sevenzip.list(f), /cut off|damaged/i); }
+  const grow = fs.promises.open; try { fs.promises.open = async (...a) => { const fh = await grow(...a); return { read: async (b, o, n, pos) => (pos > 0 ? { bytesRead: 0 } : fh.read(b, o, n, pos)), stat: () => fh.stat(), close: () => fh.close() }; }; const f = path.join(temp(), 'g.lzh'); fs.writeFileSync(f, two); await assert.rejects(sevenzip.list(f), /cut off|damaged/i); } finally { fs.promises.open = grow; }
+  for (let n = 1; n < 256; n++) { const z = entry(2, 'z'.repeat(n), Buffer.from('x'), { method: '-lh0-' }); if (z[0]) continue; const f = path.join(temp(), 'z.lzh'); fs.writeFileSync(f, z); assert.strictEqual((await sevenzip.list(f)).length, 1); }
+});

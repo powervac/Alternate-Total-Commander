@@ -90,8 +90,8 @@ class GTRPlayer {
     for (let c = 0; c < 3; c++) {
       const st = this.ch[c], smp = this.m.samples[st.smp], orn = this.m.orns[st.orn];
       if (!st.en || !smp || !smp.lines.length) { regs[8 + c] = 0; mixer |= (1 << c) | (8 << c); continue; }
-      const ln = smp.lines[st.pis];
-      const half = Math.max(0, Math.min(95, st.note + (orn && orn.lines.length ? orn.lines[st.pio] : 0)));
+      const ln = smp.lines[Math.min(st.pis, smp.lines.length - 1)];
+      const half = Math.max(0, Math.min(95, st.note + (orn && orn.lines.length ? orn.lines[Math.min(st.pio, orn.lines.length - 1)] : 0)));
       const per = (this.T[half] + ln.vib) & 0xfff;
       regs[c * 2] = per & 255; regs[c * 2 + 1] = per >> 8;
       if (ln.toneMask) mixer |= (1 << c);

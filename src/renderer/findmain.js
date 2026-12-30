@@ -6,6 +6,13 @@
   const title = () => { document.title = FIND_CTX.server ? 'Find Files - ' + FIND_CTX.server.name : 'Find Files'; };
   title();
   openSearch();
+  // a button that is switched off after a click loses the focus: the keys still belong to the search
+  document.addEventListener('keydown', (e) => {
+    const box = document.querySelector('.search, .dlg');
+    if (!box || box.contains(e.target)) return;
+    const { key, code, ctrlKey, shiftKey, altKey, metaKey } = e;
+    if (!box.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey, shiftKey, altKey, metaKey, bubbles: false, cancelable: true }))) e.preventDefault();
+  });
   // the main window opened the search again while this window exists: a fresh context (the folders of the panels may have changed)
   const of = (c) => (c && c.server ? c.server.id : '');
   api.onFindContext((ctx) => {

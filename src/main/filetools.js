@@ -85,9 +85,9 @@ async function setFlags(file, f) {
     const a = [];
     for (const [k, c] of [['ro', 'R'], ['hidden', 'H'], ['archive', 'A'], ['system', 'S']]) if (f[k] === true) a.push('+' + c); else if (f[k] === false) a.push('-' + c);
     if (a.length) {
-      // clear S / H last-first so that attrib accepts the change on protected files
+      // attrib ends with 0 also when it could not do it, but then it prints why
       const r = await run('attrib', [...a, file]);
-      if (r.err) throw new Error('attrib failed for ' + path.basename(file));
+      if (r.err || r.stdout.trim()) throw new Error('attrib failed for ' + path.basename(file));
     }
   } else {
     if (f.ro !== null && f.ro !== undefined) {
@@ -142,8 +142,8 @@ function uuDecode(text) {
     const len = dec(l[0]);
     if (!len) continue;
     const got = [];
-    for (let j = 1; j + 3 < l.length + 1 && got.length < len; j += 4) {
-      const a = dec(l[j]), b = dec(l[j + 1] || ' '), c = dec(l[j + 2] || ' '), d = dec(l[j + 3] || ' ');
+    for (let j = 1; got.length < len; j += 4) { // spaces (zeros) at the end of a line are often cut off on the way
+      const a = dec(l[j] || ' '), b = dec(l[j + 1] || ' '), c = dec(l[j + 2] || ' '), d = dec(l[j + 3] || ' ');
       got.push((a << 2) | (b >> 4), ((b & 15) << 4) | (c >> 2), ((c & 3) << 6) | d);
     }
     bytes.push(...got.slice(0, len));

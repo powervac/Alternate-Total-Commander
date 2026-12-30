@@ -479,6 +479,7 @@ async function openConnections(selectId, kind, vendor) {
     }
     const it = e.target.closest('.nas-item');
     if (!it) return;
+    if (cur === list[+it.dataset.i]) return; // (a new list under the mouse would swallow the double click)
     cur = list[+it.dataset.i];
     renderList();
     fill();
@@ -497,7 +498,7 @@ async function openConnections(selectId, kind, vendor) {
     };
   }
   if (cloud) {
-    q('.n-link').onclick = () => api.openUrl(CLOUD_LINKS[kind][1]);
+    q('.n-helpbody .n-link').onclick = () => api.openUrl(CLOUD_LINKS[kind][1]);
     q('.n-signin').onclick = () => connect(true);
     q('.n-switch').onclick = () => connect(true, true);
     q('.n-adv').onclick = () => { showAdvanced = !showAdvanced; applyCloudUi(); };

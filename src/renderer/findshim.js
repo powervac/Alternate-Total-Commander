@@ -2,7 +2,6 @@
 // Find Files as a window of its own (find.html): the helpers that search.js expects from the main page (app.js), in a small form.
 // The panels of the main window are represented by what was true when this window was opened (the context from the main window).
 
-window.FIND_WINDOW = true;
 if (api.platform === 'win32') document.documentElement.classList.add('win'); // the font of the main window
 const isMac = api.platform === 'darwin';
 const P = api.path;
@@ -28,7 +27,6 @@ const store = {
 let FIND_CTX = { dir: '', dirs: [], selected: [], panelIdx: 0, indexUsable: false };
 const modalCount = 0;
 window.FIND_BUSY = false; // a scan of a server is running: the window must not be rebuilt
-const needLocal = () => false;
 const indexUsable = () => !!FIND_CTX.indexUsable;
 /** the search dialog fills the whole window */
 function openModal(box) {

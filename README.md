@@ -20,10 +20,10 @@ Keyboard first, archives open like folders, and Google Drive, Dropbox, Synology 
 | System | How |
 |---|---|
 | **Windows 10/11** | [Download the portable exe](https://altcom.cc) (no installation) or take it from the [latest release](https://github.com/powervac/Alternate-Total-Commander/releases/latest), or with Scoop: `scoop bucket add powervac https://github.com/powervac/scoop-bucket` then `scoop install alternate-commander` |
-| **macOS** (Apple Silicon and Intel) | In Terminal: `curl -fsSL https://altcom.cc/install-mac.sh \| bash`, or with Homebrew: `brew install --cask powervac/tap/alternate-commander` |
+| **macOS** (Apple Silicon and Intel) | One command in Terminal, no macOS warnings: `curl -fsSL https://altcom.cc/install-mac.sh \| bash`, or with Homebrew: `brew install --cask powervac/tap/alternate-commander` ([compared with other Mac file managers](https://altcom.cc/total-commander-mac.html)) |
 | **Linux** (x86_64, AppImage) | In a terminal: `curl -fsSL https://altcom.cc/install-linux.sh \| bash`, or take the AppImage from the [latest release](https://github.com/powervac/Alternate-Total-Commander/releases/latest) and make it executable |
 
-The program updates itself (Configuration > Check for Updates). The builds are not code-signed yet: on Windows choose *More info > Run anyway* if SmartScreen warns you.
+The program updates itself (Configuration > Check for Updates). On Windows choose *More info > Run anyway* if SmartScreen warns you. The builds have no paid signature of Microsoft or Apple yet; on a Mac use one of the two commands above, they need no further steps.
 Everything is also on the website: **https://altcom.cc**
 
 ## Highlights
@@ -139,7 +139,7 @@ npm run dist:win    # Windows installer (run on Windows)
 npm run dist:mac    # .dmg + .zip for Apple Silicon and Intel (run on a Mac)
 ```
 
-macOS builds must be made on a Mac. The app is not signed or notarized: if macOS says it is damaged or from an unidentified developer, right-click > Open, or run `xattr -cr /Applications/Commander.app`.
+macOS builds must be made on a Mac. A program built on your own Mac starts without a warning. A dmg copied from another computer or downloaded with a browser is not notarized: run `xattr -cr /Applications/Commander.app` once after copying it.
 The first time the app reads Documents, Downloads or Desktop, macOS asks for permission.
 
 ## Keyboard (Windows | macOS)

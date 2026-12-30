@@ -267,11 +267,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ssh(`cd ${SITE} && chmod 644 checks.json.part && mv -f checks.json.part checks.json`);
       fs.rmSync(ck, { force: true });
     }
-    // the download buttons of the front page show the size of the file: taken from what was just uploaded (it was typed in by hand and went out of date)
-    const sizes = [[withWin, 'Alternate-Total-Commander-Portable.exe', 'Portable \\.exe, '], [withLinux, 'Alternate-Total-Commander-Linux.AppImage', 'Download AppImage<small>']];
-    for (const [built, name, before] of sizes) {
-      if (built) ssh(`cd ${SITE} && sed -i -E 's/(${before})[0-9]+ MB/\\1${Math.round(info[name].size / 1048576)} MB/' index.html`, { soft: true });
-    }
+    // the front page shows the version and the size of what was just uploaded, and the browser saves the files under a name with the version
+    try {
+      const { stamp } = require('./sitepage');
+      const size = (n) => info[n].size;
+      const built = {};
+      if (withWin) built.win = { version, size: size('Alternate-Total-Commander-Portable.exe') };
+      if (withLinux) built.linux = { version, size: size('Alternate-Total-Commander-Linux.AppImage') };
+      if (withMac) built.mac = { version };
+      const page = path.join(os.tmpdir(), 'commander-index.html');
+      run('scp', ['-i', KEY, '-P', PORT, '-o', 'BatchMode=yes', `${HOST}:${SITE}/index.html`, page]);
+      const was = fs.readFileSync(page, 'utf8');
+      const now = stamp(was, built, version);
+      if (!/<\/html>\s*$/.test(now)) throw new Error('index.html of the site is not complete');
+      if (now !== was) {
+        fs.writeFileSync(page, now);
+        scp(page, `${SITE}/index.html.part`);
+        ssh(`cd ${SITE} && chmod 644 index.html.part && mv -f index.html.part index.html`);
+      }
+      fs.rmSync(page, { force: true });
+    } catch (e) { log('Warning: the version on the front page was not updated: ' + e.message); }
     // the changelog page of the site reads changelog.json
     const clf = path.join(ROOT, 'tools', 'changelog.json');
     if (fs.existsSync(clf)) { scp(clf, `${SITE}/changelog.json.part`); ssh(`cd ${SITE} && chmod 644 changelog.json.part && mv -f changelog.json.part changelog.json`); }

@@ -259,23 +259,31 @@ void s_paint_(void) {
 
 /* a line of DRAW in the colour rc */
 void drawto_(int x, int y) { line(clip(x, SW), clip(y, SH), clip(gx, SW), clip(gy, SH), rc); }
-/* PRINT #1 on the graphics screen */
+/* PRINT #1 on the graphics screen. CHR$(1) makes a graphic sign of the next letter (GRPHED); SCREEN 3 has a block of 4 x 4 for every point of a letter.
+   Behind the right edge comes the next line, behind the last line the first one */
+#define GRPHED B(0xFCA6)
 void grpout_(u8 c) {
-  static u16 f; static u8 i, b, x;
+  static u16 f; static u8 i, b, x, w; /* SCREEN 3: x counts the points */
   if (SCRMOD < 2) error(5);
-  if (c == 13) { gx = 0; gy += 8; return; }
+  w = SCRMOD == 3 ? 32 : 8;
+  if (GRPHED) { GRPHED = 0; if ((c & 0xE0) == 0x40) { c -= 0x40; goto put; } }
+  if (c == 1) { GRPHED = 1; return; }
+  if (c == 13) goto line;
   if (c < 32) return;
+put:
+  if ((u16)gx >= SW || (u16)gy >= SH) return; /* a letter that begins outside is not there */
   ATRBYT = FORCLR;
-  if (gx > SW - 8) { gx = 0; gy += 8; }
   f = (slot0(4) | (slot0(5) << 8)) + ((u16)c << 3);
-  if (SCRMOD > 4) { char2(gx, gy, f); gx += 8; return; }
-  x = gx;
-  for (i = 0; i < 8; i++) {
+  if (SCRMOD > 4) char2(gx, gy, f);
+  else for (i = 0; i < 8; i++) {
     b = slot0(f + i);
-    if (b && gy + i < SH && gy + i >= 0) {
-      if (TILES) { if (b >> (x & 7)) cell((u16)(gy + i) << 8 | (u8)x, (u16)(b >> (x & 7)) << 8 | FORCLR); if ((u8)(b << (8 - (x & 7))) && (x & 7) && x < 248) cell((u16)(gy + i) << 8 | (u8)(x + 8), (u16)(u8)(b << (8 - (x & 7))) << 8 | FORCLR); }
-      else { static u8 k; for (k = 0; k < 8; k++) if (b & (0x80 >> k)) pset(x + k, gy + i, FORCLR); }
+    if (w == 32) { for (x = 0; x < 32; x += 4, b <<= 1) if (b & 0x80) pset(gx + x, gy + (i << 2), FORCLR); }
+    else if (b && gy + i < SH && gy + i >= 0) {
+      x = gx;
+      if (b >> (x & 7)) cell((u16)(gy + i) << 8 | (u8)x, (u16)(b >> (x & 7)) << 8 | FORCLR); if ((u8)(b << (8 - (x & 7))) && (x & 7) && x < 248) cell((u16)(gy + i) << 8 | (u8)(x + 8), (u16)(u8)(b << (8 - (x & 7))) << 8 | FORCLR);
     }
   }
-  gx += 8;
+  gx += w; if (gx < SW) return;
+line:
+  gx = 0; gy += w; if (gy >= SH) gy = 0;
 }

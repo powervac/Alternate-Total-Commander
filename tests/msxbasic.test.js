@@ -1188,3 +1188,22 @@ test('disk: a file with wrong addresses of the lines; names that are none', () =
   m.type('NEW'); assert.match(m.type('LOAD "X.BAS"', 'RUN'), /A\n 300\nOk\n$/);
   for (const [s, n] of [['OPEN "A.B.C" FOR INPUT AS #1', 56], ['OPEN "A B" FOR INPUT AS #1', 56], ['OPEN "ABCDEFGHI" FOR INPUT AS #1', 56], ['OPEN ".A" FOR INPUT AS #1', 56], ['OPEN "ABC. " FOR INPUT AS #1', 53], ['LOAD "A:"', 56], ['FILES "Q*Q"', 53]]) e(s, n);
 });
+test('what 2000 old programs have shown: the row of the keys, graphic signs, texts with TAB, GOTO, WIDTH, text on graphic screens', () => {
+  const m = msx2(), p = (...lines) => m.type('NEW', ...lines.map((l, i) => (i + 1) * 10 + ' ' + l), 'RUN');
+  // outside of a text graphic signs and foreign letters get lost
+  assert.strictEqual(m.type('PRINT 1\xc85'), ' 1  5\n' + OK);
+  assert.strictEqual(m.type('PRINT "A\xc8B"'), 'A\xc8B\n' + OK);
+  // with an address in place of its number a GOTO still finds its line, also after a change of the program
+  p('GOTO 30', 'PRINT 2', 'PRINT 3'); m.type('5 REM'); assert.strictEqual(m.type('RUN'), ' 3\n' + OK);
+  assert.match(m.type('LIST 10'), /10 GOTO 30/);
+  // WIDTH on a graphic screen counts for the next SCREEN 0
+  p('SCREEN 5:WIDTH 60:SCREEN 0', 'PRINT PEEK(&HF3B0)'); assert.match(m.type('RUN'), / 60\n/);
+  m.type('SCREEN 0:WIDTH 40');
+  // SCREEN 3: a point of a letter is a block of 4 x 4; a letter is 32 wide
+  assert.match(p('SCREEN 3:OPEN "GRP:" AS #1:PSET(0,0):PRINT#1,"A";', 'A=PEEK(&HFCB7):SCREEN 0:CLOSE:PRINT A'), / 32\n/);
+  // USR with a string: DE is the address of its length and address, A the type. The program copies the length and the first letter
+  assert.match(p('FOR I=0 TO 16:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000', 'X$=USR("KLM"):PRINT PEEK(&HD100);PEEK(&HD101);PEEK(&HD102)', 'DATA 50,2,209,235,126,50,0,209,35,94,35,86,26,50,1,209,201', 'END'), / 3  75  3\n/);
+  assert.match(p('FOR I=0 TO 6:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000', 'X$=USR("K"+"LMN"):PRINT PEEK(&HD100)', 'DATA 58,122,246,50,0,209,201', 'END'), / 4\n/);
+  // the right edge: the next row
+  assert.match(p('SCREEN 2:OPEN "GRP:" AS #1:PRESET(248,0):PRINT#1,"AB";', 'A=PEEK(&HFCB7):B=PEEK(&HFCB9):SCREEN 0:CLOSE:PRINT A;B'), / 8  8\n/);
+});

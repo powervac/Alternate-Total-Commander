@@ -2,7 +2,6 @@
 #include "core.h"
 /* The direct mode: the editor of the screen, lines that are stored in the program, LIST, DELETE, AUTO, RENUM, NEW, CONT. */
 #define LT ((u8 *)0xFBB1)                /* LINTTB: 0 = the text of this row (1-24) goes on in the next one */
-#define ROWS B(0xF3B1)
 #define INS B(0xFCAA)                    /* CSTYLE: the flat cursor = insert */
 #define PROG W(0xF676)                   /* TXTTAB: programs move the text by it */
 #define dbuf (DBEND - 320)
@@ -95,7 +94,7 @@ u8 editline(u8 first) {
   n = 0;
   do {
     CSRY = y;
-    { u8 k = rd(at(y, x)); if (n < 254) { if (k < 32) { lbuf[n++] = 1; k += 64; } lbuf[n++] = k; } }
+    { u8 k = rd(at(y, x)); if (n < 254) { if (k < 32 && k) { lbuf[n++] = 1; k += 64; } if (k) lbuf[n++] = k; } }
   } while (step());
   while (n && lbuf[n - 1] == ' ') n--;
   lbuf[n] = 0;
@@ -113,8 +112,8 @@ static void links(u8 on) {
   keep = tp;
   for (p = (u8 *)PROG; W(p); p = (u8 *)W(p)) for (tp = p + 4; *tp; ) {
     if (*tp == (on ? 0x0E : 0x0D)) {
-      if (on) { q = line(W(tp + 1)); if (q) { *tp = 0x0D; W(tp + 1) = (u16)q; } }
-      else { *tp = 0x0E; W(tp + 1) = W(W(tp + 1) + 2); }
+      if (on) { q = line(W(tp + 1)); if (q) { *tp = 0x0D; W(tp + 1) = (u16)q - 1; } }
+      else { *tp = 0x0E; W(tp + 1) = W(W(tp + 1) + 3); }
     }
     skiptok();
   }
@@ -150,7 +149,8 @@ static void insert(u16 n, u8 *t) {
 #undef p
 #undef b
 #undef l
-static void storeline(u16 n, u8 *t) { if (!*t && !line(n)) error(8); change(); last = 65535u; insert(n, t); layout(); }
+u8 *bare(u8 *t);
+static void storeline(u16 n, u8 *t) { t = bare(t); if (!*t && !line(n)) error(8); change(); last = 65535u; insert(n, t); layout(); }
 static u8 *lineno(u8 *p, u16 *to) {
   static u16 n;
   u8 *q;
@@ -190,7 +190,7 @@ void s_merge(void) { onlytext = 1; loadprog(); textload(1); layout(); error(0); 
 static u8 number(void) {
   static u8 c;
   c = ch();
-  if (c == 0x0E || c == 0x1C) lhi = W(tp + 1); else if (c == 0x0D) lhi = W(W(tp + 1) + 2);
+  if (c == 0x0E || c == 0x1C) lhi = W(tp + 1); else if (c == 0x0D) lhi = W(W(tp + 1) + 3);
   else if (c == 0x0F) { lhi = B(tp + 1); tp += 2; return 1; }
   else if (c >= 0x11 && c <= 0x1A) { lhi = c - 0x11; tp++; return 1; }
   else return 0;

@@ -59,7 +59,7 @@ class Machine {
     for (let p = 0; p < 4; p++) this.w8(0xfcc1 + p, this.expanded[p] ? 128 : 0);
     for (let i = 0xfd9a; i < 0xffca; i++) this.w8(i, 0xc9);
     for (const a of [0xfca6, 0xfca7, 0xfca9]) this.w8(a, 0); // GRPHED, ESCCNT, CSRSW: the BIOS clears them
-    this.w8(0xf3b1, 24); this.mode(0);
+    this.w8(0xf3b1, 24); this.w8(0xf3de, 0); this.mode(0);
     this.w16(0xfc4a, 0xf380);
     // the BIOS starts the cartridge; it only takes the hook H.STKE and comes back
     this.z.sp = 0xf000; this.z.push(0xeeee); this.z.pc = this.w(0x4002);

@@ -19,15 +19,13 @@ void fc(void) { error(5); }
 /* ---- output ---- */
 /* C-BIOS forgets in its table of continued rows (LINTTB) what happens when the screen moves up */
 static void con(u8 c) {
-  static u8 last;
+  static u8 last; u8 *t;
   ra = c;
-  if (CSRY >= B(0xF3B1) && (c == 10 || (c >= 32 && c != 127 && CSRX == LINLEN && !B(0xFCA7)))) {   /* no ESC sequence */
-    last = B(0xFBB1 + 24); bios(0xA2);
-    B(0xFBB1 + 23) = c == 10 ? last : 0; B(0xFBB1 + 24) = 1;
-    tty = CSRX - 1;
-    return;
+  if (CSRY >= ROWS && (c == 10 || (c >= 32 && c != 127 && CSRX == LINLEN && !B(0xFCA7)))) {   /* no ESC sequence */
+    t = (u8 *)0xFBB1 + ROWS; last = *t; bios(0xA2);
+    *t = 1; *--t = c == 10 ? last : 0;
   }
-  if (c == 7) beep(); else bios(0xA2);
+  else if (c == 7) beep(); else bios(0xA2);
   tty = CSRX - 1;
 }
 /* a printer that is not there must not stop the program */
@@ -39,7 +37,7 @@ void out(u8 c) { if (!chan) con(c); else if (chan == 3) fput(c); else if (chan =
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }
 /* the speed of the tape for SCREEN and CSAVE: 1 = 1200, 2 = 2400 baud */
-void baud(void) { u8 v = evb(); if (!v || v > 2) fc(); __builtin_memcpy((u8 *)0xF406, (u8 *)(v == 1 ? 0xF3FC : 0xF401), 5); }
+void baud(void) { u8 v = evb(); u8 *p = (u8 *)0xF3FC; if (--v) { if (--v) fc(); p = (u8 *)0xF401; } __builtin_memcpy((u8 *)0xF406, p, 5); }
 /* CLMLST: from this place on a comma of PRINT goes to the next line */
 void clm(void) { CLMLST = LINLEN - LINLEN % 14 - 14; }
 void text(void) { chan = 0; if (SCRMOD > 1) { if (SCRMOD > 4) { VC = 0; VC = 0x8E; } noyjk(); ra = B(0xFCB0) & 1; bios(0x5F); clm(); } }
@@ -265,7 +263,7 @@ static void func(u8 c) {
     case 0xA0: toflt(); a.t = DBL; return;
     case 0x97: case 0x98: {
       static u16 ad;
-      ad = addr(); if (c == 0x98) vchk(ad);
+      ad = addr(); if (c == 0x98) vchk(ad); else if (ad == 0xFB3F) ad = (u16)&mact;
       if (c == 0x98) seti(vget(ad)); else seti(ad < 0x4000 ? slot0(ad) : ad == 0xF666 ? (u8)(u16)tp : B(ad)); /* CONTXT: a place in the text; programs know an MSX by it */
       return;
     }
@@ -335,12 +333,12 @@ static void fn(void) {
   tp = save;
 }
 static void usr(void) {
-  u8 n = optdigit();
-  par();
+  u8 n = optdigit(); u8 *t;
+  par(); t = tp;
   B(0xF663) = a.t;                                     /* VALTYP; the number is in DAC already */
-  if (a.t == STR) { B(0xF7F0) = a.u.s.n; W(0xF7F1) = (u16)a.u.s.p; W(0xF7F8) = 0xF7F0; }
+  if (a.t == STR) { push(); W(0xF7F8) = (u16)(sst + --sst_n); } /* in TEMPST, as in the original: programs look for it at F67Ah */
   if (USRTAB[n] == 0x4018) fc();
-  ucall(USRTAB[n]);
+  ucall(USRTAB[n]); tp = t;                            /* the program may have read a text of its own with our entries */
   n = B(0xF663);
   if (n == STR) { u8 *d = (u8 *)W(0xF7F8); a.u.s.n = *d; a.u.s.p = *(u8 **)(d + 1); }
   else if (n == SNG) { W(DAC + 4) = 0; W(DAC + 6) = 0; }
@@ -361,11 +359,11 @@ void prim2(u8 c) {
     case 0x1F: load(tp, DBL); tp += 8; return;
     case '(': ex(); need(')'); return;
     case '"': a.t = STR; a.u.s.p = tp; for (t = 0; *tp && *tp != '"'; tp++) t++; a.u.s.n = t; if (*tp) tp++; return;
-    case '&': if ((*tp & 0xDF) == 'B') { static u16 u; u = 0; for (tp++; *tp == '0' || *tp == '1'; tp++) u = u << 1 | (*tp & 1); seti(u); return; } break;
+    case '&': tp = val(tp - 1, (u8 *)0xFFFF); return;   /* &B; &H and &O in a text that machine code reads with our entries */
     case 0xF1: ev(12); return;
     case 0xF2: ev(12); if (a.t == INT && a.u.i != -32768) a.u.i = -a.u.i; else { toflt(); dneg(); } return;
     case 0xE0: ev(7); toint(); a.u.i = ~a.u.i; return;
-    case 0xFF: c = *tp++; if (c == 0xA3 && 0) return; func(c); return;
+    case 0xFF: c = *tp++; func(c); return;
     case 0xDE: fn(); return;
     case 0xDD: usr(); return;
     case 0xE1: setu(ERRLIN); return;
@@ -374,7 +372,7 @@ void prim2(u8 c) {
     case 0xE8: seti(CSRY - 1); return;
     case 0xEC: inkey(); return;
     case 0xC7: getsprite(); return;
-    case 0xC1: { u8 n; need('('); n = evb(); need(')'); if (n > 3) fc(); seti(!mon || (n && mdone & (1 << (n - 1))) ? 0 : -1); return; }
+    case 0xC1: { u8 n; need('('); n = evb(); need(')'); if (n > 3) fc(); if (n == 3) n = 4; n = n ? mact & n : mon; if (n) n = 0xFF; seti((signed char)n); return; }
     case 0x85: inputs(); return;
     case 0xE5: instr(); return;
     case 0xED: { static int x, y; static int gx0, gy0; gx0 = gx; gy0 = gy; xy(); x = gx; y = gy; gx = gx0; gy = gy0; seti(point(x, y)); return; }
@@ -399,6 +397,7 @@ static signed char order(struct S *x) {               /* x ? a */
 }
 /* ev() of fast.s: the operator at tp with the rank p; to its left is a string or a number that is not whole */
 static void arith(u8 c, u8 r);
+static void rel(signed char o, u8 r) { seti(r & (o > 0 ? 1 : o ? 4 : 2) ? -1 : 0); }  /* o: more, the same, less; r: what is asked */
 static struct V ll;
 void evop(u8 p) {
   u8 c = *tp, r = 0; struct V l;
@@ -409,7 +408,7 @@ void evop(u8 p) {
   if (l.t == STR) {
     static struct S *x; static signed char o;
     if (a.t != STR) error(13);
-    if (r) { x = sst + --sst_n; o = order(x); seti((o > 0 && (r & 1)) || (o == 0 && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); return; }
+    if (r) { x = sst + --sst_n; o = order(x); rel(o, r); return; }
     if (c != 0xF1) error(13);
     push();
     { static u16 n; n = sst[sst_n - 1].n + sst[sst_n - 2].n; if (n > 255) error(15); newstr(n); }
@@ -445,7 +444,7 @@ static void arith(u8 c, u8 r) {
   if (c == 0xF3 && ll.t == INT && a.t == INT && ll.u.i < 182 && ll.u.i > -182 && a.u.i < 181 && a.u.i > -181) { a.u.i *= ll.u.i; return; }
   toflt(); dac2arg();
   if (ll.t == INT) itod(ll.u.i); else dacset((u8 *)&ll.d);
-  if (r) { static signed char o; o = dcmp(); seti((o > 0 && (r & 1)) || (!o && (r & 2)) || (o < 0 && (r & 4)) ? -1 : 0); return; }
+  if (r) { static signed char o; o = dcmp(); rel(o, r); return; }
   a.t = DBL;
   switch (c) {
     case 0xF1: dadd(); break;

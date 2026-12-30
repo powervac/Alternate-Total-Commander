@@ -54,7 +54,7 @@ __sfr __at 0xA0 PR;
 __sfr __at 0xA1 PW;
 /* Our variables in hooks (FF4Dh-FFA6h) that only the original BASIC calls: SLTWRK, the usual place for cartridges, belongs to the ROM of a disk drive */
 #define mon B(0xFF52)                    /* PLAY statements that have not ended */
-#define mdone B(0xFF53)                  /* the voices that have ended in the first of them */
+#define mact B(0xFF53)                   /* the voices that still play in the first of them; PEEK gives it as MUSICF (FB3Fh) */
 #define lastj W(0xFF54)
 #define kon W(0xFF56)                    /* KEY(n) ON, the keys that were pressed, those that wait, KEY(n) STOP */
 #define kpend W(0xFF58)

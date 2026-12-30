@@ -47,7 +47,8 @@ u8 *crunch_(u8 *p, u8 *t) {
   to = t; lines = name = 0;
   while ((c = *p)) {
     if (c == '"') { do put(*p++); while (*p && *p != '"'); if (*p) put(*p++); name = lines = 0; continue; }
-    if (c == ' ') { put(c); p++; continue; }
+    if (c == ' ' || (c < 32 && c != 1)) { put(' '); p++; continue; } /* a TAB in a file with text: raw it would be a token */
+    if (c == 1 || c > 127) { p++; if (c == 1 && *p) p++; continue; } /* graphic signs and foreign letters get lost outside of texts, as in the original */
     if (c == '\'') { put(':'); put(0x8F); put(0xE6); p++; goto rest; }
     if (c == '?') { put(0x91); p++; name = lines = 0; continue; }
     if (c == '_') { put(c); p++; goto call; }
@@ -139,7 +140,7 @@ void listline_(u8 *p) {
     if (c == '"') { out(c); while (*p && *p != '"') out(*p++); if (*p) out(*p++); continue; }
     switch (c) {
       case 0x0B: case 0x0C: out('&'); out(c == 0x0C ? 'H' : 'O'); hexout(W(p), c == 0x0C ? 4 : 3); p += 2; continue;
-      case 0x0D: setu(W(W(p) + 2)); goto two;
+      case 0x0D: setu(W(W(p) + 3)); goto two;
       case 0x0E: case 0x1C: setu(W(p));
 two:    numstr(); outs(nb + 1); p += 2; continue;
       case 0x0F: seti(*p++); numstr(); outs(nb + 1); continue;

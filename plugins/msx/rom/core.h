@@ -14,6 +14,7 @@ extern u16 basesp;
 #define FSZ 24                           /* the size of a FOR on the stack */
 #define CSRX B(0xF3DD)
 #define CSRY B(0xF3DC)
+#define ROWS ((u8)(B(0xF3B1) + B(0xF3DE))) /* CRTCNT and CNSDFG (FFh): the last row for text, above the function keys */
 #define LINLEN B(0xF3B0)
 #define tty B(0xF661)                    /* TTYPOS: the column for POS, TAB and the comma. SCREEN and CLS by the BIOS alone do not change it */
 #define vartab (*(u8 **)0xF6C2)          /* VARTAB, ARYTAB, MEMSIZ, FRETOP, STKTOP, DATPTR */

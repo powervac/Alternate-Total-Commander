@@ -596,6 +596,7 @@ stmt:	ld hl, (_tp)
 	ld e, (hl)
 	inc hl
 	ld d, (hl)
+	inc de			; the address is that of the zero before the line
 	inc hl
 	cp #0x89
 	jr z, go
@@ -664,6 +665,7 @@ sif:	call _ex
 	ld e, (hl)
 	inc hl
 	ld d, (hl)
+	inc de
 	jr go
 
 ; one token of the text at HL -> A = its first byte, HL behind it; B and DE stay

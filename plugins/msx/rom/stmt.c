@@ -17,15 +17,17 @@ u8 *line(u16 n) {
   for (p = (u8 *)W(0xF676); W(p); p = (u8 *)W(p)) if (W(p + 2) == n) return p;
   return 0;
 }
+/* a typed line with nothing but graphic signs is an empty one */
+u8 *bare(u8 *t) { u8 *q; for (q = t; *q == 1 || *q > 127; q++) if (*q == 1) q++; return *q ? t : q; }
 void hook(u16 addr); void bdosset(void); void boot(void);
 static u8 *target(void) {
   static u8 c; static u8 *p;
   c = ch();
-  if (c == 0x0D) { p = *(u8 **)(tp + 1); tp += 3; return p; }
+  if (c == 0x0D) { p = *(u8 **)(tp + 1) + 1; tp += 3; return p; }
   if (c != 0x0E) syn();
   p = line(W(tp + 1));
   if (!p) { tp += 3; return 0; }
-  *tp = 0x0D; W(tp + 1) = (u16)p; tp += 3; linked = 1; /* the next time without a search */
+  *tp = 0x0D; W(tp + 1) = (u16)(p - 1); tp += 3; linked = 1; /* the next time without a search; as in the original the address is that of the zero before the line */
   return p;
 }
 u8 jump;                          /* tp is at the start of a statement */
@@ -43,7 +45,6 @@ void clearvars(void) {
   cs = strbot;
   errtp = 0; inerr = 0; dp = (u8 *)W(0xF676) - 1; ev_on = ev_str = 0; ivl = 0; kon = kpend = kstr = 0;
   for (i = 0; i < 10; i++) evk[i] = 0;
-  plinit();
   for (i = 0; i < 26; i++) deft[i] = DBL;
   for (i = 0; i < 7; i++) B(0xF858 + i) = rnd0[i];
 }
@@ -272,7 +273,7 @@ static void puts(const u8 *p, u8 n) {
     p += k; n -= k;
   }
 }
-void line1(void) { if (direct1() && CSRY < B(0xF3B1)) { CSRX = 1; CSRY++; tty = 0; } else nl(); }
+void line1(void) { if (direct1() && CSRY < ROWS) { CSRX = 1; CSRY++; tty = 0; } else nl(); }
 static void spaces(u8 n) { static const u8 sp[] = "              "; u8 k; for (; n; n -= k) { k = n > 14 ? 14 : n; puts(sp, k); } }
 static void outstr(void) { puts(a.u.s.p, a.u.s.n); }
 static u8 column(void) { return !chan ? tty : chan == 1 ? gx >> 3 : chan == 2 ? LPTPOS : pcol; }
@@ -487,7 +488,7 @@ static void s_resume(void) {
 }
 
 static void breakin(void) {
-  mreset(); text(); if (tty) nl();
+  plinit(); text(); if (tty) nl();
   outs("Break"); if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
   error(0);
 }
@@ -656,7 +657,7 @@ void errentry(void) {
   if (LPTPOS) { chan = 2; nl(); chan = 0; }
   if (errn && errtp && inerr != 1) { inerr = 1; errt = st; errln = data ? line(W(0xF6A3)) : ln; /* RESUME: until the next line begins the line is that of the DATA */ keep = errtp; go(keep); run(); }
   if (errn) {
-    text();
+    text(); plinit();                                  /* the music goes on over RUN, CLEAR and NEW, but not over an error */
     if (tty) nl();
     errtext(errn);
     if (ln) { outs(" in"); setu(ERRLIN); numstr(); outs(nb); }
@@ -720,6 +721,7 @@ void main(void) {
   W(0xF676) = 0x8001;                                  /* TXTTAB */
   keytexts();
   if (!findslot(1)) { outs("16 KB of memory are missing"); for (;;); }
+  plinit();
   if (disk == 1) boot();                               /* the first sector of the disk may be a loader */
   outs("Custom open source basic by Powervac\r\n");
   finit(); if (disk == 1) bdosset();

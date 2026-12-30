@@ -49,7 +49,7 @@ void s_play_(void) {
   psg(7, 0xB8);
   for (todo = 7, full = on = 0; todo; ) {
     if (full == todo) {                                /* no room: start what is there, then wait */
-      if (!on) { on = 1; mon = mon + 1; }
+      if (!on) { on = 1; if (!mon) mact = 7; mon = mon + 1; }
       if (B(0xFC9B) == 3) return;
       __asm__("ei"); __asm__("halt");
     }
@@ -94,7 +94,7 @@ void s_play_(void) {
       else { __builtin_memcpy(q, &old, sizeof old); full |= bit; }
     }
   }
-  if (!on) mon = mon + 1;
+  if (!on) { if (!mon) mact = 7; mon = mon + 1; }
   __asm__("ei"); __asm__("halt");
 }
 void s_sound_(void) { static u8 r; r = evb(); if (r > 13) fc(); need(','); psg(r, evb()); }

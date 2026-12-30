@@ -48,6 +48,10 @@ _cell::
 	in a, (0x98)
 	ld c, a
 	res 5, h
+	and #15
+	cp e
+	jr z, 3$		; the background first, as the original does
+	ld a, c
 	rrca
 	rrca
 	rrca
@@ -55,10 +59,6 @@ _cell::
 	and #15
 	cp e
 	jr z, 2$
-	ld a, c
-	and #15
-	cp e
-	jr z, 3$
 	ld a, b
 	or d
 	inc a

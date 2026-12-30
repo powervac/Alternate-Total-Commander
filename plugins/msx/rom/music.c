@@ -4,7 +4,7 @@
    of our own in page 2 (slot 2), which no program sees. A voice is a queue of packets: flags, length (2), then tone (2), volume, period (2), shape. */
 struct Q { u8 ring[256]; u8 r, w, used; u16 left; };
 #define Qs ((struct Q *)0x8000)
-void preset(void) { static u8 i; for (i = 0; i < 3; i++) { Qs[i].r = Qs[i].w = Qs[i].used = 0; Qs[i].left = 0; } mon = 0; mdone = 0; }
+void preset(void) { static u8 i; for (i = 0; i < 3; i++) { Qs[i].r = Qs[i].w = Qs[i].used = 0; Qs[i].left = 0; } mon = 0; mact = 0; }
 /* a packet for voice v -> was there room */
 u8 pput(u8 v) {
   static struct Q *q; static u8 i;
@@ -27,19 +27,20 @@ void ptick(void) {
     if (up) kpend |= (B(0xFBEB) & 1 ? (u16)up : (u16)up << 5) & kon;
   }
   for (; n && mon; n--) {
+    if (!mact) mact = 7;
     for (v = 0; v < 3; v++) {
-      if (mdone & (1 << v)) continue;
+      if (!(mact & (1 << v))) continue;
       q = Qs + v;
       if (q->left && --q->left) continue;
       if (!q->used) continue;
       d = get();
-      if (d & 128) { reg(8 + v, 0); mdone |= 1 << v; continue; }
+      if (d & 128) { reg(8 + v, 0); mact &= ~(1 << v); continue; }
       *(u8 *)&q->left = get(); ((u8 *)&q->left)[1] = get();
       if (d & 1) { reg(v << 1, get()); reg((v << 1) + 1, get()); }
       if (d & 4) { reg(11, get()); reg(12, get()); }
       if (d & 8) reg(13, get());
       if (d & 2) reg(8 + v, get());
     }
-    if (mdone == 7) { mon = mon - 1; mdone = 0; }
+    if (!mact) { mon = mon - 1; if (mon) mact = 7; }
   }
 }

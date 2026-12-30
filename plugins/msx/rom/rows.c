@@ -4,7 +4,6 @@
 #pragma codeseg CODE2
 #pragma constseg CODE2
 #define LT ((u8 *)0xFBB1)                /* LINTTB: 0 = the text of this row (1-24) goes on in the next one */
-#define ROWS B(0xF3B1)
 static u16 at(u8 r, u8 c) {
   static u8 w;
   w = SCRMOD ? 32 : LINLEN > 40 ? 80 : 40;

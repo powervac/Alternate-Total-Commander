@@ -278,7 +278,6 @@ static void getname(void) {
     drive = (p[0] & 0xDF) - 'A'; dev = DSK; p += 2; n -= 2;
     if (drive >= DRIVES) error(62);
   }
-  len83 = n;
   for (i = 0; i < 11; i++) name[i] = ' ';
   for (i = j = dot = gap = star = 0; i < n; i++) {
     c = p[i];
@@ -295,6 +294,7 @@ static void getname(void) {
     }
     if (j < 11) name[j++] = c;
   }
+  len83 = j;                                           /* 0 = no name, also when there are only spaces */
 }
 /* a name for one file */
 static void onename(void) { u8 i; getname(); if (dev == DSK) { if (!len83) error(56); for (i = 0; i < 11; i++) if (name[i] == '?') error(56); } }

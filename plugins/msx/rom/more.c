@@ -34,9 +34,8 @@ void s_midlet_(void) {
 void s_width_(void) {
   u8 n;
   n = evb();
-  if (!n || n > (!SCRMOD && slot0(0x2D) ? 80 : 40)) fc();
-  if (SCRMOD && n > 32) n = 32;
-  if (SCRMOD) B(0xF3AF) = n; else B(0xF3AE) = n;
+  if (!n || n > (SCRMOD != 1 && slot0(0x2D) ? 80 : 40)) fc();
+  if (SCRMOD == 1) { if (n > 32) n = 32; B(0xF3AF) = n; } else B(0xF3AE) = n; /* on a graphic screen it is for the next SCREEN 0 */
   if (SCRMOD > 1 || n == B(0xF3B0)) return;            /* the pictures of the letters and the registers of the screen stay as they are */
   if ((n > 40) != (B(0xF3B0) > 40)) { ra = SCRMOD; bios(0x5F); clm(); tty = 0; return; }
   B(0xF3B0) = n; clm(); raf = 0; bios(0xC3); tty = 0;

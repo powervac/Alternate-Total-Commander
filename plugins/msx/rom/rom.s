@@ -142,13 +142,13 @@ _ucall::
 	call bankto
 	pop iy
 	pop ix
-	ei
 	ret
 ; in the RAM; ENASLT of the BIOS switches page 1
 ustub:	push hl
 	pop ix
 	ld hl, #0xF7F6
-	ld a, #2
+	ld de, (0xF7F8)		; a string: there lie its length and address
+	ld a, (0xF663)		; the type
 	call 0xF420 + ujp - ustub
 	ld a, (_ids + 1)
 uslot:	ld h, #0x40

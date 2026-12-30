@@ -52,7 +52,7 @@ u8 *val_(u8 *p, u8 *end) {
     c = p + 1 < end ? p[1] & 0xDF : 0; sh = c == 'H' ? 4 : c == 'B' ? 1 : c == 'O' ? 3 : 0;
     if (!sh) syn();
     p += 2; u = 0;
-    for (; p < end; p++) { c = *p; if (c >= 'a') c -= 32; c -= '0'; if (c > 9) c -= 7; if (c >> sh) break; if (u >> (16 - sh)) error(6); u = (u << sh) | c; }
+    for (; p < end; p++) { c = *p; if (c >= 'a') c -= 32; c -= '0'; if (c > 9) { if (c < 17) break; c -= 7; } if (c >> sh) break; if (u >> (16 - sh)) error(6); u = (u << sh) | c; }
     seti(neg ? -u : u); return p;
   }
   for (; p < end; p++) {

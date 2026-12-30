@@ -252,9 +252,9 @@ function diskFiles(d) {
   return files;
 }
 const hasAutoexec = (d) => Object.keys(diskFiles(d)).some((n) => n === 'AUTOEXEC.BAS');
-/** does it start a program of MSX-DOS (AUTOEXEC.BAT)? The same rule as dosdisk() in rom/shell.c */
+/** does it start a program of MSX-DOS (AUTOEXEC.BAT)? The same rule as boot_ in src/dos.s */
 const startsDos = (d) => { const f = diskFiles(d); return !!f['AUTOEXEC.BAT'] && (!!f['MSXDOS.SYS'] || !f['AUTOEXEC.BAS']); };
-/** has the disk a loader of its own in the first sector? The usual one only looks for MSXDOS.SYS. The same rule as boot_() in rom/dos.c */
+/** has the disk a loader of its own in the first sector? The usual one only looks for MSXDOS.SYS. The same rule as boot_ in src/dos.s */
 const startsItself = (d) => ((d[0] === 0xeb || d[0] === 0xe9) && ![0, 0xc9, 0xff, 0xe5, 0xf6].includes(d[30]) && !String.fromCharCode(...d.subarray(30, 512)).includes('MSXDOS')) || startsDos(d);
 /** programs that were saved as a text (SAVE "X",A) get the short form in place: it is read faster */
 function diskForOurs(disk) {
@@ -403,7 +403,7 @@ function japaneseBios(rom, font, msx2) {
   return d;
 }
 
-/** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, 16 KB more in slot 1. 66 = the cassette routines of the emulator */
+/** C-BIOS with our BASIC: 32 KB in slot 2 with 16 KB of memory for its music, the last 16 KB in slot 1. 66 = the cassette routines of the emulator */
 const OUR_MACHINE = `[Video]
 version=TMS9929A
 vram size=16kB
@@ -432,7 +432,7 @@ type=MSX
 0 0 0 0 84 "" ""
 0 0 0 4 66 "Machines/MSX/cbios.rom" ""
 0 0 4 2 20 "Machines/MSX - C-BIOS/cbios_logo_msx1.rom" ""
-1 0 2 4 6 "Machines/MSX/basic2.rom" ""
+1 0 2 2 20 "Machines/MSX/basic2.rom" ""
 2 0 0 4 20 "Machines/MSX/basic1.rom" ""
 2 0 4 2 23 "" ""
 3 0 0 8 23 "" ""

@@ -1,14 +1,14 @@
 ; A disk that starts with its first sector. The loader gets the machine as from the ROM of a disk drive: C000h-C1FFh is the sector, C01Eh is called twice.
 ; The first time (no carry) the BIOS is in page 0, the second time (carry) memory with the entries 000Ch, 0014h, 001Ch, 0024h, 0030h, 0038h; HL = F323h,
-; DE = F368h, in page 1 our last bank with the entries of a disk ROM (4010h ..., see build.js). When it comes back, BASIC starts.
+; DE = F368h, in page 1 bank B with the entries of a disk ROM (4010h ..., see build.js). When it comes back, BASIC starts.
 	.module boot
-	.globl _dos, _on, _rbc, _rde, _rhl, _ra, _pbios, _prom, _pbk, bankto, start, dosgo, _bootgo, dskio, bootend, dskchg
+	.globl _on, _rbc, _rde, _rhl, _ra, _pbios, _prom, _pbk, start, dosgo, _bootgo, dskio, bootend, dskchg
 BR	= 0xEF40		; the code below runs there
 TOP	= 0xEA06		; a program of MSX-DOS has memory up to here
 SBUF	= 0xEB00		; the buffer for a sector
 SAVE	= 0xED00		; F41Fh-F55Eh, where our variables lie: the loader sees its own bytes there, a disk function ours
 KBUF	= 0xF41F
-	.area _CODE7
+	.area _CODE2
 	.macro at op, lab
 	op BR + (lab - ramc)
 	.endm
@@ -171,8 +171,6 @@ _bootgo::
 	jp nz, BR + (r_sh - ramc)
 	in2 bc, cbios
 	at call, p0put
-	ld a, #3
-	ld (0x6000), a
 	ld sp, #0xC200
 	ld bc, #0
 	ld de, #0xF368
@@ -225,7 +223,7 @@ dskchg::	ld b, #1		; the disk is the same
 	ret
 
 ramc:	jp BR + (r_bdos - ramc)
-	jp BR + (r_copy - ramc)	; EF43h: dos.c
+	jp BR + (r_copy - ramc)	; EF43h: dos.s
 scfg:	.ds 2			; pairs of FFFFh, A8h: our own slots, memory everywhere, for the start of BASIC, for copying
 rcfg:	.ds 2
 bcfg:	.ds 2
@@ -526,16 +524,16 @@ r_ret:	ret
 ; page 1 = our bank / memory
 r_rom:	push hl
 	in2 hl, scfg
-	at call, p1put
-	ld a, #3
-	ld (0x6000), a
+r_p1:	at call, p1put
 	pop hl
 	ret
+; bank A: there the emulator does the sectors
+r_bka:	push hl
+	in2 hl, bcfg
+	jr r_p1
 r_ram:	push hl
 	in2 hl, rcfg
-	at call, p1put
-	pop hl
-	ret
+	jr r_p1
 p1put:	push de
 	at call, gcfg
 	ld a, d
@@ -554,7 +552,7 @@ p1put:	push de
 r_ldir:	at call, r_ram
 	ldir
 	at jp, r_rom
-; for dos.c: _on bytes from DE to HL; one side is the memory of the loader
+; for dos.s: _on bytes from DE to HL; one side is the memory of the loader
 r_copy:	push hl
 	ld bc, (_on)
 	push de
@@ -654,8 +652,7 @@ xch:	ld hl, #KBUF
 	ret
 ; sectors as at 4010h; one after the other, through the buffer when they belong into page 1: there the ROM is
 r_dsk:	push af
-	ld a, #1		; a bank with the place where the emulator does it
-	ld (0x6000), a
+	at call, r_bka
 	ld a, b
 	or a
 	jr z, 9$
@@ -713,14 +710,12 @@ r_dsk:	push af
 8$:	inc sp			; an error: A = its number, B = the sectors that are left
 	inc sp
 	push af
-	ld a, #3
-	ld (0x6000), a
+	at call, r_rom
 	pop af
 	ei
 	ret
 9$:	pop af
-	ld a, #3
-	ld (0x6000), a
+	at call, r_rom
 	xor a
 	ei
 	ret
@@ -739,8 +734,7 @@ r_end:	di
 	ld (0xFC4A), hl
 	jp start
 r_d1:	push af
-	ld a, #1
-	ld (0x6000), a
+	at call, r_bka
 	pop af
 	ld hl, #SBUF
 	ld b, #1

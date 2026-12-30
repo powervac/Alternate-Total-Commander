@@ -40,8 +40,7 @@ class Machine {
     put(where.rom, 0, cut(0), false); put(where.rom, 1, main, false);
     for (let p = 0; p < 4; p++) put(where.ram, p, new Uint8Array(16384).fill(255), true); // memory is not empty after the start
     put(where.own, 2, new Uint8Array(16384), true);
-    this.banks = [0x8000, 0xc000, 0x10000, 0x14000].map(cut);
-    put(where.banks, 1, this.banks[0], 'mapper');
+    put(where.banks, 1, cut(0x8000), false);
     this.nothing = { data: new Uint8Array(16384).fill(255), write: false };
     this.sub = [0, 0, 0, 0];
     this.a8 = 0; this.now = [];
@@ -96,15 +95,13 @@ class Machine {
   w8(a, v) { this.flat[a] = v; }
   w(a) { return this.flat[a] | (this.flat[a + 1] << 8); }
   w16(a, v) { this.flat[a] = v; this.flat[a + 1] = v >> 8; }
-  /** one instruction; writes into ROM have no effect except on the mapper, FFFFh is the register of the subslots */
+  /** one instruction; writes into ROM have no effect, FFFFh is the register of the subslots */
   step() {
     if (this.z.pc === SYM.vouts || this.z.pc === SYM.line1) this.direct();
     const z = this.z, op = this.flat[z.pc], wide = op === 0x32 ? this.w(z.pc + 1) : -1, read = op === 0x3a ? this.w(z.pc + 1) : -1;
     if (read === 0xffff) { z.a = this.r8(0xffff); z.pc = (z.pc + 3) & 65535; return; }
     if (wide === 0xffff && this.expanded[this.a8 >> 6]) { this.sub[this.a8 >> 6] = z.a; z.pc = (z.pc + 3) & 65535; this.show(); return; }
     if (wide >= 0 && this.now[wide >> 14].write !== true) {
-      const pg = this.now[wide >> 14];
-      if (pg.write === 'mapper' && wide === 0x6000) { pg.data = this.banks[z.a & 3]; this.show(); }
       z.pc = (z.pc + 3) & 65535;
       return;
     }
@@ -320,6 +317,13 @@ class Machine {
     }
     return true;
   }
+  /** a real BIOS leaves something else in the registers that it may change (as the technical books list them) */
+  spoil(ad) {
+    const z = this.z, r = { 0x0c: 'cbed', 0x14: 'acbd', 0x24: 'acbedlh', 0x47: 'acb', 0x4d: 'a', 0x56: 'acb', 0x59: 'acbedlh', 0x5c: 'acbedlh', 0x5f: 'acbedlh', 0x62: 'acbedlh', 0x93: 'a', 0x99: 'acbedlh',
+      0xc3: 'acbed', 0xc6: 'a', 0xcc: 'acbedlh', 0xcf: 'acbedlh', 0xd5: 'cbedlh', 0xd8: 'cb', 0xdb: 'cbedlh', 0xde: 'cbedlh', 0xe1: 'acbedlh', 0xe4: 'cbedlh', 0xe7: 'acbedlh', 0xea: 'acbedlh', 0xed: 'acbedlh',
+      0xf0: 'acbedlh', 0x141: 'c', 0x144: 'cbedlh' }[ad];
+    if (ad !== 0x144 || this.diskRom) for (const x of r || '') z[x] = 0xa5 ^ x.charCodeAt(0);
+  }
   /** until BASIC waits for a key; max = instructions; every = an interrupt after so many of them */
   run(max = 3e7, every = 0) {
     const z = this.z, [bp, bs] = this.no(this.where.bios);
@@ -332,6 +336,7 @@ class Machine {
         const ad = z.pc;
         if (ad === 0x38) { this.w16(0xfc9e, this.w(0xfc9e) + 1); z.pc = z.pop(); if (every) { z.iff1 = z.iff2 = 1; } continue; }
         if (!this.bios(ad)) return this;
+        this.spoil(ad);
         z.pc = z.pop();
         if (this.idle) return this;
         continue;

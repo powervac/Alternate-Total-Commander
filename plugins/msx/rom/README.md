@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It is version 1.7.2 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It is version 1.8.0 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -9,34 +9,33 @@ original ROM was used, disassembled or copied, and the original ROM is not part 
 ## Build
 
 `node plugins/msx/rom/build.js` with [SDCC](https://sdcc.sourceforge.net) (`SDCC=<folder>`) writes `../basic.rom` and `symbols.json` (addresses for the
-tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The list at the end shows how much room is left in every area.
+tests). `MAP=<file>` keeps the map of the linker, `V=1` lists the calls between the banks. The list at the end shows how much room is left in every area.
 
 | File | Contents |
 |---|---|
-| `rom.s` | start, search for the slots, calls to the BIOS and between the banks, interrupt |
-| `bcd.s` | decimal arithmetic, all in assembler: 14 digits, exponent excess 64, in DAC and ARG as on the MSX |
-| `math.c` | SIN, COS, TAN, ATN, EXP, LOG, SQR, `^`, RND |
-| `num.c`, `using.c` | numbers to text and back, PRINT USING |
-| `expr.c` | expressions, variables, arrays, strings and their clean-up |
-| `fast.s` | what runs all the time: names, variables, expressions with whole numbers, LET, NEXT, IF, GOTO, GOSUB, RETURN; unusual cases go on in `expr.c` and `stmt.c` |
-| `stmt.c` | the statements, errors, events (ON KEY, STRIG, INTERVAL, SPRITE, STOP) |
-| `edit.c` | the command line: screen editor, storing of lines, LIST, NEW, DELETE, AUTO, RENUM, CONT |
-| `tok.c`, `words.h` | a typed line to the short form and back |
-| `rows.c` | a new row on the screen for the editor |
-| `gfx.c`, `video.s` | LINE, CIRCLE, PAINT, DRAW, sprites |
-| `gfx2.c`, `video2.s` | MSX2: SCREEN 4 to 8 with the commands of the V9938, COPY of pictures |
-| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, palette, SET, GET DATE and TIME; MSX2+: SET SCROLL; turbo R: PAUSE, PCMPLAY, PCMREC |
-| `sprite.c` | SCREEN, COLOR, pages, sprites, VPOKE, DRAW, the entries for machine code |
-| `more.c`, `misc.c` | texts of the errors, function keys, INSTR, INPUT$, CALL, CALL FORMAT; VARPTR |
-| `play.c`, `music.c` | PLAY and SOUND, numbers and names in the texts of PLAY and DRAW; the part in the interrupt, three voices |
-| `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
-| `dos.c`, `boot.s` | the disk functions for machine code; disks that start with their first sector |
-| `shell.c` | programs of MSX-DOS (.COM) named in AUTOEXEC.BAT |
+| `rom.s` | start, search for the slots, calls to the BIOS and between the banks, interrupt, USR |
+| `m.inc` | short calls for what is needed everywhere: a character that must or may follow, a byte, a whole number, the BIOS |
+| `lib.s` | video memory, registers, small arithmetic for all modules |
+| `fast.s` | what runs all the time: names, variables, expressions with whole numbers, LET, NEXT, IF, GOTO, GOSUB, RETURN; unusual cases go on in `expr.s` and `stmt.s` |
+| `expr.s` | expressions, variables, arrays, strings and their clean-up |
+| `stmt.s` | the statements, errors, events (ON KEY, STRIG, INTERVAL, SPRITE, STOP) |
+| `strings.s` | MID$ on the left side, INSTR, INPUT$, LOCATE, VARPTR |
+| `bcd.s`, `math.s` | decimal arithmetic: 14 digits, exponent excess 64, in DAC and ARG as on the MSX; SIN, COS, TAN, ATN, EXP, LOG, SQR, `^`, RND |
+| `num.s`, `using.s` | numbers to text and back, PRINT USING |
+| `edit.s` | the command line: screen editor, storing of lines, LIST, NEW, DELETE, AUTO, RENUM, CONT |
+| `tok.s`, `words.h` | a typed line to the short form and back |
+| `gfx.s` | PSET, LINE, CIRCLE, PAINT, COPY of pictures, text on graphics, for all screens; the commands of the V9938 |
+| `msx2.s` | SCREEN, COLOR, palette, pages, sprites, VPOKE, DRAW, the entries for machine code |
+| `sys.s` | VDP(n) and BASE(n), BEEP; MSX2: SET, GET DATE and TIME; MSX2+: SET SCROLL; turbo R: PAUSE, PCMPLAY, PCMREC |
+| `more.s` | texts of the errors, function keys, WIDTH, CALL and `_`, CALL FORMAT |
+| `play.s`, `music.s` | PLAY and SOUND, numbers and names in the texts of PLAY and DRAW; the part in the interrupt, three voices |
+| `file.s` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY |
+| `dos.s`, `boot.s` | the disk functions for machine code, disks that start with their first sector, programs of MSX-DOS |
 | `../basic.js` | in the page: text programs to the short form (also from UTF-8), tapes and disks prepared for this BASIC, and what was written given back |
 
-`basic.rom` has 96 KB. The first 32 KB are a plain ROM for pages 0 and 1 of one slot. The other 64 KB are four banks (the last one has the entries for machine code, `dos.c` and `boot.s`) of 16 KB for page 1 of another slot, as a
-cartridge with the ASCII 16 KB mapper (a write to 6000h chooses the bank); they begin with the letters PB. A new bank needs a stub in `rom.s` and an area in
-`build.js`.
+`basic.rom` has 48 KB: 32 KB for pages 0 and 1 of one slot (page 0 is what everything uses, page 1 is bank A), and 16 KB for page 1 of any other slot (bank B, it begins with the letters
+PB). No mapper is needed. A function that the other bank uses, too, has a name with `_` at its end and is called without it: `build.js` makes the jump between the banks. Bank A has calls at the five
+addresses that machine code may use, so its code lies in six parts; the list `AREAS` in `build.js` has them.
 
 ### Slots and memory
 
@@ -81,7 +80,7 @@ command line, 3 = the command line on a machine with a disk.
   with 60, too. TIME and ON INTERVAL count interrupts, as on the original.
 - CIRCLE with a radius above 8191 draws nothing.
 - Speed: 52 small loops (arithmetic, functions, strings, arrays, jumps, text, graphics, sprites, sound) were timed with TIME in December 2026, this ROM in the emulator of the
-  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them were faster here, PRINT of numbers took the same time (before it became faster). Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster, 1.58 times on average, PRINT 1.64 times: it writes letters straight into the video memory (`puts` in `stmt.c`) and leaves the ends of lines, control codes and scrolling to the BIOS. Shares of the time of the
+  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them were faster here, PRINT of numbers took the same time (before it became faster). Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster, 1.58 times on average, PRINT 1.64 times: it writes letters straight into the video memory (`puts`) and leaves the ends of lines, control codes and scrolling to the BIOS. Shares of the time of the
   original: FOR 0.25 (with a whole-number variable 0.8), whole-number arithmetic 0.6, multiplication and division 0.5 to 0.7, TAN and LOG 0.3, SIN 0.7, GOSUB 0.45, strings 0.7,
   arrays 0.65 to 0.9, LINE 0.9, CIRCLE 0.4, arcs 0.6, PAINT 0.5, PUT SPRITE 0.6. The two emulators are different programs, so take differences of a few percent for nothing.
 
@@ -92,7 +91,7 @@ commands and programs into the whole ROM on a small simulated MSX (`tests/helper
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
 
 In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
-Then 500 whole programs: 431 were the same, 51 depend on the clock or on chance on the original, too, 18 differ (free memory, time, last digits). Of 2000 more programs 1527 were the same, 357 depend on the clock or on chance, 116 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
+Then 500 whole programs: 430 were the same, 52 depend on the clock or on chance on the original, too, 18 differ (free memory, time, last digits). Of 2000 more programs 1521 were the same, 356 depend on the clock or on chance, 123 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters.

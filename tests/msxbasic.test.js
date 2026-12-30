@@ -468,7 +468,7 @@ const PLACES = {
 for (const [name, slots] of Object.entries(PLACES)) {
   test('slots: ' + name, () => {
     const m = onDisk({ slots });
-    // calls into both other banks, the BIOS, a file, a program in machine code: ld a,(4000h) is seen as the BIOS
+    // calls into the other bank, the BIOS, a file, a program in machine code: ld a,(4000h) is seen as the BIOS
     m.type('10 PRINT SIN(1);VAL("12");HEX$(255):OPEN"X"FOR OUTPUT AS#1:PRINT#1,"file":CLOSE:OPEN"X"FOR INPUT AS#1:INPUT#1,A$:PRINT A$', '20 FOR I=0 TO 5:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000:A=USR(0):PRINT PEEK(&HD100)', '30 DATA &H3A,0,&H40,&H32,0,&HD1,&HC9', '40 PLAY "CDE":PRINT "end"');
     m.type('20 FOR I=0 TO 6:READ A:POKE &HD000+I,A:NEXT:DEFUSR=&HD000:A=USR(0):PRINT PEEK(&HD100)');
     const [bp, bs] = (slots.bios || '0').split('-').map(Number);
@@ -478,7 +478,7 @@ for (const [name, slots] of Object.entries(PLACES)) {
     m.press(...Buffer.from('RUN'));
     m.keys.push(13);
     m.run(3e6, 997); m.run(3e6, 997);
-    assert.match(m.log, /\.84147098480792 {2}12 FF\nfile\n 80 *\nend\nOk\n/);
+    assert.match(m.log, /\.84147098480792 {2}12 FF\nfile\n 65 *\nend\nOk\n/);
     assert.strictEqual(checkDisk(m.disk).X.toString('latin1'), 'file\r\n\x1a');
   });
 }
@@ -1015,7 +1015,7 @@ test('TIME= does not disturb ON INTERVAL; one that comes while it is stopped wai
 
 test('ON SPRITE: once in a picture, not for one from before SPRITE ON', () => {
   const m = msx2();                                          // F3E7h: the status of the last picture, bit 5 = two sprites met
-  m.type('10 DEFINT A-Z:ON SPRITE GOSUB 100:POKE &HF3E7,32:TIME=0:SPRITE ON:A=K:A=K:PRINT K', '20 PRINT 0:TIME=0',
+  m.type('5 DEFINT A-Z:T=TIME', '6 IF TIME=T THEN 6', '10 ON SPRITE GOSUB 100:POKE &HF3E7,32:TIME=0:SPRITE ON:A=K:A=K:PRINT K', '20 PRINT 0:TIME=0',
     '30 IF TIME<20 THEN 30', '40 SPRITE OFF:PRINT K>9;K<24', '50 END', '100 K=K+1:RETURN');
   assert.deepStrictEqual(timed(m), [' 0', ' 0', '-1 -1', 'Ok']);
 });

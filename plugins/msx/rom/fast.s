@@ -1,8 +1,8 @@
 ; The parts of the interpreter that run all the time: names, variables, expressions with whole numbers, NEXT, the change from one statement to the next.
-; Everything unusual goes on in C (expr.c, stmt.c). Arguments as SDCC gives them: A or HL, then DE; results in A or DE.
+; Everything unusual goes on in expr.s and stmt.s. Arguments: A or HL, then DE; results in A or DE.
 	.module fast
-	.globl _tp, _ln, _cs, _st, _a, _vt, _nt, _nm, _zero, _basesp, _sst_n, _brk, _ev_on, _jump, _ax, _ac, _ar
-	.globl _syn, _error, _findv, _mkvar, _arrvar, _load, _store, _prim2, _evop, _mixi, _if2, _stmt2, _next2, _stopkey, _events, _keyevent, _fall
+	.globl _tp, _ln, _cs, _st, _a, _vt, _nt, _nm, _zero, _sst_n, _brk, _ev_on, _jump, _ax, _ac, _ar
+	.globl _syn, _error, _findv, _mkvar, _arrvar, loada, storea, _prim2, _evop, _mixi, _if2, _stmt2, _next2, _stopkey, _events, _keyevent, _fall
 CSTACK	= 520
 FSZ	= 24
 	.area _CODE
@@ -180,10 +180,7 @@ _prim::	skip
 	ld (_a), a
 	ret
 7$:	ld a, (_vt)
-	push af
-	inc sp
-	call _load
-	ret
+	jp loada
 10$:	inc hl
 	ld (_tp), hl
 	cp #0x1C
@@ -395,7 +392,7 @@ next:	skip
 	jr whole
 24$:	pop bc
 	pop de
-	jp mixed
+	jr mixed
 whole:	ld (_a + 3), hl
 	pop bc
 	jp next
@@ -424,7 +421,7 @@ mixed:	ld (_ax), de
 	pop bc
 	jp next
 
-	.area _CODE1
+	.area _CODE4
 ; void run(void): the program from tp on, it never ends
 _run::	ld hl, (_tp)
 1$:	ld a, (hl)
@@ -627,7 +624,7 @@ stmt:	ld hl, (_tp)
 	ld (hl), #0x47
 	ld (_cs), hl
 	pop de
-go:	ld (_ln), de
+go::	ld (_ln), de
 	ld hl, #4
 	add hl, de
 	ld (_tp), hl
@@ -669,7 +666,7 @@ sif:	call _ex
 	jr go
 
 ; one token of the text at HL -> A = its first byte, HL behind it; B and DE stay
-token:	ld a, (hl)
+token::	ld a, (hl)
 	inc hl
 	ld c, a
 	cp #0x20
@@ -881,7 +878,7 @@ _s_next::
 	jp _s_next
 
 ; void s_let(void)
-	.area _CODE1
+	.area _CODE6
 _s_let::
 	ld a, #1
 	call _var
@@ -928,7 +925,5 @@ _s_let::
 	inc hl
 	ld (hl), d
 	ret
-1$:	push bc
-	inc sp
-	call _store
-	ret
+1$:	ld a, b
+	jp storea

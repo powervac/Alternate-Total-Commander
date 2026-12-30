@@ -91,7 +91,7 @@ commands and programs into the whole ROM on a small simulated MSX (`tests/helper
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
 
 In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
-Then 500 whole programs: 431 were the same, 52 depend on the clock or on chance on the original, too, 17 differ (free memory, time, last digits). Of 2000 more programs 1529 were the same, 353 depend on the clock or on chance, 118 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
+Then 500 whole programs: 431 were the same, 52 depend on the clock or on chance on the original, too, 17 differ (free memory, time, last digits). Of 2000 more programs 1525 were the same, 356 depend on the clock or on chance, 119 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters.

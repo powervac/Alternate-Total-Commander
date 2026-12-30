@@ -6,16 +6,16 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const MODS = ['rom', 'fast', 'bcd', 'lib', 'expr', 'num', 'math', 'tok', 'using', 'edit', 'music', 'gfx', 'msx2', 'stmt', 'sys', 'play', 'file', 'more', 'strings', 'dos', 'boot'];
-// where the areas begin and end. In bank A there is a call to compat (rom.s) at five fixed places, the parts of the code lie between them.
+// where the areas begin and end. In bank A there is a call to compat (rom.s) at five fixed places, the parts of the code lie between them; _CODE8 begins with newstt (rom.s).
 // The variables of the MSX2 lie between the rooms (FAF5h-FB02h), and those of a disk ROM (FB20h-FB35h: the slots of the drives) and MUSICF, PLYCNT (FB3Fh, FB40h: the BIOS
 // plays music in its interrupt when they are not 0). The queues of PLAY (F975h-FAF4h) stay free: many programs put their machine code there. DATA2 = PARM1, PARM2 of the original
 const ENTRIES = [0x4666, 0x4C64, 0x521C, 0x542F, 0x67D0];
 const FIX = 0x4024, BANK = 0x40B7; // _FIX is in both banks
 const AREAS = {
-  _CODE: [0x80, 0x4000], _FIX: [FIX, BANK], _CODE1: [BANK, 0x4666], _CODE3: [0x4669, 0x4C64], _CODE4: [0x4C67, 0x521C], _CODE5: [0x521F, 0x542F], _CODE6: [0x5432, 0x67D0], _CODE7: [0x67D3, 0x8000],
+  _CODE: [0x80, 0x4000], _FIX: [FIX, BANK], _CODE1: [BANK, 0x4601], _CODE8: [0x4601, 0x4666], _CODE3: [0x4669, 0x4C64], _CODE4: [0x4C67, 0x521C], _CODE5: [0x521F, 0x542F], _CODE6: [0x5432, 0x67D0], _CODE7: [0x67D3, 0x8000],
   _CODE2: [0x10000 + BANK, 0x18000], _DATA: [0xF43E, 0xF55E], _DATA2: [0xF6E6, 0xF7C5], _DATA3: [0xFB03, 0xFB20], _DATA4: [0xFB36, 0xFB3F], _DATA5: [0xFB41, 0xFBB0],
 };
-const bank = (area) => (area === '_CODE2' ? 'b' : /^_CODE[1-7]$/.test(area) ? 'a' : '');
+const bank = (area) => (area === '_CODE2' ? 'b' : /^_CODE[13-8]$/.test(area) ? 'a' : '');
 const bin = path.join(process.env.SDCC || 'D:\\AI\\sdcc', 'bin');
 const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH };
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'msxrom-'));
@@ -96,6 +96,7 @@ function symbols(m) {
     if (from + l > end) process.exitCode = 1;
   }
   console.log('total', total);
+  if (at('newstt') !== 0x4601) throw new Error('newstt is not at 4601h');
   if (twice) throw new Error('two things at ' + twice.toString(16));
   // tests/msxbasic.test.js calls the arithmetic of the finished ROM
   fs.writeFileSync(path.join(__dirname, 'symbols.json'), JSON.stringify(Object.fromEntries(['error', 'dadd', 'dsub', 'dmul', 'ddiv', 'dcmp', 'dsng', 'dfix', 'dmag', 'itod', 'utod', 'vouts', 'line1', 'chan'].map((s) => [s, at('_' + s)]))) + '\n');

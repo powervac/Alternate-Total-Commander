@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It is version 1.8.2 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It is version 1.8.3 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -35,7 +35,7 @@ tests). `MAP=<file>` keeps the map of the linker, `V=1` lists the calls between 
 
 `basic.rom` has 48 KB: 32 KB for pages 0 and 1 of one slot (page 0 is what everything uses, page 1 is bank A), and 16 KB for page 1 of any other slot (bank B, it begins with the letters
 PB). No mapper is needed. A function that the other bank uses, too, has a name with `_` at its end and is called without it: `build.js` makes the jump between the banks. Bank A has calls at the five
-addresses that machine code may use, so its code lies in six parts; the list `AREAS` in `build.js` has them.
+addresses that machine code may use, and the code for a jump to 4601h lies there, so its code lies in seven parts; the list `AREAS` in `build.js` has them.
 
 ### Slots and memory
 
@@ -59,7 +59,7 @@ command line, 3 = the command line on a machine with a disk.
 - CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. CALL SYSTEM gives an error without MSX-DOS, as on the original; with it the machine starts anew. CALL FORMAT writes an empty file system on a disk image (360 or 720 KB), it does not magnetize a new disk.
 - CMD belongs to programs that set the hook H.CMD, as on the original. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
-  542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
+  542Fh (a number up to 65535) and 67D0h FRESTR. A jump to 4601h works, too: BASIC goes on with the text at HL. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
 - Machine code finds the disk functions at F37Dh when the page gives the disk: reading and writing in sequence, at random and by blocks, search, delete, rename,
   free room, whole sectors, the console (00h-1Bh, 21h-24h, 26h-28h, 2Fh, 30h). An unknown one answers 0. F341h-F344h hold the slot of the memory, so the buffer of the disk
   lies below them (F141h).

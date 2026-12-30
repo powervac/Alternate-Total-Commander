@@ -594,6 +594,16 @@ test('CMD: a program adds statements to the BASIC and calls its entries', () => 
   assert.strictEqual(m.type('PRINT SIN(1)', 'POKE &HFE0D,201:CMD 1'), 'Illegal function call\n' + OK);
 });
 
+test('4601h: machine code gives BASIC a text and does not come back', () => {
+  const m = started();
+  // LD HL,D000h; JP 4601h. The text: :PRINT "hi";:GOTO 100
+  const lines = [...code(0xc100, '2100D0 C30146'), ...code(0xd000, '3A 91 22 6869 22 3B 3A 89 0E 6400 00'), 'DEFUSR=&HC100:A=0:GOTO 100'];
+  assert.strictEqual(m.type(...lines.map((l, i) => `${i + 1}0 ${l}`), '100 A=A+1:IF A<400 THEN B=1+USR(0):PRINT "no"', '110 PRINT:PRINT A:END', 'RUN').replace(/\n/g, ''), 'hi'.repeat(399) + ' 400Ok');
+  // :NEW at the end of machine code, as LX40.BAS does it
+  assert.strictEqual(m.type('POKE &HD001,&H94:POKE &HD002,0', 'PRINT 1+USR(0)'), OK);
+  assert.strictEqual(m.type('LIST'), OK);
+});
+
 test('F37Dh: machine code opens, reads and writes files of the disk', () => {
   const m = onDisk();
   // DE = (D000h), HL = (D002h), C = (D004h); the answer to D005h and D006h

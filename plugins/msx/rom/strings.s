@@ -16,7 +16,7 @@ vp:	.ds 2			; MID$: the variable, where the arrays began, the first letter, how 
 ary:	.ds 2
 from:	.ds 1
 many:	.ds 1
-	.area _CODE1
+	.area _CODE8
 ; the first sector of a disk (IX): carry = its numbers are of no use, else H = the sectors of the directory
 _bpb_::
 	ld a, 12 (ix)		; 512 bytes
@@ -66,10 +66,11 @@ moved:	ld hl, (vp)
 	add hl, de
 	ld (vp), hl
 	ret
-	.area _CODE1
+	.area _CODE8
 markary: ld hl, (ARYTAB)
 	ld (ary), hl
 	ret
+	.area _CODE1
 _s_midlet_::
 	NEED LP
 	call var1

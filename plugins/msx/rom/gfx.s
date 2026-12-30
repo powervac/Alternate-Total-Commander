@@ -2650,7 +2650,7 @@ _copy2_::
 	or #0x90
 	jp _vcmd
 
-	.area _CODE1
+	.area _CODE4
 ; u16 picrow_(u8 get): the next row of a picture in a file (file.s)
 _picrow_::
 	push ix
@@ -2664,6 +2664,7 @@ _picrow_::
 	ex de, hl
 	pop ix
 	ret
+	.area _CODE1
 ; The next row of a picture between the screen and the memory; its points lie one after the other, a row may begin within a byte -> HL = how many bytes are done
 row:	ld a, 7 (ix)
 	or a

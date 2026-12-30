@@ -176,6 +176,13 @@ compat::	ld (_tp), hl
 1$:	ld a, e
 	or a
 	ret
+; 4601h: machine code does not come back but jumps here: BASIC goes on with the text at HL
+	.area _CODE8
+newstt::	ld (_tp), hl
+	call topr
+	ei
+	jp _restart
+	.area _CODE6
 ; void hook(u16 addr): machine code of a program that adds statements to the BASIC (the hook of CMD). It gets HL = the text behind the word and drops the
 ; return address when the statement was its own; ra = 0 then
 _hook::	push ix

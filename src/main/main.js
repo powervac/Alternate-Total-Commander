@@ -1400,6 +1400,15 @@ app.whenReady().then(async () => {
   } catch { /* the temp folder is not readable: nothing to clean */ }
 });
 
+/** puts a file in the place of another one; Windows refuses that while some program (a virus scanner, say) reads the old one: a moment later it works */
+async function replaceFile(from, to) {
+  for (let wait = 20; ; wait *= 2) {
+    try { return await fsp.rename(from, to); } catch (e) {
+      if (!/^(EPERM|EBUSY|EACCES)$/.test(e.code) || wait > 320) throw e;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
 /** write a whole file (editor): to a temp file first, then moved over the original */
 ipcMain.handle('file:write', async (_e, { file, data, overwriteReadOnly }) => {
   let target = file;
@@ -1425,7 +1434,7 @@ ipcMain.handle('file:write', async (_e, { file, data, overwriteReadOnly }) => {
       const st = await fsp.stat(target);
       await fsp.chmod(tmp, (origMode !== null ? origMode | 0o200 : st.mode) & 0o7777);
     } catch {}
-    await fsp.rename(tmp, target);
+    await replaceFile(tmp, target);
     if (origMode !== null) await fsp.chmod(target, origMode).catch(() => {}); // read-only again
     return { ok: true };
   } catch (err) {

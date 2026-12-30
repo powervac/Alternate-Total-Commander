@@ -53,6 +53,42 @@ test('F4 edits a file, Ctrl+S saves it', async () => {
   await same(() => c.win.locator('.editor').count(), 0, 'closed');
 });
 
+/** the next renames of files fail this many times, as on Windows while another program reads the file */
+const busyRenames = (times) => c.app.evaluate((_e, n) => {
+  const p = process.getBuiltinModule('fs').promises;
+  const real = global.realRename || (global.realRename = p.rename);
+  global.renamesLeft = n;
+  p.rename = n ? async (...a) => { if (global.renamesLeft-- > 0) throw Object.assign(new Error('EPERM: busy'), { code: 'EPERM' }); return real(...a); } : real;
+}, times);
+
+test('saving waits while another program reads the file; when it never ends, the text stays in the editor', async () => {
+  await c.files({ 'edit.txt': 'old' });
+  await c.to('edit.txt');
+  await c.keys('F4');
+  const ta = c.win.locator('.editor .e-ta');
+  await ta.waitFor();
+  try {
+    await busyRenames(3);
+    await ta.fill('second');
+    await c.keys('ControlOrMeta+s');
+    await same(() => onDisk(), 'second', 'saved after some tries');
+    await same(() => c.win.locator('.editor .e-name').textContent(), 'edit.txt', 'nothing is left to save');
+    await busyRenames(1000);
+    await ta.fill('third');
+    const w = await c.opens('ControlOrMeta+s');
+    assert.match(await w.locator('.dlg').textContent(), /EPERM/);
+    await c.closes(w, 'Enter');
+    assert.strictEqual(onDisk(), 'second');
+    assert.strictEqual(await ta.inputValue(), 'third');
+    assert.deepStrictEqual(fs.readdirSync(c.left), ['edit.txt'], 'no temporary file is left');
+  } finally { await busyRenames(0); }
+  await c.keys('ControlOrMeta+s');
+  await same(() => onDisk(), 'third', 'saved when the file is free');
+  await same(() => c.win.locator('.editor .e-name').textContent(), 'edit.txt', 'saved');
+  await c.keys('Escape');
+  await same(() => c.win.locator('.editor').count(), 0, 'closed');
+});
+
 /** every save of the editor takes this long, as on a server */
 const slowSaves = (ms) => c.app.evaluate(({ ipcMain }, wait) => {
   const real = global.realFileWrite || (global.realFileWrite = ipcMain._invokeHandlers.get('file:write'));

@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.1.960",
+    "date": "2026-12-30",
+    "items": [
+      "Moving and copying in the background is safe when you open another folder meanwhile",
+      "Moving to an archive never deletes a file that could not be packed",
+      "Renaming many files at once never gives two files one name",
+      "Unpacking RAR with Skip existing leaves your files alone, a cancelled pack keeps the old archive",
+      "The editor keeps what you type while it saves",
+      "The tabs of the left panel are back after a restart",
+      "ZIP files with a password ask for it on Alt+F9",
+      "Dialogs always react to Escape and Enter, a double click opens a saved connection or search",
+      "More than 30 other fixes, found by new automatic tests of the whole program"
+    ]
+  },
+  {
     "version": "0.1.959",
     "date": "2026-12-27",
     "items": [

@@ -388,6 +388,30 @@ test('disk: BSAVE and BLOAD, also of the video memory; a full disk, a protected 
   assert.strictEqual(none.type('FILES'), 'Illegal function call\n' + OK);
 });
 
+test('disk: a program of the machine in pieces all over the disk is read in one go, wherever its sectors lie', () => {
+  const m = onDisk();
+  // two files grow in turn, so the clusters of both alternate; from 3000 on only the first one grows
+  m.type('10 MAXFILES=2:OPEN "A" FOR OUTPUT AS #1:OPEN "B" FOR OUTPUT AS #2:FOR I=1 TO 7:READ X:PRINT #1,CHR$(X);:NEXT', '20 FOR I=0 TO 6999:PRINT #1,CHR$(((I MOD 4096)*7+I\\256) AND 255);:IF I<3000 THEN PRINT #2,"x";', '30 NEXT:CLOSE', '40 DATA 254,1,144,88,171,1,144');
+  assert.strictEqual(m.type('RUN'), OK);
+  let most = 0;
+  const sectors = m.sectors;
+  m.sectors = function () { most = Math.max(most, this.z.b); return sectors.call(this); };
+  assert.strictEqual(m.type('BLOAD "A"'), OK);
+  for (let i = 0; i < 7000; i++) assert.strictEqual(m.r8(0x9001 + i), (i * 7 + (i >> 8)) & 255, 'byte ' + i);
+  assert.ok(most > 2, 'sectors at once: ' + most);
+  checkDisk(m.disk);
+});
+test('disk: a file whose clusters end too early is an error and leaves the rest of the disk alone', () => {
+  const m = onDisk();
+  m.type('BSAVE "A",&H9000,&HA7FF', 'OPEN "A" AS #1 LEN=1:PRINT LOF(1):CLOSE');
+  for (const s of [1, 4]) { m.disk[s * 512 + 6] = (m.disk[s * 512 + 6] & 0) | 0xff; m.disk[s * 512 + 7] |= 0x0f; } // the third cluster is the last one
+  let most = 0;
+  const sectors = m.sectors;
+  m.sectors = function () { if (this.z.f & 1) most = Math.max(most, this.z.b); return sectors.call(this); };
+  assert.notStrictEqual(m.type('BLOAD "A"'), OK);
+  assert.strictEqual(m.type('OPEN "B" FOR OUTPUT AS #1:PRINT #1,"hello":CLOSE'), OK);
+  assert.strictEqual(most, 1);
+});
 test('disk: a long program as text and back; lines in any order, a line that is no program', () => {
   const m = onDisk();
   let text = '';

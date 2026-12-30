@@ -295,6 +295,32 @@ secreg:	di
 	out (0xA8), a
 	ld a, d
 	ret
+; disks of 1985 whose first sector has no numbers: FAT byte F8h-FFh -> sectors / 8, sectors of a FAT, of a cluster, of the directory
+media:	.db 90, 2, 2, 7, 180, 3, 2, 7, 80, 1, 2, 7, 160, 2, 2, 7, 45, 2, 1, 4, 90, 2, 2, 7, 40, 1, 1, 4, 80, 1, 2, 7
+; the first byte at IX -> DE = sectors, A = those of a FAT, L = of a cluster, H = of the directory
+_media_::
+	ld a, 0 (ix)
+	and #7
+	add a, a
+	add a, a
+	ld e, a
+	ld d, #0
+	ld hl, #media
+	add hl, de
+	ld e, (hl)
+	ex de, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	ex de, hl
+	inc hl
+	ld a, (hl)
+	inc hl
+	ld c, (hl)
+	inc hl
+	ld h, (hl)
+	ld l, c
+	ret
 ; what is in page C / 2 now -> the pair at HL
 pair:	in a, (0xA8)
 	call field
@@ -733,6 +759,8 @@ tape:	push ix
 	ei
 	ret
 
+	.area _DATA
+_more::	.ds 1			; how many sectors more than one
 	.area _CODE6		; the emulator looks for 4010h in bank A
 ; u8 phydio(u16 sector, u8 *to): 0 = done, else the number of the error + 1. rbc: drive, 1 = write; disk = 2: through the BIOS
 _phydio_::
@@ -747,21 +775,19 @@ _phydio_::
 	ei
 1$:	pop hl
 	pop de
-	ld a, (_rbc + 1)
-	rrca			; carry = write
-	ld bc, #0x01F9
+	ld a, (_more)
+	inc a
+	ld b, a
+	ld c, #0xF9
 	ld a, (_disk)
-	push af
 	cp #2
 	jr z, 2$
-	pop af
 	ld a, (_rbc + 1)
-	rrca
+	rrca			; carry = write
 	ld a, (_rbc)
 	call 0x4010
 	jr 3$
-2$:	pop af
-	ld a, (_rbc + 1)
+2$:	ld a, (_rbc + 1)
 	rrca
 	ld a, (_rbc)
 	call 0x0144

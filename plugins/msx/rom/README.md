@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It is version 1.8.0 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It is version 1.8.1 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -91,7 +91,7 @@ commands and programs into the whole ROM on a small simulated MSX (`tests/helper
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
 
 In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
-Then 500 whole programs: 430 were the same, 52 depend on the clock or on chance on the original, too, 18 differ (free memory, time, last digits). Of 2000 more programs 1521 were the same, 356 depend on the clock or on chance, 123 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
+Then 500 whole programs: 431 were the same, 52 depend on the clock or on chance on the original, too, 17 differ (free memory, time, last digits). Of 2000 more programs 1529 were the same, 353 depend on the clock or on chance, 118 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters.

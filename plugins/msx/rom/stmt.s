@@ -1,6 +1,7 @@
 ; The statements, the start and the errors
 	.module stmt
 	.include "m.inc"
+	.globl _more
 	.globl cphd, var1, _tp, _ln, _st, _cs, _a, _vt, _nt, _nm, _ra, _basesp, _zero, _errtp, _errln, _errt, _inerr, _ev_on, _ev_str, _sst_n, _chan, _brk, _errn, _strsize
 	.globl _error, _throw_, _syn, _fc, tmis, _restart, _run, go, token, _skiptok, _toelse, _s_let, _var, _ex, _prim, _evs, _evu, _toint, _toflt, _seti, _setu, _val
 	.globl _itod, _dsng, _dacget, _argset, _dadd, _dcmp, loada, storea, findnew, newary, _findary, _indexes, _parsename, _optdigit, _room, _push, sstat, chkstr
@@ -2787,6 +2788,7 @@ _fall::	call _closeall
 _errentry::
 	xor a
 	ld (_chan), a
+	ld (_more), a		; a broken chain of clusters while several sectors were counted
 	ld a, (_errn)
 	ld c, #0		; C = 1: an item of DATA that READ cannot take: the error is in its line
 	cp #0x82

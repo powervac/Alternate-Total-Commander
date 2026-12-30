@@ -3,7 +3,7 @@
 	.include "m.inc"
 	.globl cphd, var1, _tp, _a, _vt, _zero, _chan, _strsize, _raf, _rbc, _pica, _picn, _on
 	.globl _error, _syn, _fc, tmis, _var, _evs, _evu, _toint, _seti, _utod, _argset, _dmul, _dadd, _dacget, storea, _push, spop, _newstr, _room, _out, _nl, _baud
-	.globl _ocopy, _phydio, _tapeblk, _tapewr, _ucall, _stamp, _listline, _vget, vputa, vwrite, _picrow, _pictarget, _arrname, _arrayof
+	.globl _ocopy, _phydio, _media, _more, _tapeblk, _tapewr, _ucall, _stamp, _listline, _vget, vputa, vwrite, _picrow, _pictarget, _arrname, _arrayof
 	.globl ver, eos, endq, bit16, clr16, set16, mul8, div8
 CSRX	= 0xF3DD
 LINLEN	= 0xF3B0
@@ -15,6 +15,7 @@ VARTAB	= 0xF6C2
 ARYTAB	= 0xF6C4
 HIMEM	= 0xFC4A
 FHEAD	= 0xF7DD		; the end of FBUFFR
+mdrive	= 0xFF8F		; the drive that all this belongs to
 FAT0	= 0xFF90		; the first sector of the FAT, how many FATs, their sectors
 NFATS	= 0xFF91
 FATN	= 0xFF92
@@ -32,7 +33,7 @@ DISK	= 0xFFA5
 MAXF	= 0xFFA6
 SYS	= 16			; the "file" with the directory and the FAT
 OFILES	= 0x9B20		; the files that are not in use, 544 bytes each, in our own memory
-OGEO1	= 0xBF50		; what is known of the disk in the second place for a FAT, while the other one is in use: from FAT0 on, the drive
+OGEO1	= 0xBF50		; what is known of the disk in the second place for a FAT, while the other one is in use: from mdrive on
 	.area _DATA
 ; the file in use. The others wait with their buffers in our own memory, together with the FAT
 f:	.ds 29
@@ -58,7 +59,6 @@ name:	.ds 11
 len83:	.ds 1
 dev:	.ds 1
 drive:	.ds 1
-mdrive:	.ds 1
 mslot:	.ds 1
 fw:	.ds 2
 _fpeek:: .ds 1
@@ -243,20 +243,23 @@ secrd:	xor a
 sector:	ld hl, #mdrive
 	or (hl)
 ; A = the drive, + 128 = write
-raw:	ld c, a
-	and #127
-	ld l, a
+raw:	ld hl, (SECBUF)
+; from or to HL
+rawto:	push hl
+	add a, a
 	ld h, #0
-	bit 7, c
-	jr z, 1$
-	inc h
-1$:	ld (_rbc), hl
+	rl h
+	rrca
+	ld l, a
+	ld (_rbc), hl
 	ex de, hl
-	ld de, (SECBUF)
+	pop de
 	call _phydio
+	ld hl, #_more
+	ld (hl), #0
 	or a
 	ret z
-	call none1
+	call none		; (keeps A)
 	cp #3
 	ld b, #70
 	jr z, 2$
@@ -266,10 +269,6 @@ raw:	ld c, a
 	inc b
 2$:	ld a, b
 	jp _error
-none1:	push af
-	call none
-	pop af
-	ret
 ; void rawsec(u8 d, u16 s): for DSKI$, DSKO$ and FORMAT
 _rawsec_::
 	push af
@@ -420,58 +419,23 @@ flushfat: ld hl, (FATDIRTY)
 	ld hl, #0
 	ld (FATDIRTY), hl
 	ret
-readfat: xor a
-1$:	push af
-	ld hl, #FAT0
-	add a, (hl)
-	ld e, a
-	ld d, #0
-	call secrd
-	pop af
-	push af
-	call fatsec
-	ld de, (SECBUF)
-	ld bc, #512
-	call oc
-	pop af
-	inc a
-	ld hl, #FATN
-	cp (hl)
-	jr c, 1$
-	ret
 ; the other place for a FAT with what is known of its disk. The buffer is that of the directory then
 other:	call flushfat
 	call selsys
 	call none
 	call ogeo
-	push hl
-	ld de, #FAT0
-	ld bc, #13
-	call oc
-	pop hl
-	ld de, #13
-	add hl, de
-	ld de, #mdrive
-	ld bc, #1
 	call oc
 	ld hl, #mslot
 	ld a, (hl)
 	xor #1
 	ld (hl), a
 	call ogeo
-	push hl
 	ex de, hl
-	ld hl, #FAT0
-	ld bc, #13
-	call oc
-	pop hl
-	ld de, #13
-	add hl, de
-	ex de, hl
-	ld hl, #mdrive
-	ld bc, #1
 	jp oc
-ogeo:	ld hl, #OGEO1
+; -> HL = the place for it, DE, BC = what goes there
+ogeo:	ld de, #mdrive
+	ld bc, #14
+	ld hl, #OGEO1
 	ld a, (mslot)
 	or a
 	ret nz
@@ -480,7 +444,7 @@ ogeo:	ld hl, #OGEO1
 ; the drive of the second place: none
 nogeo:	ld hl, #0xFFFF
 	ld (fw), hl
-	ld hl, #OGEO1 + 13
+	ld hl, #OGEO1
 	ld de, #fw
 	ld bc, #1
 	jp oc
@@ -597,29 +561,12 @@ geom::	ld c, 13 (ix)
 	ret
 1$:	scf
 	ret
-; disks of 1985 without these numbers: FAT byte F8h-FFh -> sectors / 8, sectors of a FAT, of a cluster, of the directory
-media:	.db 90, 2, 2, 7, 180, 3, 2, 7, 80, 1, 2, 7, 160, 2, 2, 7, 45, 2, 1, 4, 90, 2, 2, 7, 40, 1, 1, 4, 80, 1, 2, 7
-geom1::	ld a, 0 (ix)
-	and #7
-	add a, a
-	add a, a
-	ld e, a
-	ld d, #0
-	ld hl, #media
-	add hl, de
-	ld e, (hl)
-	ex de, hl
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	ex de, hl
-	inc hl
-	ld a, (hl)
+geom1::	push iy
+	call _media
+	pop iy
+	ld b, h
+	ld c, l
 	ld 2 (iy), a
-	inc hl
-	ld c, (hl)
-	inc hl
-	ld b, (hl)
 	ld 0 (iy), #1
 	ld 1 (iy), #2
 geom2::	ld 8 (iy), c
@@ -688,11 +635,11 @@ mount:	call needdisk
 	call none
 	ld a, (drive)
 	ld (mdrive), a
-	ld hl, #0
-	ld (FATDIRTY), hl
-	ld l, #2
+	ld hl, #2
 	ld (HINT), hl
-	ld de, #0
+	ld l, h
+	ld (FATDIRTY), hl
+	ex de, hl
 	call secrd
 	push ix
 	push iy
@@ -707,7 +654,6 @@ mount:	call needdisk
 	jp c, e60
 	inc 1 (ix)		; (the buffer counts for nothing afterwards)
 	jp nz, e60
-	ld iy, #FAT0
 	call geom1
 	jr 6$
 5$:	call geom2
@@ -715,14 +661,36 @@ mount:	call needdisk
 	pop ix
 	ld a, (FATN)
 	cp #7
-	jp c, readfat
+	jr c, readfat
 	ld hl, (OPEND)
 	ld a, h
 	or l
 	jp nz, e64
 	ld (mslot), a		; it needs both places
 	call nogeo
-	jp readfat
+; every other sector first: the next one is past the head before this one is put away
+readfat: ld a, #1
+	call 1$
+	xor a
+1$:	ld hl, #FATN
+	cp (hl)
+	ret nc
+	push af
+	ld hl, #FAT0
+	add a, (hl)
+	ld e, a
+	ld d, #0
+	call secrd
+	pop af
+	push af
+	call fatsec
+	ld de, (SECBUF)
+	ld bc, #512
+	call oc
+	pop af
+	inc a
+	inc a
+	jr 1$
 ; NZ = HINT is a free cluster
 free:	ld hl, (NCLUS)
 	dec hl
@@ -794,6 +762,8 @@ freechain:
 
 ; ---- the directory ----
 dirstart: call mount
+; the same without a look at the disk: it was just read
+diragain:
 	ld hl, (DIR0)
 	ld (ds), hl
 	ld a, (DIRN)
@@ -919,7 +889,39 @@ at1:	ld a, #1
 	jr at
 at0:	xor a
 at:	ld (wr), a
-	call ownfat
+	call where
+	ld hl, (BSEC)
+	or a
+	sbc hl, de
+	ret z
+	push de
+	call flushbuf
+	ld a, (wr)		; a new sector at the end is not read
+	or a
+	jr z, 7$
+	call edge
+	jr nz, 7$
+	call atend
+	jr nc, 7$
+	ld hl, (SECBUF)
+	ld bc, #512
+	call zero
+	jr 8$
+7$:	pop de
+	push de
+	call secrd
+8$:	pop hl
+	ld (BSEC), hl
+	ret
+zero:	ld (hl), #0
+	inc hl
+	dec bc
+	ld a, b
+	or c
+	jr nz, zero
+	ret
+; -> DE = the sector with the position
+where:	call ownfat
 	ld hl, (FIRST)
 	ld a, h
 	or l
@@ -995,35 +997,6 @@ at:	ld (wr), a
 	ld de, (DAT0)
 	add hl, de
 	ex de, hl
-	ld hl, (BSEC)
-	or a
-	sbc hl, de
-	ret z
-	push de
-	call flushbuf
-	ld a, (wr)		; a new sector at the end is not read
-	or a
-	jr z, 7$
-	call edge
-	jr nz, 7$
-	call atend
-	jr nc, 7$
-	ld hl, (SECBUF)
-	ld bc, #512
-	call zero
-	jr 8$
-7$:	pop de
-	push de
-	call secrd
-8$:	pop hl
-	ld (BSEC), hl
-	ret
-zero:	ld (hl), #0
-	inc hl
-	dec bc
-	ld a, b
-	or c
-	jr nz, zero
 	ret
 ; the tape
 tcheck:	ld a, (_raf)
@@ -1174,7 +1147,19 @@ chunk:	push bc
 	ret
 2$:	xor a
 	ret
-; DE bytes to HL in one piece: a program, a record. Carry = they are not there; rd19, rd55: that is an error
+; carry = less than a sector of the BC bytes is wanted or there. Keeps BC
+whole:	ld a, b
+	cp #2
+	ret c
+	call left
+	ret c
+	ld a, h
+	or l
+	ret nz
+	ld a, d
+	cp #2
+	ret
+; DE bytes to HL in one piece, whole sectors straight to their place, as many at once as lie one behind the other: a program, a record. Carry = they are not there; rd19, rd55: that is an error
 rd19:	call rdn
 	ret nc
 	jp e19
@@ -1197,7 +1182,57 @@ rdn:	ld a, (DEV)
 	push de
 	ld b, d
 	ld c, e
-	call chunk
+	bit 7, h
+	jr z, 9$
+	ld a, (DIRTY)
+	or a
+	jr nz, 9$
+	call edge
+	jr nz, 9$
+	call whole
+	jr c, 9$
+	push bc
+	xor a
+	ld (wr), a
+	call where
+	pop bc
+	push de
+3$:	push de
+	push bc			; one more sector
+	ld bc, #512
+	call addpos
+	pop bc
+	dec b
+	dec b
+	call whole
+	jr c, 5$
+	push bc
+	call where
+	pop bc
+	pop hl
+	inc hl
+	or a
+	sbc hl, de
+	jr nz, 6$		; it does not lie behind the last one
+	ld hl, #_more
+	inc (hl)
+	jr 3$
+5$:	pop de
+6$:	pop de
+	pop hl
+	or a
+	sbc hl, bc
+	ex (sp), hl
+	push bc
+	push hl
+	ld a, (mdrive)
+	call rawto
+	pop hl
+	pop de
+	pop bc
+	add hl, bc
+	jr 1$
+9$:	call chunk
 	pop hl
 	jr z, 2$
 	or a
@@ -1487,10 +1522,12 @@ _finit_::
 	ld (cur), a
 	call clean
 	ld hl, #0
-	ld (mdrive), hl		; and mslot
 	ld (FATDIRTY), hl
 	xor a
 	ld (FATN), a
+	ld (mdrive), a
+	ld (mslot), a
+	ld (_more), a
 	call nogeo
 	ld a, #SYS - 1
 1$:	push af
@@ -1635,7 +1672,7 @@ open:	ld (onum), a
 	and #7
 	dec a
 	jp z, e53
-	call dirstart
+	call diragain
 	call dirfree
 	jp z, e67
 	push hl

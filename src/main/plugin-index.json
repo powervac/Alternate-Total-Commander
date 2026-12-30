@@ -243,7 +243,7 @@
  {
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "ext": [
    "mx1",
    "mx2",

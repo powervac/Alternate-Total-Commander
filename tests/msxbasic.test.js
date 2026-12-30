@@ -412,6 +412,32 @@ test('disk: a file whose clusters end too early is an error and leaves the rest 
   assert.strictEqual(m.type('OPEN "B" FOR OUTPUT AS #1:PRINT #1,"hello":CLOSE'), OK);
   assert.strictEqual(most, 1);
 });
+test('disk: a program is written in one go, too; pieces between other files, over an old file, a disk that gets full', () => {
+  const m = onDisk();
+  let calls = 0, most = 0;
+  const sectors = m.sectors;
+  m.sectors = function () { if (this.z.f & 1) { calls++; most = Math.max(most, this.z.b); } return sectors.call(this); };
+  m.type('FOR I=0 TO 9999:POKE &H9000+I,((I MOD 4096)*7+I\\256) AND 255:NEXT');
+  const want = Uint8Array.from({ length: 10000 }, (_, i) => (i * 7 + (i >> 8)) & 255), body = (n) => checkDisk(m.disk)[n].subarray(7);
+  calls = 0;
+  assert.strictEqual(m.type('BSAVE "A",&H9000,&HB70F'), OK);
+  assert.ok(most > 15 && calls < 10, `${most} sectors at once, ${calls} calls`);
+  assert.deepStrictEqual(Uint8Array.from(body('A')), want);
+  assert.strictEqual(m.type('FOR I=1 TO 8:N$="F"+CHR$(48+I):BSAVE N$,&H9000,&H9000+I*700:NEXT:KILL "F2":KILL "F5":KILL "F7":BSAVE "B",&H9000,&HB70F'), OK); // into the holes
+  assert.deepStrictEqual(Uint8Array.from(body('B')), want);
+  assert.deepStrictEqual(Uint8Array.from(body('F8')), want.subarray(0, 5601));
+  assert.strictEqual(m.type('BSAVE "A",&H9100,&HB70F:POKE &HB70F,1:POKE &H9000,2:BLOAD "B"'), OK);
+  assert.deepStrictEqual(Uint8Array.from(body('A')), want.subarray(256));
+  assert.strictEqual(m.r8(0xb70f), want[9999]); assert.strictEqual(m.r8(0x9000), want[0]);
+  assert.strictEqual(m.type('COPY "B" TO "C"'), OK);
+  assert.deepStrictEqual(checkDisk(m.disk).C, checkDisk(m.disk).B);
+  m.type('10 ON ERROR GOTO 30', '20 I=I+1:BSAVE "G"+MID$(STR$(I),2),&H9000,&HB70F:GOTO 20', '30 PRINT ERR;DSKF(0):END');
+  assert.strictEqual(m.type('RUN'), ' 66  0\n' + OK);
+  const last = checkDisk(m.disk), n = Object.keys(last).filter((k) => /^G\d/.test(k)).length;
+  for (let i = 1; i < n; i++) assert.deepStrictEqual(Uint8Array.from(last['G' + i].subarray(7)), want);
+  const part = last['G' + n]; assert.ok(part.length % 1024 === 0 && part.length > 0, 'the rest of the disk is used: ' + part.length);
+  assert.deepStrictEqual(Uint8Array.from(part.subarray(7)), want.subarray(0, part.length - 7));
+});
 test('disk: a long program as text and back; lines in any order, a line that is no program', () => {
   const m = onDisk();
   let text = '';

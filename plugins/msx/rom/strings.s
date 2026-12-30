@@ -17,6 +17,45 @@ ary:	.ds 2
 from:	.ds 1
 many:	.ds 1
 	.area _CODE1
+; the first sector of a disk (IX): carry = its numbers are of no use, else H = the sectors of the directory
+_bpb_::
+	ld a, 12 (ix)		; 512 bytes
+	xor #2
+	or 11 (ix)
+	jr nz, 1$
+	or 13 (ix)		; sectors of a cluster: 1, 2, 4 ...
+	jr z, 1$
+	dec a
+	and 13 (ix)
+	jr nz, 1$
+	or 14 (ix)
+	jr z, 1$
+	ld a, 16 (ix)		; one FAT or two
+	dec a
+	cp #2
+	jr nc, 1$
+	ld a, 22 (ix)
+	dec a
+	cp #12
+	jr nc, 1$
+	ld l, 17 (ix)
+	ld h, 18 (ix)
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	ld a, h
+	or a
+	jr z, 1$
+	ld a, 20 (ix)
+	or a
+	ret nz
+	ld a, 19 (ix)
+	cp #64
+	ret
+1$:	scf
+	ret
+	.area _CODE7
 ; a new variable moved the arrays: the element of an array, too
 moved:	ld hl, (vp)
 	ld de, (ary)
@@ -27,6 +66,7 @@ moved:	ld hl, (vp)
 	add hl, de
 	ld (vp), hl
 	ret
+	.area _CODE1
 markary: ld hl, (ARYTAB)
 	ld (ary), hl
 	ret

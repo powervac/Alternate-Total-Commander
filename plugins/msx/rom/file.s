@@ -3,7 +3,7 @@
 	.include "m.inc"
 	.globl cphd, var1, _tp, _a, _vt, _zero, _chan, _strsize, _raf, _rbc, _pica, _picn, _on
 	.globl _error, _syn, _fc, tmis, _var, _evs, _evu, _toint, _seti, _utod, _argset, _dmul, _dadd, _dacget, storea, _push, spop, _newstr, _room, _out, _nl, _baud
-	.globl _ocopy, _phydio, _media, _more, _tapeblk, _tapewr, _ucall, _stamp, _listline, _vget, vputa, vwrite, _picrow, _pictarget, _arrname, _arrayof
+	.globl _ocopy, _phydio, _media, _bpb, _more, _tapeblk, _tapewr, _ucall, _stamp, _listline, _vget, vputa, vwrite, _picrow, _pictarget, _arrname, _arrayof
 	.globl ver, eos, endq, bit16, clr16, set16, mul8, div8
 CSRX	= 0xF3DD
 LINLEN	= 0xF3B0
@@ -511,55 +511,20 @@ ownfat:	ld a, (DRV)
 	jp sel
 ; What the first sector (at IX) says of a disk, to the 11 bytes at IY, that are laid out as from FAT0 on. Carry = nothing useful; else B = the sectors of the
 ; directory, C = of a cluster, DE = of the disk, for geom2
-geom::	ld c, 13 (ix)
+geom::	push iy
+	call _bpb
+	pop iy
+	ret c
+	ld c, 13 (ix)
 	ld a, 14 (ix)
 	ld 0 (iy), a
 	ld a, 16 (ix)
 	ld 1 (iy), a
 	ld a, 22 (ix)
 	ld 2 (iy), a
-	ld l, 17 (ix)
-	ld h, 18 (ix)
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	add hl, hl
 	ld b, h
 	ld e, 19 (ix)
 	ld d, 20 (ix)
-	ld a, 11 (ix)
-	or a
-	jr nz, 1$
-	ld a, 12 (ix)
-	cp #2
-	jr nz, 1$
-	ld a, c
-	or a
-	jr z, 1$
-	dec a
-	and c
-	jr nz, 1$
-	ld a, 1 (iy)
-	dec a
-	cp #2
-	jr nc, 1$
-	ld a, 2 (iy)
-	dec a
-	cp #12
-	jr nc, 1$
-	ld a, 0 (iy)
-	or a
-	jr z, 1$
-	ld a, b
-	or a
-	jr z, 1$
-	ld a, d
-	or a
-	ret nz
-	ld a, e
-	cp #64
-	ret
-1$:	scf
 	ret
 geom1::	push iy
 	call _media
@@ -1147,11 +1112,21 @@ chunk:	push bc
 	ret
 2$:	xor a
 	ret
-; carry = less than a sector of the BC bytes is wanted or there. Keeps BC
+; carry = less than a sector of the BC bytes is wanted or there; for writing (wr = 1): or no cluster is free. Keeps BC
 whole:	ld a, b
 	cp #2
 	ret c
-	call left
+	ld a, (wr)
+	or a
+	jr z, 1$
+	push bc
+	call free
+	pop bc
+	scf
+	ret z
+	ccf
+	ret
+1$:	call left
 	ret c
 	ld a, h
 	or l
@@ -1159,42 +1134,24 @@ whole:	ld a, b
 	ld a, d
 	cp #2
 	ret
-; DE bytes to HL in one piece, whole sectors straight to their place, as many at once as lie one behind the other: a program, a record. Carry = they are not there; rd19, rd55: that is an error
-rd19:	call rdn
-	ret nc
-	jp e19
-rd55:	call rdn
-	ret nc
-	jp e55
-rdn:	ld a, (DEV)
-	or a
-	jr nz, 1$
-	call _tapeblk
-	ld a, d
-	or e
-	ret z
+; whole sectors straight between HL and the disk, as many at once as lie one behind the other, up to DE bytes; A = 1: write. HL and DE go on. Carry = none
+bulk:	ld (wr), a
+	bit 7, h
 	scf
-	ret
-1$:	ld a, d
-	or e
 	ret z
 	push hl
 	push de
 	ld b, d
 	ld c, e
-	bit 7, h
-	jr z, 9$
-	ld a, (DIRTY)
-	or a
-	jr nz, 9$
 	call edge
 	jr nz, 9$
 	call whole
 	jr c, 9$
 	push bc
-	xor a
-	ld (wr), a
 	call where
+	push de
+	call flushbuf
+	pop de
 	pop bc
 	push de
 3$:	push de
@@ -1225,14 +1182,57 @@ rdn:	ld a, (DEV)
 	ex (sp), hl
 	push bc
 	push hl
-	ld a, (mdrive)
-	call rawto
+	ld a, (wr)
+	rrca
+	ld hl, #mdrive
+	or (hl)
 	pop hl
+	push hl
+	call rawto
+	ld a, (wr)
+	or a
+	jr z, 8$
+	call none		; the buffer may hold one of them
+	call grow
+	xor a
+	ld (DIRTY), a
+8$:	pop hl
 	pop de
 	pop bc
 	add hl, bc
-	jr 1$
-9$:	call chunk
+	or a
+	ret
+9$:	pop de
+	pop hl
+	scf
+	ret
+; DE bytes to HL in one piece: a program, a record. Carry = they are not there; rd19, rd55: that is an error
+rd19:	call rdn
+	ret nc
+	jp e19
+rd55:	call rdn
+	ret nc
+	jp e55
+rdn:	ld a, (DEV)
+	or a
+	jr nz, 1$
+	call _tapeblk
+	ld a, d
+	or e
+	ret z
+	scf
+	ret
+1$:	ld a, d
+	or e
+	ret z
+	xor a
+	call bulk
+	jr nc, 1$
+	push hl
+	push de
+	ld b, d
+	ld c, e
+	call chunk
 	pop hl
 	jr z, 2$
 	or a
@@ -1254,6 +1254,9 @@ wrn:	ld a, (DEV)
 1$:	ld a, d
 	or e
 	ret z
+	ld a, #1
+	call bulk
+	jr nc, 1$
 	push hl
 	push de
 	call at1

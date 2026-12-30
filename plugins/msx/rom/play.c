@@ -39,22 +39,23 @@ void s_play_(void) {
   static const u16 per[] = { 3421, 3229, 3048, 2877, 2715, 2563, 2419, 2283, 2155, 2034, 1920, 1812 };
   static const u8 semi[] = { 9, 11, 0, 2, 4, 5, 7 };
   static const u8 voices[] = { 1, 2, 4 };
-  if (ch() == '#') error(5);
+  if (ch() == '#') syn();
   whole = slot0(0x2B) & 128 ? 12000 : 14400;           /* the BIOS knows how often the interrupt comes: 50 or 60 times in a second */
   for (v = 0; v < 3; v++) m[v].p = m[v].e = 0;
   on = 0;
-  do { if (ch() != ',') { evs(); x = macro(x); if (mblank() == ';') error(5); m[on].p = mp; m[on].e = me; push(); } on++; } while (on < 3 && have(','));
+  do { if (ch() != ',') { evs(); full = a.u.s.n && x + 1024 < cs; if (full) { __builtin_memcpy(x, a.u.s.p, a.u.s.n); a.u.s.p = x; x += a.u.s.n; } /* they need no room among the strings */
+    x = macro(x); if (mblank() == ';') error(5); m[on].p = mp; m[on].e = me; if (!full) push(); } on++; } while (on < 3 && have(','));
   sst_n = 0;
   psg(7, 0xB8);
   for (todo = 7, full = on = 0; todo; ) {
     if (full == todo) {                                /* no room: start what is there, then wait */
       if (!on) { on = 1; mon = mon + 1; }
-      if (B(0xFC9B)) return;
+      if (B(0xFC9B) == 3) return;
       __asm__("ei"); __asm__("halt");
     }
     full = 0;
     for (v = 0; v < 3; v++) {
-      static u8 c, n, l; static u16 d; static u8 bit; static struct M old;
+      static u8 c, n, l; static u16 d; static u8 bit; struct M old;
       bit = voices[v];                                 /* 1 << v makes SDCC 4.6 crash here */
       if (!(todo & bit)) continue;
       q = m + v; __builtin_memcpy(&old, q, sizeof old);

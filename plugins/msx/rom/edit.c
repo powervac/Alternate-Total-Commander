@@ -4,9 +4,8 @@
 #define LT ((u8 *)0xFBB1)                /* LINTTB: 0 = the text of this row (1-24) goes on in the next one */
 #define ROWS B(0xF3B1)
 #define INS B(0xFCAA)                    /* CSTYLE: the flat cursor = insert */
-#define PROG 0x8001
-#define dbuf ((u8 *)0xF6E6)              /* PARM1, PARM2: a direct line in the short form */
-#define DBEND ((u8 *)0xF7C4)
+#define PROG W(0xF676)                   /* TXTTAB: programs move the text by it */
+#define dbuf (DBEND - 320)
 /* variables in places that only the original BASIC uses (AUTLIN to OLDLIN): FB20h-FB35h between our own belongs to the ROM of a disk drive, FB3Fh and FB40h to the interrupt of the BIOS */
 #define rn W(0xF6AB)
 #define rs W(0xF6AD)
@@ -16,7 +15,7 @@
 #define inp (*(u8 **)0xF6B7)
 #define inb (*(u8 **)0xF6B9)
 #define inl W(0xF6BB)
-void run(void);
+void dline(u8 *p);
 u8 *crunch(u8 *p, u8 *t); void listline(u8 *p);
 u8 skiptok(void); u8 *line(u16 n); void clearvars(void); void layout(void);
 #define x edx
@@ -47,14 +46,16 @@ static void inschar(void) {
   do { ad = at(y, x); t = rd(ad); wr(ad, c); c = t; } while (step());
   if (c == ' ') return;
   if (y < ROWS) openrow(++y);
-  else { u8 r = CSRY, k = CSRX; CSRY = y; out(10); CSRY = r - 1; CSRX = k; }
+  else { u8 r = CSRY, k = CSRX; B(0xFBCA)--; CSRY = y; out(10); CSRY = r - 1; CSRX = k; }
   LT[y - 1] = 0;
   wr(at(y, 1), c);
 }
 /* waits for a key with the cursor on; CTRL+STOP is 3 */
+void chge(void);
 u8 key(void) {
   static u8 c;
   cursor(1);
+  if (B(0xFDC2) != 0xC9) { bios((u16)chge); c = raf >> 8; if (c) return c; } /* a program gives the letters */
   for (;;) {
     if (B(0xFC9B) == 3) { c = 3; break; }
     bios(0x9C);
@@ -63,10 +64,14 @@ u8 key(void) {
   cursor(0);
   return c;
 }
-/* a line from the screen into lbuf -> 0 when CTRL+STOP was pressed */
-static u8 editline(void) {
+/* FSTPOS: where INPUT has begun. A line that starts there has the text before it left out, even when the cursor was in it */
+#define fy B(0xFBCA)
+#define fx B(0xFBCB)
+static void start(void) { while (y != fy && y > 1 && !LT[y - 1]) y--; x = y == fy ? fx : 1; }
+/* a line from the screen into lbuf -> 0 when CTRL+STOP was pressed. first: from the cursor on, for INPUT */
+u8 editline(u8 first) {
   static u8 c, n;
-  INS = 0;
+  INS = 0; fy = first ? CSRY : 0; fx = CSRX;
   for (;;) {
     c = key();
     y = CSRY; x = CSRX;
@@ -78,15 +83,16 @@ static u8 editline(void) {
         CSRX = x; CSRY = y;
       case 127: delchar(); continue;
       case 5: do wr(at(y, x), ' '); while (step()); continue;
-      case 21: while (y > 1 && !LT[y - 1]) y--; x = 1; CSRY = y; CSRX = x; do wr(at(y, x), ' '); while (step()); continue;
+      case 21: start(); CSRY = y; CSRX = x; do wr(at(y, x), ' '); while (step()); continue;
       case 14: while (step()); while (x > 1 && rd(at(y, x)) == ' ') x--; if (x < LINLEN && rd(at(y, x)) != ' ') x++; CSRY = y; CSRX = x; continue;
       case 2: case 6: case 24: case 27: continue;
     }
     if (c >= 32) { if (INS) inschar(); } else if (c != 1) INS = 0;
     out(c);
+    if (y == ROWS && CSRY == y && (c == 10 || (c > 31 && CSRX < x))) fy--; /* the screen has moved up */
   }
-  while (y > 1 && !LT[y - 1]) y--;
-  n = 0; x = 1;
+  start();
+  n = 0;
   do {
     CSRY = y;
     { u8 k = rd(at(y, x)); if (n < 254) { if (k < 32) { lbuf[n++] = 1; k += 64; } lbuf[n++] = k; } }
@@ -169,7 +175,7 @@ void textload(u8 merge) {
     if (!*p) continue;
     if ((u8)(*p - '0') > 9) { e = 57; break; }
     p = lineno(p, &num);
-    if (*p == ' ') p++;
+    if (*p == ' ' && num) p++;                         /* line 0 keeps its space */
     if (!*p) continue;
     arytab = strend = vartab;
     insert(num, p);
@@ -204,12 +210,11 @@ void s_list(void) {
   static u8 *p;
   range();
   for (p = from(llo); W(p) && W(p + 2) <= lhi; p = (u8 *)W(p)) {
-    if (B(0xFC9B)) { B(0xFC9B) = 0; outs("Break"); break; }
+    { u8 v = B(0xFC9B); if (v && v != 3) { B(0xFC9B) = 0; while (!(v = B(0xFC9B))); } if (v) { B(0xFC9B) = 0; if (v == 3) { outs("Break"); break; } } }
     listline(p); nl();
   }
   error(0);
 }
-void s_new(void) { ended(); brk = 0; closeall(); W(PROG) = 0; vartab = (u8 *)PROG + 2; layout(); error(0); }
 void s_delete(void) {
   range();
   if (llo > lhi || !line(lhi)) fc();                   /* the last line must be there, the first one need not */
@@ -249,32 +254,25 @@ void s_renum(void) {
 #undef s
 #undef old
 #undef p
-void s_cont(void) {
-  if (ln || !contp) error(17);
-  tp = contp; ln = contl; if (inerr) inerr = 1;
-}
 /* waits for lines; a direct one is started from here */
 void direct(void) {
   static u8 *p; static u16 n;
   for (;;) {
     ln = 0; st = zero;
     if (automode) { setu(autonum); numstr(); outs(nb + 1); out(line(autonum) ? '*' : ' '); }
-    if (!editline()) { automode = 0; B(0xFC9B) = 0; continue; }
+    if (!editline(0)) { automode = 0; B(0xFC9B) = 0; continue; }
     B(0xFC9B) = 0;
     for (p = lbuf; *p == ' '; p++);
     if ((u8)(*p - '0') < 10) {
       p = lineno(p, &n);
       if (automode) { if (*p == '*') p++; }
-      if (*p == ' ') p++;
+      if (*p == ' ' && n) p++;
       if (automode) { if (!*p) continue; autonum = n + autostep; }
       storeline(n, p);
       continue;
     }
     automode = 0;
     if (!*p) continue;
-    climit = DBEND;
-    crunch(p, dbuf);
-    tp = dbuf; ln = 0;
-    run();
+    dline(p);
   }
 }

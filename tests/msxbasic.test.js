@@ -199,7 +199,7 @@ test('command line: STOP and CONT, errors with and without a line number, variab
   assert.strictEqual(m.type('10 ON ERROR GOTO 0', 'RUN', 'PRINT 1/0'), 'Division by zero\nOk\n');
   assert.strictEqual(m.type('A$="ab"+"cd":PRINT A$;LEN(A$)'), 'abcd 4\nOk\n');
   assert.strictEqual(m.type('PRINT A$'), 'abcd\nOk\n');
-  assert.strictEqual(m.type('PRINT "' + 'x'.repeat(230) + '"'), 'Line buffer overflow\nOk\n');
+  assert.strictEqual(m.type('PRINT "' + 'x'.repeat(230) + '"'), 'x'.repeat(230) + '\nOk\n');
   m.type('NEW', '10 INPUT A', '20 PRINT A*2', 'RUN');
   assert.strictEqual(m.type('21'), ' 42\nOk\n');
   assert.strictEqual(m.type('KEY LIST'), 'color\nauto\ngoto\nlist\nrun\ncolor 15,4,4\ncload"\ncont\nlist.\n run\nOk\n');
@@ -435,6 +435,14 @@ test('cassette: CSAVE and CLOAD, text, BSAVE, a data file', () => {
   assert.strictEqual(m.printed.split('\r\n').length, 61);
 });
 
+test('SCREEN with all its numbers, WIDTH and the commas, a program at another place', () => {
+  const m = started();
+  assert.strictEqual(m.type('NEW', 'SCREEN ,,0,2,1', 'PRINT PEEK(&HF3DB);PEEK(&HF417);PEEK(&HF406)=PEEK(&HF401)', 'SCREEN ,,,3').slice(-60).includes('Illegal function call'), true);
+  assert.strictEqual(m.r8(0xf3db), 0); assert.strictEqual(m.r8(0xf417), 1); assert.strictEqual(m.w(0xf406), m.w(0xf401));
+  m.type('SCREEN ,,1,1,0', 'WIDTH 20'); assert.strictEqual(m.r8(0xf3b2), 0); m.type('WIDTH 40'); assert.strictEqual(m.r8(0xf3b2), 14);
+  assert.strictEqual(m.type('POKE &HC000,0:POKE &HF677,&HC0:NEW', '10 GOTO 30', '30 PRINT "moved"', 'RUN'), 'moved\n' + OK);
+  assert.ok(m.w(0xc001) > 0xc000);
+});
 test('printer: LPRINT, LLIST, LPOS', () => {
   const m = started();
   assert.strictEqual(m.type('10 PRINT 1', 'LLIST', 'LPRINT "abc",5', 'LPRINT "xy";:PRINT LPOS(0)', 'PRINT LPOS(0)'), ' 0\n' + OK);
@@ -1159,4 +1167,24 @@ test('TRON, a line of 254 characters, digits with spaces', () => {
   const m = started({ kind: 2 });
   assert.strictEqual(m.type('10 PRINT 1 2;', '20 PRINT', 'TRON', 'RUN'), '[10] 12 [20]\n' + OK); m.type('TROFF');
   assert.strictEqual(m.type('NEW', '10 A$="' + 'X'.repeat(247) + '"', 'RUN', 'PRINT LEN(A$)'), ' 247\n' + OK);
+});
+test('as the original with old programs from magazines: FOR, INPUT, CALL, COLOR=, COPY SCREEN, PAD, names in DRAW, line 0', () => {
+  const m = msx2(), e = errors(m), p = (...lines) => m.type('NEW', ...lines.map((l, i) => (i + 1) * 10 + ' ' + l), 'RUN');
+  // the same FOR again takes the place of the old one; one with the same variable somewhere else does not
+  assert.strictEqual(p('FOR N=1 TO 3:IF N<2 THEN NEXT N', 'FOR I=1 TO 2:FOR N=1 TO 2:NEXT N:PRINT I;:NEXT I'), ' 1  2\n' + OK);
+  assert.strictEqual(p('FOR N=1 TO 2:FOR I=1 TO 2:K=K+1:IF K<999 THEN 10', 'NEXT:PRINT I;:NEXT:PRINT N'), ' 3  3  3\n' + OK);
+  // only RETURN: the variables stay
+  m.type('NEW', '10 A$="K":B=7:INPUT A$,B:PRINT A$;B', 'RUN'); assert.strictEqual(m.type(''), 'K 7\n' + OK);
+  // machine code in the queues of PLAY, also while lines are typed
+  p('FOR I=&HF975 TO &HFA74:POKE I,I AND 255:NEXT'); m.type('PRINT 1');
+  assert.strictEqual(m.type('A=0:FOR I=&HF975 TO &HFA74:A=A-(PEEK(I)<>(I AND 255)):NEXT:PRINT A'), ' 0\n' + OK);
+  assert.strictEqual(m.type('NEW', '0 PRINT', 'LIST').includes('0  PRINT'), true);
+  for (const [s, n] of [['COLOR=(1,2)', 0], ['COLOR=(1,,3)', 0], ['COLOR=(1)', 2], ['COLOR=(1,2,)', 2], ['COPY SCREEN', 0], ['COPY SCREEN 1,255', 0], ['COPY SCREEN 2', 5], ['PLAY#1,"A"', 2], ['SCREEN 5:PUT KANJI(1,1),&H2422,9', 0], ['PUT KANJI(1,1),&H2422', 5], ['SCREEN 5:PUT KANJI(1,1),&H2422,16', 5]]) e(s, n);
+  assert.strictEqual(p('SCREEN 2:DIM A(3):A(1)=8:DRAW "BM0,0R=a(1);D2":A=POINT(8,2):SCREEN 0:PRINT A'), ' 15\n' + OK);
+});
+test('disk: a file with wrong addresses of the lines; names that are none', () => {
+  const m = started({ kind: 3, disk: emptyDisk() }), e = errors(m);
+  m.type('10 PRINT "A":B=300', '20 PRINT B', 'POKE &H8001,PEEK(&H8001)+7:SAVE "X.BAS"');
+  m.type('NEW'); assert.match(m.type('LOAD "X.BAS"', 'RUN'), /A\n 300\nOk\n$/);
+  for (const [s, n] of [['OPEN "A.B.C" FOR INPUT AS #1', 56], ['OPEN "A B" FOR INPUT AS #1', 56], ['OPEN "ABCDEFGHI" FOR INPUT AS #1', 56], ['OPEN ".A" FOR INPUT AS #1', 56], ['OPEN "ABC. " FOR INPUT AS #1', 53], ['LOAD "A:"', 56], ['FILES "Q*Q"', 53]]) e(s, n);
 });

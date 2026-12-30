@@ -129,17 +129,20 @@ alarm:
 }
 /* GET DATE a$, GET TIME a$ -> 0 = another GET */
 u8 get2_(void) {
-  u8 r, i, k, t, *p; u8 b[8]; const u8 *o;
+  u8 r, i, k, t, s, *p; u8 b[8]; const u8 *o;
   if (!slot0(0x2D)) return 0;
   if (have(0xCB)) r = 0; else if (word2("DATE")) r = 1; else return 0;
   p = var(1); t = vt; if (t != STR) error(13);
   rtw(13, 8); o = order2(r);
+again:
+  s = rtc(0);
   for (i = 0; i < 3; i++) {
     k = o[i]; t = rtc(k); if (k == 5 || k == 8) t &= 3; else if (k == 10) t &= 1;
     if (k == 12) t = (t + 8) % 10;
     b[i * 3] = '0' + t; b[i * 3 + 1] = '0' + rtc(k - 1);
     if (i < 2) b[i * 3 + 2] = r ? '/' : ':';
   }
+  if (rtc(0) != s) goto again;                         /* the next second came in between */
   newstr(8); __builtin_memcpy(a.u.s.p, b, 8);
   store(p, STR);
   if (have(',')) need('A');
@@ -184,13 +187,17 @@ static void setpal(u8 n, u8 rb, u8 g) { vreg(16, n); __asm__("di"); VP = rb; VP 
 void newpal_(void) { u8 i; for (i = 0; i < 16; i++) setpal(i, pal[i << 1], pal[(i << 1) + 1]); }
 /* COLOR=... and COLOR SPRITE...; 0 = it is the usual COLOR */
 u8 color2_(void) {
-  u8 n, r, g, b;
+  u8 n, r, g, b; u16 t;
   if (!slot0(0x2D)) return 0;
   if (!ch() || *tp == ':' || *tp == 0xA1) { newpal_(); return 1; }
   if (have(0xEF)) {
     if (have(0x94)) { newpal_(); return 1; }
     if (have(0x8C)) { u16 t = paltab(); for (n = 0; n < 16; n++) { r = vget(t + (n << 1)); setpal(n, r, vget(t + (n << 1) + 1)); } return 1; }
-    need('('); n = evb(); need(','); r = evb(); need(','); g = evb(); need(','); b = evb(); need(')');
+    need('('); n = evb(); need(',');
+    t = paltab() + (n << 1); r = vget(t) & 0x77; b = r & 7; r >>= 4; g = vget(t + 1) & 7; /* what is left out stays: COLOR=(1,,3) */
+    if (ch() != ',') r = evb();
+    if (have(',')) { if (ch() != ',') g = evb(); if (have(',')) b = evb(); }
+    need(')');
     if (n > 15 || r > 7 || g > 7 || b > 7) fc();
     setpal(n, r << 4 | b, g);
     return 1;

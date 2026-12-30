@@ -1,5 +1,5 @@
 /* edit.c */
-void direct(void); u8 key(void);
+void direct(void); u8 key(void); u8 editline(u8 first);
 void ended(void); void s_list(void); void s_new(void); void s_delete(void); void s_auto(void); void s_renum(void); void s_cont(void);
 void *memmove(void *to, const void *from, u16 n);
 /* what expr.c shares with stmt.c */
@@ -27,6 +27,7 @@ extern u16 strsize;
 extern u8 *errtp, *errln, *errt; extern u8 inerr;
 extern u8 errn;                          /* the error on its way, 0 = the end of the program */
 #define ERRFLG B(0xF414)                 /* ERR and ERL: they stay until the next error */
+#define DBEND ((u8 *)0xFAF5)             /* the end of the queues of PLAY */
 #define ERRLIN W(0xF6B3)
 extern u8 ev_on, ev_str, sst_n, chan, brk;  /* chan: 0 the screen, 1 GRP:, 2 the printer, 3 the file pfile */
 extern u8 zero[8];

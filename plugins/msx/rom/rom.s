@@ -4,7 +4,7 @@
 	.globl _main, _ra, _raf, _rbc, _rde, _rhl, _basesp, _errentry, _run, _tp, _ptick, _preset, _pput
 _a	== 0xF7F5		; struct V a: the type, then DAC
 _disk	= 0xFFA5		; core.h
-STK	= 0xFF48		; a stack of our own for the moments when page 2 is another memory: FEE9h-FF47h, hooks that only the original BASIC calls
+STK	= 0xFF48		; a stack of our own for the moments when page 2 is another memory: FEFDh-FF47h (FEE9h-FEFCh: evk), hooks that only the original BASIC calls
 	.area _DATA
 ; where things are: the number of the slot and of the subslot, both times 55h (the same two bits for every page)
 _pbios::	.ds 2		; page 0: the BIOS
@@ -312,9 +312,9 @@ start::	di
 	ld bc, #0x013E
 	ld (hl), #0
 	ldir
-	ld hl, #0xF975		; and in the queues of PLAY and RS-232
-	ld de, #0xF976
-	ld bc, #0x017F		; as far as FAF4h: then come variables of the MSX2
+	ld hl, #0xF6E6		; and where the original has the variables of DEF FN
+	ld de, #0xF6E7
+	ld bc, #0x00DD
 	ld (hl), #0
 	ldir
 	ld hl, #0xFB02
@@ -720,7 +720,23 @@ name::	ld iy, #name'_
 	bank2 _prompt
 	bank2 _beep
 	bank4 _unmark
+	.area _CODE1
+	bank2 _s_kanji
+	.area _CODE2
+	bank4 _kdots
+	bank4 _logopf
+	.area _FIX
 	bank2 _turbo
+; void chge(void), for bios(): H.CHGE with what the original has on the stack. Machine code that has a letter takes it all away and returns with the letter
+_chge::	push hl
+	push de
+	push bc
+	call 0xFDC2
+	pop bc
+	pop de
+	pop hl
+	xor a
+	ret
 ; under a loader (boot.s)
 dosgo::	ld a, #4
 	call bankto

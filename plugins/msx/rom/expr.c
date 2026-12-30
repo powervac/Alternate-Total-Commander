@@ -33,13 +33,16 @@ static void con(u8 c) {
 /* a printer that is not there must not stop the program */
 static void lpt(u8 c) {
   ra = 0; bios(0xA8);
-  if (raf >> 8) { ra = c; bios(0xA5); }
-  if (c == 13) LPTPOS = 0; else if (c >= 32) LPTPOS++;
+  if (raf >> 8) { ra = c; bios(B(0xF418) ? 0xA5 : 0x14D); } /* RAWPRT; else OUTDLP: a TAB becomes spaces, and LPTPOS is counted there */
 }
 void out(u8 c) { if (!chan) con(c); else if (chan == 3) fput(c); else if (chan == 1) grpout(c); else lpt(c); }
 void outs(const char *s) { while (*s) out(*s++); }
 void nl(void) { out(13); out(10); }
-void text(void) { chan = 0; if (SCRMOD > 1) { if (SCRMOD > 4) { VC = 0; VC = 0x8E; } noyjk(); ra = 0; bios(0x5F); } }
+/* the speed of the tape for SCREEN and CSAVE: 1 = 1200, 2 = 2400 baud */
+void baud(void) { u8 v = evb(); if (!v || v > 2) fc(); __builtin_memcpy((u8 *)0xF406, (u8 *)(v == 1 ? 0xF3FC : 0xF401), 5); }
+/* CLMLST: from this place on a comma of PRINT goes to the next line */
+void clm(void) { CLMLST = LINLEN - LINLEN % 14 - 14; }
+void text(void) { chan = 0; if (SCRMOD > 1) { if (SCRMOD > 4) { VC = 0; VC = 0x8E; } noyjk(); ra = B(0xFCB0) & 1; bios(0x5F); clm(); } }
 /* MSX2+: SCREEN 10 to 12 are SCREEN 8 with bits in register 25; RG25SA and the bit 5 of MODE say it, as in the original */
 void noyjk(void) { u8 r; if (slot0(0x2D) > 1) { for (r = 25; r < 28; r++) if (B(0xFFFA - 25 + r)) vreg(r, 0); B(0xFAFC) &= ~0x20; } }
 u8 ten(void) { return SCRMOD == 8 && B(0xFFFA) & 0x10 && !(B(0xFAFC) & 0x20); }
@@ -263,7 +266,7 @@ static void func(u8 c) {
     case 0x97: case 0x98: {
       static u16 ad;
       ad = addr(); if (c == 0x98) vchk(ad);
-      if (c == 0x98) seti(vget(ad)); else seti(ad < 0x4000 ? slot0(ad) : B(ad));
+      if (c == 0x98) seti(vget(ad)); else seti(ad < 0x4000 ? slot0(ad) : ad == 0xF666 ? (u8)(u16)tp : B(ad)); /* CONTXT: a place in the text; programs know an MSX by it */
       return;
     }
   }
@@ -297,7 +300,7 @@ static void func(u8 c) {
     case 0xA2: ra = n; bios(0xD5); seti(raf >> 8); return;
     case 0xA3: ra = n; bios(0xD8); seti(raf >> 8 ? -1 : 0); return;
     case 0xA4: if (!n) fc(); seti(slot0(0x2D) > 2 ? 0 : 255); return;
-    case 0xA5: ra = n; bios(0xDB); seti(raf >> 8); return;
+    case 0xA5: ra = n; bios(0xDB); { u8 v = raf >> 8; n &= 3; seti(n == 1 || n == 2 ? v : v ? -1 : 0); } return;
   }
   syn();
 }
@@ -347,6 +350,7 @@ static void usr(void) {
 void prim2(u8 c) {
   u8 t;
   if ((c >= '0' && c <= '9') || c == '.') { u8 *e = tp; while ((*e >= '0' && *e <= '9') || *e == '.' || *e == ' ') e++; tp = val(tp - 1, e); return; } /* SET PAGE1,1: behind a name digits stay digits */
+  if ((u8)(c - 'a') < 26) { u8 *p; tp--; p = var(0); load(p, vt); return; } /* DRAW "r=a(i);" */
   switch (c) {
     case 0: case ':': tp--; error(24);
     case 0xE9: fc();                                  /* ATTR$ */

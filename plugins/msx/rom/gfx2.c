@@ -85,7 +85,7 @@ void paint2(u8 c, u8 b) {
   if (gx < 0 || gy < 0 || gx >= sw() || gy >= sh()) error(5);
   top = (struct span *)strend; sp.y = gy; sp.x0 = sp.x1 = gx; look2(gx, gx, 0);
   while ((u8 *)top > strend) {
-    if (B(0xFC9B)) return;
+    if (B(0xFC9B) == 3) return;
     __builtin_memcpy(&sp, --top, sizeof sp);
     if (sp.d && !fresh(sp.x0, sp.x1, sp.y)) continue;    /* filled from another side */
     box2(sp.x0, sp.y, sp.x1, sp.y, pc);
@@ -109,6 +109,13 @@ void char2(int x, int y, u16 f) {
     if ((u16)y < (u16)sh()) for (k = 0; k < 8; k++, b <<= 1) if (x + k < sw()) dot2(x + k, y, b & 0x80 ? FORCLR : BAKCLR);
   }
 }
+
+/* 16 points of PUT KANJI: the bits are in rbc, the colour is in ra */
+void kdots_(int x, int y) {
+  u8 k;
+  if ((u16)y < (u16)sh()) for (k = 16; k; k--, x++) { if (x < sw()) dot2(x, y, rbc & 0x8000 ? ra : BAKCLR); rbc <<= 1; }
+}
+void logopf_(void) { logop(); }
 
 void cls2_(void) {
   u8 o = LOGOPR; LOGOPR = 0;

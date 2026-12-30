@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It is version 1.7.0 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It is version 1.7.1 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -57,7 +57,7 @@ command line, 3 = the command line on a machine with a disk.
 
 - Files may be open on two drives at the same time, but not on a third one, and not beside a disk whose FAT has more than 6 sectors. On an MSX, which has no clock, files get the date 1984-01-01. No folders of MSX-DOS 2.
 - A file for output is on the disk after CLOSE, END or a new program, as on the original.
-- CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. There is no CALL SYSTEM. CALL FORMAT writes an empty file system on a disk image (360 or 720 KB), it does not magnetize a new disk.
+- CALL and `_` ask the cartridges as the original does, but only extensions that get along with the BIOS alone work. CALL SYSTEM gives an error without MSX-DOS, as on the original; with it the machine starts anew. CALL FORMAT writes an empty file system on a disk image (360 or 720 KB), it does not magnetize a new disk.
 - CMD belongs to programs that set the hook H.CMD, as on the original. A cassette cannot be wound back by a program: in the page Ctrl+Home does it.
 - Machine code that calls the original ROM's own routines for numbers or for BASIC does not work, except the five that new statements need: 4666h CHRGTR, 4C64h FRMEVL, 521Ch GETBYT,
   542Fh (a number up to 65535) and 67D0h FRESTR. It sees them in page 1; another call there comes back at once. Calls to the BIOS work.
@@ -92,7 +92,7 @@ commands and programs into the whole ROM on a small simulated MSX (`tests/helper
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
 
 In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
-Then 500 whole programs: 429 were the same, 51 depend on the clock or on chance on the original, too, 20 differ (free memory, time, last digits). `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
+Then 500 whole programs: 431 were the same, 51 depend on the clock or on chance on the original, too, 18 differ (free memory, time, last digits). Of 2000 more programs 1506 were the same, 359 depend on the clock or on chance, 135 differ. `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters.

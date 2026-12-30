@@ -265,7 +265,7 @@ static void wrn(const u8 *p, u16 n) {
 #define DRIVES (disk == 1 ? 2 : 8)
 /* the next expression: "CAS:NAME", "A:NAME.EXT", "GRP:" or "NAME" -> dev, name */
 static void getname(void) {
-  u8 i, j, c; u8 *p; u8 n;
+  u8 i, j, c, dot, gap, star; u8 *p; u8 n;
   evs();
   p = a.u.s.p; n = a.u.s.n;
   dev = disk ? DSK : CAS; drive = 0;
@@ -280,14 +280,18 @@ static void getname(void) {
   }
   len83 = n;
   for (i = 0; i < 11; i++) name[i] = ' ';
-  for (i = j = 0; i < n; i++) {
+  for (i = j = dot = gap = star = 0; i < n; i++) {
     c = p[i];
     if (c == ':') error(56);
-    if (dev == DSK) {
-      if (c == '.' && j) { j = 8; continue; }
-      if (c == '*') { c = j < 8 ? 8 : 11; while (j < c) name[j++] = '?'; continue; }
+    if (dev == DSK) {                                  /* not .X, A.B.C, more than 8 or 3 letters; spaces only behind each part */
+      if (c == '.' && j && !dot) { j = 8; dot = 1; gap = star = 0; continue; }
+      if (c == ' ') { gap = 1; continue; }
+      if (c == '.' && j == 8) continue;                /* ABC.. */
+      if (star || (c == '?' && (j == 11 || (j == 8 && !dot)))) continue; /* A*B is A* */
+      if (c == '.' || gap || (j == 8 && !dot) || j == 11) error(56);
+      if (c == '*') { c = j < 8 ? 8 : 11; while (j < c) name[j++] = '?'; star = 1; continue; }
       if (c >= 'a' && c <= 'z') c -= 32;
-      if (c < 33 || c == '"' || c == '/' || c == '\\' || c == '|' || c == '<' || c == '>' || c == '+' || c == '=' || c == ';' || c == ',') { if (c != ' ') error(56); continue; }
+      if (c < 33 || c == '"' || c == '/' || c == '\\' || c == '|' || c == '<' || c == '>' || c == '+' || c == '=' || c == ';' || c == ',') error(56);
     }
     if (j < 11) name[j++] = c;
   }
@@ -550,7 +554,8 @@ void s_lset_(u8 right) {
 }
 
 /* ---- programs and memory ---- */
-#define PROG ((u8 *)0x8001)
+#define PROG ((u8 *)W(0xF676))
+static u16 plen(void) { return (u16)vartab - W(0xF676); }
 /* SAVE "name" [,A]. On a cassette always as text */
 void s_save_(void) {
   u8 txt; u8 *p;
@@ -563,19 +568,19 @@ void s_save_(void) {
     chan = fchan_(0);
     for (p = PROG; W(p); p = (u8 *)W(p)) { listline(p); nl(); }
     chan = 0;
-  } else { putb(0xFF); wrn(PROG, vartab - PROG); }
+  } else { putb(0xFF); wrn(PROG, plen()); }
   close(0);
   if (txt) error(0);                                   /* like LIST it ends the program */
 }
 void s_csave_(void) {
   u8 i;
   getname(); dev = CAS;
-  if (have(',')) evb();                                /* the speed */
+  if (have(',')) baud();
   for (i = 0; i < 7; i++) zero[i] = 0;
   close(0);
   tapehead(0xD3);
   ra = 0; bios(0xEA); if (raf & 1) error(19);
-  if (tapewr(PROG, vartab - PROG) || tapewr(zero, 7)) error(19);
+  if (tapewr(PROG, plen()) || tapewr(zero, 7)) error(19);
   bios(0xF0);
 }
 /* BSAVE "name", from, to [, start] [,S] */
@@ -634,7 +639,7 @@ u8 loadprog_(void) {
   u8 m;
   u8 *p; u16 w[2], n, base; u8 i;
   static const u8 autoexec[] = "AUTOEXECBAS";
-  if (ch() && ch() != ':') getname();
+  if (ch() && ch() != ':') { getname(); if (dev == DSK && !len83) error(56); }
   else { dev = disk ? DSK : CAS; drive = 0; len83 = 0; for (i = 0; i < 11; i++) name[i] = autoexec[i]; }
   loadr = 0; m = onlytext; onlytext = 0;
   p = tp;
@@ -647,6 +652,10 @@ u8 loadprog_(void) {
     if (m && (i == 0xFE || i == 0xFF)) error(61);
     if (i == 0xFE) { loadbin(1); return 0; }
     if (i != 0xFF) { f.pos = 0; return 2; }
+    n = f.size - 1; p = PROG; W(p) = 0; vartab = arytab = strend = p + 2;
+    if (f.size > 0x7000 || (u16)strbot - (u16)p < n + 62) error(7);
+    rdn(p, n); close(0); strend = p + n;                /* fetch() in stmt.c looks for the lines */
+    return 1;
   } else {
     do i = tapefind(); while (m && i != 0xEA);
     if (i == 0xD0) { loadbin(1); return 0; }
@@ -661,14 +670,12 @@ u8 loadprog_(void) {
     if (!base) base = w[0] > 0x8001 && w[0] < 0x8120 ? 0x8001 : w[0] & 0xFF00 | 1;
     n = w[0] - base; base = w[0];
     if (n < 5 || n > 300) error(19);
-    if (p + n > (u8 *)basesp - 600) error(7);
+    if (p + n > strbot - 80) error(7);
     if (!rdn(p + 2, n - 2)) error(19);
     W(p) = (u16)(p + n);
     p += n; W(p) = 0; vartab = arytab = strend = p + 2;
   }
-  W(p) = 0;
-  if (dev == CAS) bios(0xE7); else close(0);
-  strend = p + 2;
+  bios(0xE7);
   return 1;
 }
 
@@ -676,7 +683,7 @@ u8 loadprog_(void) {
 void s_files_(void) {
   u8 *e; u8 k, any;
   if (!disk) fc();
-  if (ch() && *tp != ':' && *tp != 0xA1) { getname(); if (dev != DSK) error(62); }
+  if (ch() && *tp != ':' && *tp != 0xA1) { getname(); if (dev != DSK) error(62); if (!a.u.s.n) error(56); }
   else { drive = 0; len83 = 0; }
   if (!len83) for (k = 0; k < 11; k++) name[k] = '?';
   any = 0;

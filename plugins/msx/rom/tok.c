@@ -96,10 +96,9 @@ u8 *crunch_(u8 *p, u8 *t) {
     if (name || c == ':') lines = 0;
     put(c); p++;
     continue;
-call:                                                  /* the name after CALL is no text of the program */
+call:                                                  /* what follows CALL is no text of the program, up to ( or the end of the statement: _TURBO ON */
     lines = name = 0;
-    while (*p == ' ') put(*p++);
-    while ((c = up(*p)) && c != '(' && c != ':' && c != ' ') { put(c); p++; }
+    while ((c = up(*p)) && c != '(' && c != ':') { p++; if (c < 0x21 || c > 0x2F) put(c); } /* the signs from ! to / get lost there */
   }
   put(0);
   return to;

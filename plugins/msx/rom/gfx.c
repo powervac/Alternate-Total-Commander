@@ -137,7 +137,14 @@ static int part(int r, int s) { return (int)(((long)r * s + 128) >> 8); }
 /* A circle, an ellipse or an arc in whole numbers; kx, ky = 256 times the width and the height.
    The places on the circle are counted as the MSX does it: n steps for every eighth of the turn, n = r / sqrt(2). An arc has the places from sk to ek;
    full = all of them. A line goes from the middle to every point with the place sk or ek: next to 45 degrees there may be two */
-static u16 sk, ek, n2, n4, n6, n8; static u8 full, rs, re; u8 rc; static int sx, sy, ex_, ey;
+u8 rc;
+/* only here while a circle is drawn, where the original has the numbers of CIRCLE (ASPECT to CXOFF, 40 bytes) */
+static __at(0xF931) u16 sk; static __at(0xF933) u16 ek; static __at(0xF935) u16 n2; static __at(0xF937) u16 n4; static __at(0xF939) u16 n6; static __at(0xF93B) u16 n8;
+static __at(0xF93D) u8 full; static __at(0xF93E) u8 rs; static __at(0xF93F) u8 re; static __at(0xF940) u8 rad;
+static __at(0xF941) int cl; static __at(0xF943) int ct; static __at(0xF945) int cw; static __at(0xF947) int cu;
+static __at(0xF949) int r_; static __at(0xF94B) int rx; static __at(0xF94D) int ry; static __at(0xF94F) u16 cq;
+static __at(0xF951) u8 ck[8];                            /* a number of s_circle_ and angle(), then the four of ring() */
+static __at(0xF951) int xx; static __at(0xF953) int yy; static __at(0xF955) int xy1; static __at(0xF957) int yx;
 static void dot(int x, int y, u16 k) {
   if (sk <= ek ? k < sk || k > ek : k < sk && k > ek) return;
   x += gx; y += gy;
@@ -148,40 +155,40 @@ static int scale(int v, u16 k) { return k == 256 ? v : v < 256 ? (int)(((u16)v *
 static void ring(int r, u16 kx, u16 ky) {
   int x = r, y = 0, d = 1 - r;
   for (;;) {                                           /* an arc also has the first places behind 45 degrees */
-    static int xx, yy, xy, yx;
     if (full && x < y) return;
-    xx = scale(x, kx); yy = scale(y, ky); xy = scale(y, kx); yx = scale(x, ky);
+    xx = scale(x, kx); yy = scale(y, ky); xy1 = scale(y, kx); yx = scale(x, ky);
     if (full) {
-      #define l sx                                     /* free, a whole circle has no ends */
-      #define t sy
-      #define w ex_
-      #define u ey
-      l = gx - xx; w = gx - xy; t = gy - yy; u = gy - yx; xx += gx; xy += gx; yy += gy; yx += gy;
-      pset(xx, t, rc); pset(xy, u, rc); pset(w, u, rc); pset(l, t, rc);
-      pset(l, yy, rc); pset(w, yx, rc); pset(xy, yx, rc); pset(xx, yy, rc);
+      #define l cl                                     /* free, a whole circle has no ends */
+      #define t ct
+      #define w cw
+      #define U cu
+      l = gx - xx; w = gx - xy1; t = gy - yy; U = gy - yx; xx += gx; xy1 += gx; yy += gy; yx += gy;
+      pset(xx, t, rc); pset(xy1, U, rc); pset(w, U, rc); pset(l, t, rc);
+      pset(l, yy, rc); pset(w, yx, rc); pset(xy1, yx, rc); pset(xx, yy, rc);
       #undef l
       #undef t
       #undef w
-      #undef u
+      #undef U
     } else {
-      dot(xx, -yy, y); dot(xy, -yx, n2 - y); dot(-xy, -yx, n2 + y); dot(-xx, -yy, n4 - y);
-      dot(-xx, yy, n4 + y); dot(-xy, yx, n6 - y); dot(xy, yx, n6 + y); dot(xx, yy, n8 - y);
+      dot(xx, -yy, y); dot(xy1, -yx, n2 - y); dot(-xy1, -yx, n2 + y); dot(-xx, -yy, n4 - y);
+      dot(-xx, yy, n4 + y); dot(-xy1, yx, n6 - y); dot(xy1, yx, n6 + y); dot(xx, yy, n8 - y);
     }
     if (x <= y) return;
     y++;
     if (d < 0) d += (y << 1) + 1; else { x--; d += ((y - x) << 1) + 1; }
   }
 }
-static u8 rad;
 /* the next angle as a place */
 static u16 angle(void) {
-  static u8 k[8];
+  #define k ck
   ex(); toflt(); rad = DAC[0] & 0x80; DAC[0] &= 0x7F; argset(KTURN); dmul();
   dacget(k); itod(n2 >> 1); argset(k); dmul();
   a.t = DBL; toint(); return a.u.i;
 }
 void s_circle_(void) {
-  static int r, rx, ry; static u16 q; u8 tall = 0;
+  #define r r_
+  #define q cq
+  u8 tall = 0;
   gmode(); xy_(); need(','); r = evi(); if (r < 0) r = -r; rc = colour(FORCLR); LOGOPR = 0;
   if (r >= 8192) n2 = 0; else n2 = (u16)(((unsigned long)(u16)r * 46341u) >> 16) << 1;
   n4 = n2 << 1; n6 = n4 + n2; n8 = n4 << 1;
@@ -193,7 +200,7 @@ void s_circle_(void) {
       if (have(',')) {
         ex(); toflt(); if (DAC[0] & 0x80) error(5);
         argset(K1);
-        if (dcmp() > 0) { static u8 k[8]; tall = 1; dacget(k); dacset(K256); argset(k); ddiv(); } else { argset(K256); dmul(); }
+        if (dcmp() > 0) { tall = 1; dacget(k); dacset(K256); argset(k); ddiv(); } else { argset(K256); dmul(); }
         a.t = DBL; toint(); q = a.u.i;
       }
     }
@@ -203,6 +210,9 @@ void s_circle_(void) {
   if (!n8) rs = re = 0;
   if (r < 8192) ring(r, rx, ry);
 }
+#undef r
+#undef q
+#undef k
 /* fills a region: the lines still to look at lie in the free memory */
 static u8 pc, pb, whole;
 static u16 pad; u8 pp, pk;

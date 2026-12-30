@@ -12,7 +12,7 @@ void errtext_(u8 n) {
   for (m = msgs; *m && *m != (char)(n | 128); m++);
   if (*m) for (m++; *m && *m < 128; m++) out(*m); else outs("Unprintable error");
 }
-static const char fkeys[] = "color |auto |goto |list |run\r|color 15,4,4\r|cload\"|cont\r|list.\r|\x0crun\r|";
+static const char fkeys[] = "color |auto |goto |list |run\r|color 15,4,4\r|cload\"|cont\r|list.\r\x1e\x1e|\x0crun\r|";
 void keytexts_(void) {
   u8 i; const char *m;
   for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
@@ -38,8 +38,8 @@ void s_width_(void) {
   if (SCRMOD && n > 32) n = 32;
   if (SCRMOD) B(0xF3AF) = n; else B(0xF3AE) = n;
   if (SCRMOD > 1 || n == B(0xF3B0)) return;            /* the pictures of the letters and the registers of the screen stay as they are */
-  if ((n > 40) != (B(0xF3B0) > 40)) { ra = SCRMOD; bios(0x5F); tty = 0; return; }
-  B(0xF3B0) = n; raf = 0; bios(0xC3); tty = 0;
+  if ((n > 40) != (B(0xF3B0) > 40)) { ra = SCRMOD; bios(0x5F); clm(); tty = 0; return; }
+  B(0xF3B0) = n; clm(); raf = 0; bios(0xC3); tty = 0;
 }
 void s_locate_(void) {
   u8 x, y, c;
@@ -133,6 +133,8 @@ void s_call_(void) {
   PROCNM[i] = 0;
   if (!i) syn();
   if (disk) for (i = 0; PROCNM[i] == (u8)"FORMAT"[i]; i++) if (i == 6) { if (ch() && *tp != ':') syn(); s_format(); return; }
+  /* without DOS (F346h) it is an error; the disk ROM would jump to the original BASIC for it */
+  if (disk) for (i = 0; PROCNM[i] == (u8)"SYSTEM"[i]; i++) if (i == 6) { if (ch() && *tp != ':') syn(); if (!B(0xF346)) error(5); break; }
   if (slot0(0x2D) > 2 && turbo()) return;
   /* these two do not come back: C-BIOS goes on with its own BASIC then, others with the original one */
   for (p = 0; p < 2; p++) { const char *w = p ? "KANJI" : "MUSIC"; for (i = 0; PROCNM[i] == (u8)w[i]; i++) if (i == 5) syn(); }

@@ -67,6 +67,8 @@ class Machine {
     if (this.r8(0xfeda) !== 0xf7) throw new Error('no hook');
     if (this.r8(0xfedb) !== (this.expanded[rp] ? 0x80 | rp | (rs << 2) : rp)) throw new Error('a wrong slot in the hook: ' + this.r8(0xfedb).toString(16));
     this.diskRom = diskRom;
+    this.w16(0xf417, 0); // NTMSXP, RAWPRT
+    for (const [i, x] of [0x53, 0x5c, 0x26, 0x2d, 0x0f, 0x25, 0x2d, 0x0e, 0x16, 0x1f, 0x53, 0x5c, 0x26, 0x2d, 0x0f].entries()) this.w8(0xf3fc + i, x); // the speeds of the tape
     if (diskRom) { this.w8(0xffa7, 0xf7); this.w16(0xfc4a, 0xe600); for (let i = 0; i < 128; i++) this.w8(0xfd09 + i, i + 1); for (let i = 0xe600; i < 0xf380; i++) this.w8(i, 0xa5); }
     this.z.sp = this.w(0xfc4a) - 256; this.z.pc = this.w(0xfedc);
   }
@@ -293,6 +295,11 @@ class Machine {
       case 0x9f: if (!this.keys.length) { this.idle = true; return false; } z.a = this.keys.shift(); break;
       case 0xa2: this.chput(z.a); break;
       case 0xa5: this.printed += String.fromCharCode(z.a); carry(false); break;
+      case 0x14d: { // OUTDLP
+        const c = z.a, n = this.r8(0xf415);
+        if (c === 9) { this.printed += ' '.repeat(8 - n % 8); this.w8(0xf415, n + 8 - n % 8); } else { this.printed += String.fromCharCode(c); this.w8(0xf415, c === 13 ? 0 : c < 32 ? n : n + 1); }
+        carry(false); break;
+      }
       case 0xa8: z.a = 255; break;
       case 0xc3: if (this.r8(0xfcaf) < 2) this.cls(); break;
       case 0xc6: this.w8(0xf3dc, z.hl & 255); this.w8(0xf3dd, z.hl >> 8); break;

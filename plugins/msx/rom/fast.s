@@ -558,9 +558,7 @@ stmt:	ld hl, (_tp)
 	jr z, 7$
 	cp #0x0E
 	jr z, 7$
-	ld hl, (_basesp)
-	ld bc, #-CSTACK
-	add hl, bc
+	ld hl, (0xF674)
 	ld bc, (_cs)
 	scf
 	sbc hl, bc
@@ -768,9 +766,7 @@ _s_next::
 	jr nc, 1$
 	xor a
 	call _var
-1$:	ld hl, (_basesp)	; is there a FOR?
-	ld bc, #-CSTACK
-	add hl, bc
+1$:	ld hl, (0xF674)	; is there a FOR?
 	ld bc, (_cs)
 	scf
 	sbc hl, bc

@@ -39,7 +39,8 @@ signed char dcmp(void); void itod(int i); void utod(u16 u); u16 dmag(void); u8 d
 void dsin(void); void dcos(void); void dtan(void); void datn(void); void dexp(void); void dlog(void); void dsqr(void); void dpow(void); void drnd(void);
 void out(u8 c);
 void outs(const char *s);
-void text(void); void noyjk(void);
+void text(void); void noyjk(void); void clm(void); void baud(void);
+#define CLMLST B(0xF3B2)
 u8 *var(u8 create);
 extern u8 vt;
 #define SCRMOD B(0xFCAF)
@@ -59,10 +60,10 @@ __sfr __at 0xA1 PW;
 #define kpend W(0xFF58)
 #define kwas B(0xFF5A)
 #define kstr W(0xFF5B)
-#define evk ((u16 *)0xFF5D)              /* the lines of ON KEY GOSUB */
-#define linked B(0xFF71)                 /* the program has addresses in place of line numbers (target) */
-#define contp (*(u8 **)0xFF72)           /* edit.c: where CONT goes on */
-#define contl (*(u8 **)0xFF74)
+#define evk ((u16 *)0xFEE9)              /* the lines of ON KEY GOSUB, below our second stack. FF70h-FF73h and FF89h-FF8Ch stay free: programs put jumps there */
+#define linked B(0xFF5D)                 /* the program has addresses in place of line numbers (target) */
+#define contp (*(u8 **)0xFF5E)           /* edit.c: where CONT goes on */
+#define contl (*(u8 **)0xFF60)
 #define automode B(0xFF76)               /* AUTO */
 #define autonum W(0xFF77)
 #define autostep W(0xFF79)
@@ -72,8 +73,8 @@ __sfr __at 0xA1 PW;
 #define tokto (*(u8 **)0xFF81)
 #define edx (*(u8 *)0xFF83)
 #define edy (*(u8 *)0xFF84)
-#define pkn B(0xFF85)
-#define pkt ((u8 *)0xFF86)
+#define pkn B(0xFF62)
+#define pkt ((u8 *)0xFF63)
 /* file.c: the disk */
 #define fat0 B(0xFF90)                   /* the first sector of the FAT, how many FATs, their sectors */
 #define nfats B(0xFF91)
@@ -98,7 +99,7 @@ void mreset(void); u8 mput(u8 v);        /* rom.s: preset, pput with our own mem
 void xy(void);
 void pset(int x, int y, u8 c);
 void s_line(void); void s_pset(u8 c); void s_circle(void); void s_paint(void); void s_draw(void); void s_play(void);
-void s_screen(void); void s_color(void); void s_put(void); void s_sprite(void); void s_vpoke(void); void s_sound(void);
+void s_screen(void); void s_color(void); void s_put(void); void s_kanji(void); void kdots(int x, int y); void s_sprite(void); void s_vpoke(void); void s_sound(void);
 int point(int x, int y);
 void grpout(u8 c);
 void vset(u16 ad); u8 vget(u16 ad); void vput(u16 ad, u8 v); void vcopy(u16 ad, const u8 *p, u16 n);

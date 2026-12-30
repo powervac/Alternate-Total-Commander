@@ -40,11 +40,20 @@ void s_screen_(void) {
       if (m > 10) B(0xFAFC) |= 0x20; else B(0xFAFC) &= ~0x20;
       if (m < 12 && old == 8) unmark();
     }
-    gx = gy = 0;
+    gx = gy = 0; clm();
   }
   if (have(',')) {
     if (ch() != ',') { u8 s = evb(); if (s > 3) error(5); rbc = 0x0100 | (((B(0xF3E0) & 0xFC) | s)); rbc = (rbc << 8) | 1; bios(0x47); if (SCRMOD > 3) mode2(); if (SCRMOD) { u16 ad = sprpt(), e = ad + 2047; for (; ; ad++) { vput(ad, 0); if (ad == e) break; } } }   /* the pictures of the sprites go away */
-    { u8 n = slot0(0x2D) ? 5 : 4; while (have(',')) { if (!--n) syn(); if (ch() != ',') evb(); } }
+    { u8 n = 0, v;                                       /* the click of the keys, the speed of the tape, the printer, interlace */
+      while (have(',')) {
+        if (++n > (slot0(0x2D) ? 4 : 3)) syn();
+        if (ch() == ',') continue;
+        if (n == 2) { baud(); continue; }
+        v = evb();
+        if (n == 1) B(0xF3DB) = v;
+        else if (n == 3) B(0xF417) = v;
+        else { if (v > 3) fc(); vreg(9, (B(0xFFE8) & 0xF3) | (v & 1 ? 8 : 0) | (v & 2) << 1); }
+      } }
   }
 }
 void s_put_(void) {
@@ -61,6 +70,31 @@ void s_put_(void) {
     if (have(',')) { big = B(0xF3E0) & 2; c = evb(); vput(ad + 2, big ? c << 2 : c); return; }
   } else sprshift(n, early);
   vput(ad + 2, B(0xF3E0) & 2 ? n << 2 : n);           /* no picture given: the one with the number of the sprite */
+}
+/* PUT KANJI (x,y),code,colour,operation,rows: 0 = all 16 rows, 1 = the even ones, 2 = the odd ones. The letters are behind the ports D8h-DBh; without them it is a block */
+__sfr __at 0xD8 K1L; __sfr __at 0xD9 K1H; __sfr __at 0xDA K2L; __sfr __at 0xDB K2H;
+u8 mask(u8 c); void logopf(void);
+void s_kanji_(void) {
+  u8 c, m, i, k, lo; u16 n; int y;
+  if (SCRMOD < 5) fc();
+  if (ch() != ',') xy();
+  need(','); n = evu(); c = FORCLR; m = 0; LOGOPR = 0;
+  if (have(',')) { if (ch() != ',') c = evb(); if (have(',')) { if (ch() != ',') logopf(); if (have(',')) m = evb(); } }
+  c = mask(c); if (m > 2) fc();
+  lo = n; i = n >> 8;
+  if ((u8)(lo - 0x21) > 93 || i < 0x21 || (i > 0x28 && i < 0x30) || i > 0x74) return; /* there is no such letter */
+  k = i >= 0x50;
+  n = (i - (k ? 0x50 : i < 0x30 ? 0x20 : 0x30)) * 96 + (u8)(lo - 0x20); if (!k && i >= 0x30) n += 1024;
+  lo = n & 63; i = n >> 6;
+  if (k) { K2L = lo; K2H = i; } else { K1L = lo; K1H = i; }
+  lo = 0xFF;
+  for (i = 0; i < 32; i++) { lbuf[i] = k ? K2H : K1H; lo &= lbuf[i]; }
+  if (k && lo == 0xFF) return;                          /* no ROM with the second level */
+  if (gx >= 0 && gy >= 0) for (y = gy, i = m == 2; i < 16; i += m ? 2 : 1, y++) {
+    k = (i & 7) | (i & 8) << 1;
+    rbc = (u16)lbuf[k] << 8 | lbuf[k + 8]; ra = c; kdots(gx, y);
+  }
+  gx += 16;
 }
 /* SPRITE$(n) as a value */
 void getsprite_(void) {

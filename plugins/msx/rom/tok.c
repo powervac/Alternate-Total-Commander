@@ -1,8 +1,8 @@
 #include "basic.h"
 #include "core.h"
 /* A line of text into the short form (tokens) and back: the same rules as in ../basic.js. */
-#pragma codeseg CODE3
-#pragma constseg CODE3
+#pragma codeseg CODE8
+#pragma constseg CODE8
 #include "words.h"
 #include "wordidx.h"                     /* made by build.js: where every word starts; for every letter a chain of its words */
 #define to tokto
@@ -12,7 +12,6 @@ static u8 up(u8 c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
 static u8 digit(u8 c) { return (u8)(c - '0') <= 9; }
 
 /* a constant; spaces inside of it do not count. E and D need no digits behind them, but 5ELSE and 5EQV stay apart. Behind an exponent % ! # are left alone */
-extern u8 valsat;
 static u8 *number(u8 *p) {
   static u8 *e, *x; static u8 dot, ex, dbl, n, c, i;
   dot = ex = dbl = n = 0;
@@ -30,7 +29,7 @@ static u8 *number(u8 *p) {
     for (; digit(*x) || *x == ' '; x++) if (*x != ' ') e = x + 1;
     c = 0;
   }
-  valsat = 1; val(p, e); valsat = 0;
+  val(p, e);
   if (c == '%' || c == '!' || c == '#') e = x + 1; else c = 0;
   if (c == '%') toint();
   if (a.t == INT && (c == '%' || (!dot && !ex && !c))) {

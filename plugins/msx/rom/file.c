@@ -4,7 +4,7 @@
 /* Files on disks (FAT12, reading and writing), on cassettes and on the screen or printer; SAVE, LOAD, BSAVE, BLOAD, FIELD ... In the third bank. */
 #pragma codeseg CODE3
 #pragma constseg CODE3
-void listline_(u8 *p);
+void listline(u8 *p);
 enum { CAS, DSK, GRP, CRT, LPT };        /* dev */
 enum { INP = 1, OUT = 2, RND = 4, RAW = 8 }; /* mode; RAW: no 1Ah at the end */
 struct F {
@@ -271,9 +271,10 @@ static void getname(void) {
   dev = disk ? DSK : CAS; drive = 0;
   if (n >= 4 && p[3] == ':') {
     c = p[0] & 0xDF;
-    if (c == 'G') dev = GRP; else if (c == 'L') dev = LPT; else if (c != 'C') error(56); else dev = (p[1] & 0xDF) == 'R' ? CRT : CAS;
+    if (c == 'G') dev = GRP; else if (c == 'L') dev = LPT; else { u8 k = p[1] & 0xDF; if (c != 'C' || (k != 'R' && k != 'A')) error(56); dev = k == 'R' ? CRT : CAS; if (dev == CAS && slot0(0x2D) > 2) error(56); }
     p += 4; n -= 4;
   } else if (n >= 2 && p[1] == ':') {
+    if (!disk) error(56);
     drive = (p[0] & 0xDF) - 'A'; dev = DSK; p += 2; n -= 2;
     if (drive >= DRIVES) error(62);
   }
@@ -281,11 +282,12 @@ static void getname(void) {
   for (i = 0; i < 11; i++) name[i] = ' ';
   for (i = j = 0; i < n; i++) {
     c = p[i];
+    if (c == ':') error(56);
     if (dev == DSK) {
       if (c == '.' && j) { j = 8; continue; }
       if (c == '*') { c = j < 8 ? 8 : 11; while (j < c) name[j++] = '?'; continue; }
       if (c >= 'a' && c <= 'z') c -= 32;
-      if (c < 33 || c == '"' || c == '/' || c == ':' || c == '\\' || c == '|' || c == '<' || c == '>' || c == '+' || c == '=' || c == ';' || c == ',') { if (c != ' ') error(56); continue; }
+      if (c < 33 || c == '"' || c == '/' || c == '\\' || c == '|' || c == '<' || c == '>' || c == '+' || c == '=' || c == ';' || c == ',') { if (c != ' ') error(56); continue; }
     }
     if (j < 11) name[j++] = c;
   }
@@ -420,7 +422,7 @@ void s_open_(void) {
   { u8 keep[11], l, d, r; u8 i;          /* the number may be an expression with a file in it */
     for (i = 0; i < 11; i++) keep[i] = name[i];
     l = len83; d = dev; r = drive;
-    need('A'); need('S'); n = number();
+    need('A'); need('S'); n = number(); if (!n) error(52);
     len = 256;
     if (have(0xFF)) { need(0x92); need(0xEF); len = evu(); if (!len || len > 256) fc(); }
     for (i = 0; i < 11; i++) { name[i] = keep[i]; if (d == DSK && name[i] == '?') error(56); }
@@ -441,6 +443,7 @@ void s_maxfiles_(void) {
   u8 n;
   need(0xB7); need(0xEF); n = evb();
   if (n > 15) fc();
+  if (disk && (u16)himem - ((u16)n << 8) - strsize < (u16)vartab + CSTACK + 60) error(7);
   closeall_();
   maxf = n;
 }
@@ -481,6 +484,7 @@ void fnum_(u8 op) {
   u8 n; u16 c, k;
   toint(); n = a.u.i;
   if (a.u.i & 0xFF00) fc();
+  if (op == 0xA7) error(n > maxf ? 52 : 51);           /* FPOS: only devices of cartridges know it */
   if (op == 0xA6) {
     if (n > DRIVES) error(62);
     drive = n ? n - 1 : 0; mount();
@@ -489,13 +493,13 @@ void fnum_(u8 op) {
     return;
   }
   choose(n);
-  if (op == 0xAB) { if (f.mode & RND) fend = f.pos >= f.size; else { if (!(f.mode & INP)) error(61); look(); } seti(fend ? -1 : 0); }
+  if (op == 0xAB) { if (f.mode & RND || !(f.mode & INP)) error(61); look(); seti(fend ? -1 : 0); }
   else if (op == 0xAC) {                               /* a file with records: the last one; writing: the blocks of 256 bytes that are full; reading: the end of this block */
     unsigned long v = f.mode & RND ? f.rec : f.pos & ~255UL;
     if (!(f.mode & OUT)) { if (!f.pos || (u8)f.pos) v += 256; if (v > f.size) v = f.size; }
     setl(v);
   }
-  else setl(f.size);
+  else setl(f.mode & (INP | RND) || !f.changed ? f.size : f.size & ~255UL);   /* writing: what has left the buffer of 256 bytes */
 }
 
 /* ---- files with records ---- */
@@ -557,10 +561,11 @@ void s_save_(void) {
   open(0, txt ? OUT : OUT | RAW, 0);
   if (txt) {
     chan = fchan_(0);
-    for (p = PROG; W(p); p = (u8 *)W(p)) { listline_(p); nl(); }
+    for (p = PROG; W(p); p = (u8 *)W(p)) { listline(p); nl(); }
     chan = 0;
   } else { putb(0xFF); wrn(PROG, vartab - PROG); }
   close(0);
+  if (txt) error(0);                                   /* like LIST it ends the program */
 }
 void s_csave_(void) {
   u8 i;
@@ -670,21 +675,22 @@ u8 loadprog_(void) {
 /* ---- the disk as a whole ---- */
 void s_files_(void) {
   u8 *e; u8 k, any;
+  if (!disk) fc();
   if (ch() && *tp != ':' && *tp != 0xA1) { getname(); if (dev != DSK) error(62); }
   else { drive = 0; len83 = 0; }
   if (!len83) for (k = 0; k < 11; k++) name[k] = '?';
   any = 0;
   dirstart();
   while ((e = dirnext(0))) if (fits(e)) {
-    if (!chan && (any ? CSRX + 12 > LINLEN : CSRX > 1)) nl();
+    if (!chan && (any ? CSRX + 12 > LINLEN : tty)) nl();
     for (k = 0; k < 11; k++) { if (k == 8) out(e[8] == ' ' ? ' ' : '.'); out(e[k]); }
-    out(' '); any = 1;
+    out(' '); any = 1; if (chan) nl();
   }
   if (!any) error(53);
-  nl();
 }
 void s_kill_(void) {
   u8 *e; u8 any; u16 c;
+  if (!disk) fc();
   getname(); if (dev != DSK) error(62); if (!len83) error(56);
   any = 0;
   dirstart();
@@ -699,28 +705,38 @@ void s_kill_(void) {
   flushfat();
 }
 static void swapname(u8 *q) { u8 i, c; for (i = 0; i < 11; i++) { c = name[i]; name[i] = q[i]; q[i] = c; } }
+/* the names that fit, one after the other in the free memory -> how many; to = the name for one of them: ? stands for the same letter */
+static u8 names(void) {
+  u8 *e, *p = strend; u8 n = 0;
+  dirstart();
+  while ((e = dirnext(0))) if (fits(e)) { room(p - strend + 700); __builtin_memcpy(p, e, 11); p += 11; n++; }
+  if (!n) error(53);
+  return n;
+}
+static void newname(u8 *to, const u8 *old) { u8 i; for (i = 0; i < 11; i++) name[i] = to[i] == '?' ? old[i] : to[i]; }
 /* NAME "old" AS "new" */
 void s_name_(void) {
-  u8 old[11], d, i; u8 *e;
-  onename(); if (dev != DSK) error(62);
-  for (i = 0; i < 11; i++) old[i] = name[i];
+  u8 to[11], d, i, n; u8 *e, *p;
+  if (!disk) fc();
+  getname(); if (dev != DSK) error(62); if (!len83) error(56);
+  for (i = 0; i < 11; i++) to[i] = name[i];
   d = drive;
-  need('A'); need('S'); onename();
+  need('A'); need('S'); getname();
   if (dev != DSK) error(62);
   if (drive != d) error(71);
-  swapname(old);
-  if (!dirfind()) error(53);
-  if (inuse()) error(64);
-  swapname(old);
-  if (dirfind()) error(65);
-  swapname(old);
-  e = dirfind();
-  for (i = 0; i < 11; i++) e[i] = old[i];
-  sector(ds, 1);
+  if (!len83) error(56);
+  swapname(to);
+  for (n = names(), p = strend; n; n--, p += 11) {
+    for (i = 0; i < 11; i++) name[i] = p[i];
+    dirfind(); if (inuse()) error(64);
+    newname(to, p); if (dirfind()) error(65);
+    swapname(p); e = dirfind();
+    for (i = 0; i < 11; i++) e[i] = p[i];
+    sector(ds, 1);
+  }
 }
-/* COPY "one" TO "another": 512 bytes at a time through the free memory */
 /* a picture into a file: its width and height, then the points as in an array */
-static void picopen(u8 mode) { if (maxf == 15) error(67); if (dev != DSK) error(62); close(0); open(0, mode | RAW, 0); }
+static void picopen(u8 mode) { if (maxf == 15) error(67); if (dev != DSK) error(disk ? 62 : 56); close(0); open(0, mode | RAW, 0); }
 void picsave_(void) {
   u16 n, h;
   onename(); picopen(OUT);
@@ -745,43 +761,47 @@ static void picload(u8 dir) {
   close(0);
 }
 void s_copy_(void) {
-  u8 to[11], d, i, l, t; u16 n, date[2]; u8 *e;
+  u8 to[11], d, i, l, t, k; u16 n, date[2]; u8 *e, *p, *buf;
   if (maxf == 15) error(67);
-  onename(); d = dev; l = len83;
+  getname(); d = dev; l = len83;
   i = 0; if (have(',')) i = evb() | 0x80;
-  if (ch() == 0xD9) { u8 *p = tp + 1; while (*p == ' ') p++; if (*p == '(') { tp = p; picload(i & 0x7F); return; }
+  if (ch() == 0xD9) { p = tp + 1; while (*p == ' ') p++; if (*p == '(') { tp = p; picload(i & 0x7F); return; }
     p = tp++; if (!i && arrname()) { arrayof(); picopen(INP); if (picn > f.size) picn = f.size; rdn(pica, picn); close(0); return; }
     tp = p;
   }
   if (i) syn();
+  if (!disk) fc();
+  if (d == DSK && !l) error(56);
   for (i = 0; i < 11; i++) to[i] = name[i];
   t = drive;
   need(0xD9); getname();
   if (d != DSK || dev != DSK) error(62);
-  if (!len83) swapname(to), __builtin_memcpy(to, name, 11);   /* "B:" */
-  for (i = 0; i < 11; i++) if (name[i] == '?') error(56);
-  for (i = 0; i < 11 && name[i] == to[i]; i++);
-  if (i == 11 && t == drive) fc();
-  if (dirfind() && inuse()) error(64);
+  if (!len83) for (i = 0; i < 11; i++) name[i] = to[i];   /* "B:" */
+  for (i = 0; i < 11 && name[i] != '?'; i++);
+  if (i == 11 && dirfind() && inuse()) error(64);
   swapname(to); d = drive; drive = t;
-  e = dirfind(); if (!e) error(53);
-  if (inuse()) error(64);
-  date[0] = W(e + 22); date[1] = W(e + 24);
-  room(600);
-  close(0); close(15);
-  open(0, INP | RAW, 0);
-  for (i = 0; i < 11; i++) name[i] = to[i];
-  drive = d;
-  open(15, OUT | RAW, 0);
-  for (;;) {
-    sel(0);
-    if (f.pos >= f.size) break;
-    n = f.size - f.pos < 512 ? f.size - f.pos : 512;
-    rdn(strend, n);
-    sel(15); wrn(strend, n);
+  k = names(); buf = strend + 11 * k;
+  for (p = strend; k; k--, p += 11) {
+    for (i = 0; i < 11; i++) name[i] = p[i];
+    drive = t; e = dirfind(); if (inuse()) error(64);
+    date[0] = W(e + 22); date[1] = W(e + 24);
+    close(0); close(15);
+    open(0, INP | RAW, 0);
+    newname(to, p); drive = d;
+    for (i = 0; i < 11 && name[i] == p[i]; i++);
+    if (i == 11 && t == drive) fc();
+    if (dirfind() && inuse()) error(64);
+    open(15, OUT | RAW, 0);
+    for (;;) {                                         /* 512 bytes at a time through the free memory */
+      sel(0);
+      if (f.pos >= f.size) break;
+      n = f.size - f.pos < 512 ? f.size - f.pos : 512;
+      rdn(buf, n);
+      sel(15); wrn(buf, n);
+    }
+    close(15); close(0);
+    e = dirfind(); W(e + 22) = date[0]; W(e + 24) = date[1]; sector(ds, 1);   /* a copy is as old as the file */
   }
-  close(15); close(0);
-  e = dirfind(); W(e + 22) = date[0]; W(e + 24) = date[1]; sector(ds, 1);   /* a copy is as old as the file */
 }
 /* ---- sectors: DSKI$(drive, sector), DSKO$ drive, sector. The data are at the address in F351h; drive 1 = A:, 0 = the usual one */
 void dski_(u8 write) {

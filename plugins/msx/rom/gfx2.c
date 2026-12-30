@@ -8,9 +8,24 @@
 static u16 yp(int y) { return (u16)y | (u16)ACPAGE << 8; }
 /* the corners lie on the screen; x0 <= x1, y0 <= y1. Whole bytes go faster than points; a big box has its edges as points and the rest as bytes */
 static void strip(int x, int w, u8 c, u8 cmd) { cbx(4) = x; cbx(8) = w; cb[12] = c; vcmd(cmd); }
+static void area(int y, int n) { cbx(6) = yp(y); cbx(10) = n; cb[13] = 0; }
+void dot2(int x, int y, u8 c) {
+  cb[13] = 0; cb[14] = 0x50 | LOGOPR;
+  if (ten()) {
+    c <<= 4;
+    if (!LOGOPR) { c |= 8; cb[12] = 7; cb[14] = 0x51; pset2_(x, y); cb[14] = 0x52; }
+  }
+  cb[12] = c; pset2_(x, y);
+}
+u8 seen2(int x, int y) { u8 c = point2(x, y); return !ten() ? c : c & 8 ? c >> 4 : 255; }
 void box2(int x0, int y0, int x1, int y1, u8 c) {
   u8 k = SCRMOD == 8 ? 0 : SCRMOD == 6 ? 3 : 1, l = (u8)x0 & k, r = (u8)(x1 + 1) & k;
-  cbx(6) = yp(y0); cbx(10) = y1 - y0 + 1; cb[13] = 0;
+  area(y0, y1 - y0 + 1);
+  if (ten()) {
+    c <<= 4; x1 -= x0 - 1;
+    if (!LOGOPR) { strip(x0, x1, 7, 0x81); strip(x0, x1, c | 8, 0x82); } else strip(x0, x1, c, 0x80 | LOGOPR);
+    return;
+  }
   if (!LOGOPR && (!(l | r) || (y1 - y0 > 3 && x1 - x0 > 15))) {
     if (l) { l = k + 1 - l; strip(x0, l, c, 0x80); x0 += l; }
     if (r) { x1 -= r; strip(x1 + 1, r, c, 0x80); }
@@ -25,14 +40,19 @@ void line2(int x0, int y0, int x1, int y1, u8 c) {
   if (dy < 0) { dy = -dy; g |= 8; }
   cbx(4) = x0; cbx(6) = yp(y0); cb[12] = c;
   if (dy > dx) { g |= 1; cbx(8) = dy; cbx(10) = dx; } else { cbx(8) = dx; cbx(10) = dy; }
-  cb[13] = g; vcmd(0x70 | LOGOPR);
+  cb[13] = g;
+  if (ten()) { cb[12] = c << 4; if (!LOGOPR) { cb[12] = 7; vcmd(0x71); cb[12] = c << 4 | 8; vcmd(0x72); return; } }
+  vcmd(0x70 | LOGOPR);
 }
 /* from x on to the first point with the colour c (how = 0) or with another one (2) -> x or -1; + 4: to the left */
-static int srch(int x, int y, u8 c, u8 how) { cb[12] = c; cb[13] = how; return srch2(x, y); }
+static int srch(int x, int y, u8 c, u8 how) {
+  if (ten()) { for (; (u16)x < 256; x += how & 4 ? -1 : 1) if ((seen2(x, y) == c) == !(how & 2)) return x; return -1; }
+  cb[12] = c; cb[13] = how; return srch2(x, y);
+}
 static u8 pb, pc;
 /* Only the border ends a row: points that have the colour of the paint already are gone over. A row with nothing else is not gone on from */
 static u8 fresh(int x, int xe, int y) {
-  if (point2(x, y) != pc) return 1;
+  if (seen2(x, y) != pc) return 1;
   x = srch(x, y, pc, 2);
   return x >= 0 && x <= xe;
 }
@@ -45,7 +65,7 @@ static void look2(int x, int xe, signed char d) {
   int y = sp.y + d, from = x;
   if (y < 0 || y >= sh()) return;
   while (x <= xe) {
-    if (point2(x, y) == pb) { x = srch(x, y, pb, 2); if (x < 0) return; }
+    if (seen2(x, y) == pb) { x = srch(x, y, pb, 2); if (x < 0) return; }
     else {
       int e = srch(x, y, pb, 0);
       e = e < 0 ? sw() - 1 : e - 1;
@@ -78,7 +98,7 @@ void paint2(u8 c, u8 b) {
 /* a character for PRINT #: with its background, in the way of the last PSET */
 void char2(int x, int y, u16 f) {
   static u8 i, k, b;
-  if (x >= 0 && (u16)y <= (u16)sh() - 8) {             /* it is as a whole on the screen */
+  if (x >= 0 && (u16)y <= (u16)sh() - 8 && !ten()) {             /* it is as a whole on the screen */
     for (i = 0; i < 8; i++) cb[16 + i] = slot0(f + i);
     cb[24] = FORCLR; cb[25] = BAKCLR; cb[13] = 0; cb[14] = 0xB0 | LOGOPR;
     cbx(4) = x; cbx(6) = yp(y); cbx(8) = cbx(10) = 8;
@@ -86,11 +106,17 @@ void char2(int x, int y, u16 f) {
   }
   for (i = 0; i < 8; i++, y++) {
     b = slot0(f + i);
-    if ((u16)y < (u16)sh()) for (k = 0; k < 8; k++, b <<= 1) if (x + k < sw()) pset2(x + k, y, b & 0x80 ? FORCLR : BAKCLR);
+    if ((u16)y < (u16)sh()) for (k = 0; k < 8; k++, b <<= 1) if (x + k < sw()) dot2(x + k, y, b & 0x80 ? FORCLR : BAKCLR);
   }
 }
 
-void cls2_(void) { u8 o = LOGOPR; LOGOPR = 0; box2(0, 0, sw() - 1, sh() - 1, BAKCLR); LOGOPR = o; vwait(); }
+void cls2_(void) {
+  u8 o = LOGOPR; LOGOPR = 0;
+  if (ten()) { area(0, 212); strip(0, 256, BAKCLR << 4 | 8, 0xC0); } else box2(0, 0, sw() - 1, sh() - 1, BAKCLR);
+  LOGOPR = o; vwait();
+}
+/* from SCREEN 12 to 10 or 11: the bit 3 of all points goes away, it is the mark of a colour there */
+void unmark_(void) { area(0, 212); strip(0, 256, 0xF7, 0x81); vwait(); }
 /* the operation after a colour: XOR, TPSET, ... */
 void logop(void) {
   u8 t = 0, c;                                         /* TAND and TOR begin with TAN and TO for the tokens */
@@ -239,7 +265,7 @@ void copy2_(void) {
     if (ch() != '(') {                                 /* into an array or a file: width, height, the points one after the other */
       u8 file = !arrname();
       struct pic *q = file ? PIC : (struct pic *)0xF820;
-      if (file) room(600); else { arrayof_(); if ((((unsigned long)w * h * bits2() + 7) >> 3) + 4 > picn) fc(); }
+      if (file) room(600); else { arrayof_(); if (((unsigned long)w * h * bits2() + 7 >> 3) + 5 > picn) fc(); } /* so does the original */
       q->x = kx0; q->y = ky0; q->w = w; q->h = h; q->back = n & 4; q->dy = dy; q->page = sp; q->n = 0;
       if (file) { picsave(); return; }
       W(pica) = w; W(pica + 2) = h; pica += 4;
@@ -270,39 +296,6 @@ void copy2_(void) {
   target((struct pic *)0xF820, n);
   #define q ((struct pic *)0xF820)
   q->w = W(pica); h = W(pica + 2); pica += 4;
-  if ((((unsigned long)q->w * h * bits2() + 7) >> 3) + 4 > picn) fc();
   rows(q, pica, 0, h);
   #undef q
-}
-
-/* ---- the memory of the clock: SET PROMPT, SET BEEP (msx2.c) ---- */
-__sfr __at 0xB4 RA;
-__sfr __at 0xB5 RD;
-static u8 kept(u8 block, u8 r) { RA = 13; RD = 8 | block; RA = r; r = RD & 15; RA = 13; RD = 8; return r; }
-static u8 settings(void) { return slot0(0x2D) && kept(2, 0) == 10; }
-void prompt_(void) {
-  u8 i, c;
-  if (settings() && kept(3, 0) == 2) { for (i = 1; i < 13; i += 2) { c = kept(3, i) | kept(3, i + 1) << 4; if (!c) break; out(c); } }
-  else outs("Ok");
-  nl();
-}
-/* 30 cycles n times; the numbers below allow for the interrupts of the BIOS */
-static void delay(u16 n) __naked { (void)n; __asm__("00001$: dec hl\n ld a,h\n or a,l\n jr nz,00001$\n ret"); }
-static void sn(u8 r, u8 v) { __asm__("di"); PR = r; PW = v; __asm__("ei"); }
-/* C-BIOS has no BEEP. The four sounds of an MSX2: one note; a chord, two notes and three notes that fade away. The louder, the smaller the steps */
-void beep_(void) {
-  static const u8 vols[] = { 4, 7, 10, 15 }, notes[] = { 166, 0, 42, 53, 0, 107, 71, 85, 0 }, from[] = { 0, 0, 2, 5 };
-  u8 t, v, k; const u8 *p;
-  plinit();
-  t = settings() ? kept(2, 10) : 1;                    /* an MSX has the first one */
-  v = vols[t & 3]; t >>= 2;
-  for (k = 1; k < 6; k += 2) sn(k, 0);
-  if (t != 1) sn(7, 0xBE);
-  if (!t) { sn(0, 85); sn(8, v); delay(4880); }
-  else for (p = notes + from[t]; *p; p++) {
-    sn(0, *p); sn(2, 167); sn(4, 168);
-    for (k = v; k; k--) { sn(8, k); sn(9, k); sn(10, k); delay((t == 3 ? 13950 : 42600u) / v); }
-  }
-  for (k = 8; k < 11; k++) sn(k, 0);
-  plinit();
 }

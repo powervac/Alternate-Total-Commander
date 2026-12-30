@@ -15,7 +15,7 @@ void cell(u16 yx, u16 mc); void fill8(u16 ad, u16 cn); u8 same8(u16 ad, int step
 static const u8 bits[] = { 128, 64, 32, 16, 8, 4, 2, 1 };
 void pset(int x, int y, u8 c) {
   if ((u16)y >= 212 || (u16)x >= SW || (u16)y >= SH) return;
-  if (SCRMOD > 4) { pset2(x, y, c); return; }
+  if (SCRMOD > 4) { dot2(x, y, c); return; }
   if (TILES) { cell((u16)y << 8 | (u8)x, (u16)bits[x & 7] << 8 | c); return; }
   if (SCRMOD == 3) {
     static u16 ad; static u8 v;
@@ -26,13 +26,14 @@ void pset(int x, int y, u8 c) {
 }
 int point_(int x, int y) {
   static u16 ad; static u8 v;
-  if (SCRMOD < 2) return 0;
   if (x < 0 || y < 0 || x >= SW || y >= SH) return -1;
-  if (SCRMOD > 4) return point2(x, y);
+  if (SCRMOD > 4) return seen2(x, y);
   if (SCRMOD == 3) { v = vget(((u16)(y & 0xE0) << 3) | (x & 0xF8) | ((y >> 2) & 7)); return x & 4 ? v & 15 : v >> 4; }
   ad = ((u16)(y & 0xF8) << 5) | (x & 0xF8) | (y & 7);
-  v = vget(ad | 0x2000);
-  return vget(ad) & (0x80 >> (x & 7)) ? v >> 4 : v & 15;
+  v = vget(ad);
+  if (SCRMOD < 2) return x & 7 ? v & 15 : v >> 4;      /* so does the original in the text modes */
+  x = v & (0x80 >> (x & 7)); v = vget(ad | 0x2000);
+  return x ? v >> 4 : v & 15;
 }
 /* how: 0 = a surface, 1 = a line; that begins at x0, which decides about the colours of a byte */
 static void hline(int x0, int x1, int y, u8 c, u8 how) {
@@ -93,7 +94,7 @@ void xy_(void) {
 }
 #define mask mask_
 u8 mask_(u8 c) {                                 /* SCREEN 6 takes 0 to 31 and draws with the lowest two bits */
-  if (SCRMOD == 8) return c;
+  if (SCRMOD == 8 && !ten()) return c;
   if (c > (SCRMOD == 6 ? 31 : 15)) fc();
   return SCRMOD == 6 ? c & 3 : c;
 }
@@ -228,7 +229,7 @@ static void look(int x0, int x1, u8 y) {
 void s_paint_(void) {
   static int x, x0, x1; static u8 y; u8 xm = 255, ym = 191;
   gmode(); xy_(); pc = colour(FORCLR); pb = pc;
-  if (have(',')) { pb = evb(); if (TILES) pb = pc; else if (pb > 15 && SCRMOD != 8) fc(); if (SCRMOD == 6) pb &= 3; }
+  if (have(',')) { pb = evb(); if (TILES) pb = pc; else pb = mask(pb); }
   if (SCRMOD > 4) { paint2(pc, pb); return; }
   if (gx < 0 || gy < 0 || gx >= SW || gy >= SH) error(5);
   pq = strend; x = gx; y = gy;

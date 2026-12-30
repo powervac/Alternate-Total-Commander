@@ -41,7 +41,6 @@ void numstr_(void) {
   *o = 0;
 }
 /* text -> number in a, returns what follows */
-extern u8 valsat;
 u8 *val_(u8 *p, u8 *end) {
   static int e, x; static u8 c, dot, neg, xn, any, n, i;
 #define v dig
@@ -82,8 +81,7 @@ u8 *val_(u8 *p, u8 *end) {
   }
   while (n < 16) v[n++] = 0;
   for (i = 0; i < 8; i++) DAC[i + 1] = v[i << 1] << 4 | v[(i << 1) + 1];
-  if (valsat) { if (e > 63) e = 63; }
-  else if (e > 63 || e < -64) error(6);
+  if (e > 63 || e < -64) error(6);
   if (e < -63) { seti(0); return p; }
   a.t = DBL;
   DAC[0] = (e + 64) | (neg ? 0x80 : 0); dround();

@@ -10,7 +10,7 @@ void vdpset_(void) {
   int n; u8 v;
   need('('); n = evi(); need(')'); need(0xEF); v = evb();
   if (n >= 0 && n < 8) vreg(n, v);
-  else if (slot0(0x2D) && ((n > 8 && n < 25) || (n > 32 && n < 48))) vreg(n - 1, v);
+  else if (slot0(0x2D) && ((n > 8 && n < 25) || (n > 32 && n < 48) || (n > 25 && n < 29 && slot0(0x2D) > 1))) vreg(n - 1, v);
   else fc();
 }
 void vdpget_(void) {
@@ -20,6 +20,7 @@ void vdpget_(void) {
   else if (n == 8) seti(B(0xF3E7));
   else if (!slot0(0x2D)) fc();
   else if (n > 8 && n < 25) seti(B(0xFFE7 - 9 + n));
+  else if (n > 25 && n < 29 && slot0(0x2D) > 1) seti(B(0xFFFA - 26 + n));
   else if (n < 0 && n > -10) seti(vstat(-n));
   else fc();
 }
@@ -27,7 +28,9 @@ void vdpget_(void) {
 void base_(void) {
   static const u16 bs[] = { 0x1800, 0x2000, 0, 0x1E00, 0x3800, 0, 0, 0, 0x7600, 0x7800, 0, 0, 0, 0x7600, 0x7800, 0, 0, 0, 0xFA00, 0xF000, 0, 0, 0, 0xFA00, 0xF000 };
   u8 n;
-  need('('); n = evb(); need(')'); if (n > (slot0(0x2D) ? 44 : 19)) fc();
+  need('('); n = evb(); need(')');
+  if (slot0(0x2D) > 1 && n > 49 && n < 65) n = 40 + n % 5;   /* SCREEN 10 to 12, there is no 9 */
+  if (n > (slot0(0x2D) ? 44 : 19)) fc();
   setu(n < 20 ? W(0xF3B3 + (n << 1)) : bs[n - 20]);
 }
 void baseset_(void) {                                  /* the next SCREEN uses it */
@@ -85,6 +88,16 @@ void set2_(void) {
     if (have(',')) v = evb();
     page(d, v); return;
   }
+  if (slot0(0x2D) > 1 && word2("SCROLL")) {             /* x, y, the 8 points on the left are hidden, two pages side by side */
+    int x;
+    if (!ch() || *tp == ':') error(24);
+    if (*tp != ',') { x = evi(); if (x & 0xFE00) fc(); vreg(26, ((x + 7) >> 3) & 63); vreg(27, -x & 7); }
+    if (have(',')) {
+      if ((c = ch()) && c != ',' && c != ':') vreg(23, evb());
+      for (d = 2; d && have(','); d--) if (ch() != ',') { c = evb(); if (c > 1) fc(); vreg(25, (B(0xFFFA) & ~d) | (c ? d : 0)); }
+    }
+    return;
+  }
   if (word2("ADJUST")) {
     int x, y;
     need('('); x = evi(); need(','); y = evi(); need(')');
@@ -133,6 +146,36 @@ u8 get2_(void) {
   return 1;
 }
 
+/* ---- the memory of the clock: SET PROMPT, SET BEEP (msx2.c) ---- */
+static u8 kept(u8 block, u8 r) { RA = 13; RD = 8 | block; RA = r; r = RD & 15; RA = 13; RD = 8; return r; }
+static u8 settings(void) { return slot0(0x2D) && kept(2, 0) == 10; }
+void prompt_(void) {
+  u8 i, c;
+  if (settings() && kept(3, 0) == 2) { for (i = 1; i < 13; i += 2) { c = kept(3, i) | kept(3, i + 1) << 4; if (!c) break; out(c); } }
+  else outs("Ok");
+  nl();
+}
+/* 30 cycles n times; the numbers below allow for the interrupts of the BIOS */
+static void delay(u16 n) __naked { (void)n; __asm__("00001$: dec hl\n ld a,h\n or a,l\n jr nz,00001$\n ret"); }
+static void sn(u8 r, u8 v) { __asm__("di"); PR = r; PW = v; __asm__("ei"); }
+/* C-BIOS has no BEEP. The four sounds of an MSX2: one note; a chord, two notes and three notes that fade away. The louder, the smaller the steps */
+void beep_(void) {
+  static const u8 vols[] = { 4, 7, 10, 15 }, notes[] = { 166, 0, 42, 53, 0, 107, 71, 85, 0 }, from[] = { 0, 0, 2, 5 };
+  u8 t, v, k; const u8 *p;
+  plinit();
+  t = settings() ? kept(2, 10) : 1;                    /* an MSX has the first one */
+  v = vols[t & 3]; t >>= 2;
+  for (k = 1; k < 6; k += 2) sn(k, 0);
+  if (t != 1) sn(7, 0xBE);
+  if (!t) { sn(0, 85); sn(8, v); delay(4880); }
+  else for (p = notes + from[t]; *p; p++) {
+    sn(0, *p); sn(2, 167); sn(4, 168);
+    for (k = v; k; k--) { sn(8, k); sn(9, k); sn(10, k); delay((t == 3 ? 13950 : 42600u) / v); }
+  }
+  for (k = 8; k < 11; k++) sn(k, 0);
+  plinit();
+}
+
 /* ---- colours ---- */
 static const u8 pal[] = { 0x00, 0, 0x00, 0, 0x11, 6, 0x33, 7, 0x17, 1, 0x27, 3, 0x51, 1, 0x27, 6, 0x71, 1, 0x73, 3, 0x61, 6, 0x64, 6, 0x11, 4, 0x65, 2, 0x55, 5, 0x77, 7 };
 /* where the picture of the palette lies in the video memory */
@@ -175,4 +218,56 @@ void stamp_(u8 *p) {
     k = (u16)clock(12, 15) << 9 | (u16)clock(10, 1) << 5 | clock(8, 3);
   }
   W(p) = t; W(p + 2) = k;
+}
+
+/* ---- MSX turbo R: CALL PAUSE, PCMPLAY, PCMREC ---- */
+__sfr __at 0xE6 TL;                                    /* counts 255682 times in a second */
+__sfr __at 0xE7 TH;
+static u16 ticks(void) { u8 h, l; do { h = TH; l = TL; } while (h != TH); return (u16)h << 8 | l; }
+static void pause(u16 n) {
+  u16 t = ticks(), k; u8 f = 0;
+  for (; n && B(0xFC9B) != 3; n--) { f += 174; k = f < 174 ? 256 : 255; while ((u16)(ticks() - t) < k); t += k; }
+}
+static u8 named(const char *s) { const u8 *p = (const u8 *)0xFD89; while (*p && *p == (u8)*s) p++, s++; return *p == (u8)*s; }
+static void endstmt(void) { need(')'); if (ch() && *tp != ':') syn(); }
+/* an address up to 1FFFFh: the video memory has so many */
+static unsigned long wide(void) {
+  unsigned long r = 0; u8 i, n;
+  ex();
+  if (a.t == INT) return (u16)a.u.i;
+  toflt(); if (DAC[0] & 0x80) fc();
+  dfix(); if (DAC[0] <= 64) return 0;
+  n = DAC[0] - 64; if (n > 6) fc();
+  for (i = 0; i < n; i++) r = (r << 3) + (r << 1) + (i & 1 ? DAC[1 + (i >> 1)] & 15 : DAC[1 + (i >> 1)] >> 4);
+  if (r > 0x1FFFFUL) fc();
+  return r;
+}
+u8 turbo_(void) {
+  u8 rec, r, v = 0, k, z = 0; u16 u; unsigned long from, n;
+  if (named("PAUSE")) { need('('); u = evu(); endstmt(); pause(u); return 1; }
+  rec = named("PCMREC"); if (!rec && !named("PCMPLAY")) return 0;
+  need('(');
+  if (have('@')) { z = 1; from = wide(); need(','); n = wide(); need(','); if (n < from) fc(); n -= from - 1; }
+  else {
+    arrayof(); if (nt == STR) fc();
+    from = (u16)pica; n = picn; need(',');
+    if (ch() != ',') { u = evu(); if (u > picn) fc(); n = u; }
+    need(','); if (!n) fc();
+  }
+  r = evb(); if (r > 3) fc();
+  /* the level that starts the recording, 1 = silence gets short; S = the video memory */
+  for (k = rec ? 0 : 2; k < 3 && have(','); k++) {
+    if (ch() == ',') continue;
+    if (z && (*tp == 'S' || *tp == 's')) { tp++; v = 0x80; break; }
+    if (k == 2) syn();
+    u = evb(); if (u > (k ? 1 : 127)) fc();
+    r |= k ? (u8)u << 2 : (u8)u & 0x78;
+  }
+  if (!v && (from > 0xFFFFUL || from + n > 0x10000UL)) fc();
+  endstmt();
+  ra = r | v; rhl = from; rbc = n;
+  rde = (n >> 16) << 8 | (u8)(from >> 16);              /* D, E: the bits above */
+  bios(rec ? 0x189 : 0x186);
+  if (raf & 1 && raf >> 8 == 1) fc();                  /* 15.75 kHz is too fast for the Z80 */
+  return 1;
 }

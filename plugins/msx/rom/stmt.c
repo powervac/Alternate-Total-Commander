@@ -9,8 +9,7 @@ static u8 *evl[8];
 #define inext W(0xFF50)
 extern u8 spj, spw;                                    /* sprites: the clock of the last meeting, one waits (rom.s) */
 void restart(void); void run(void);
-/* the number + 80h, then the text */
-static const char msgs[] = "\x81" "NEXT without FOR" "\x82" "Syntax error" "\x83" "RETURN without GOSUB" "\x84" "Out of DATA" "\x85" "Illegal function call" "\x86" "Overflow" "\x87" "Out of memory" "\x88" "Undefined line number" "\x89" "Subscript out of range" "\x8a" "Redimensioned array" "\x8b" "Division by zero" "\x8c" "Illegal direct" "\x8d" "Type mismatch" "\x8e" "Out of string space" "\x8f" "String too long" "\x90" "String formula too complex" "\x91" "Can't CONTINUE" "\x92" "Undefined user function" "\x93" "Device I/O error" "\x94" "Verify error" "\x95" "No RESUME" "\x96" "RESUME without error" "\x98" "Missing operand" "\x99" "Line buffer overflow" "\xb2" "FIELD overflow" "\xb3" "Internal error" "\xb4" "Bad file number" "\xb5" "File not found" "\xb6" "File already open" "\xb7" "Input past end" "\xb8" "Bad file name" "\xb9" "Direct statement in file" "\xba" "Sequential I/O only" "\xbb" "File not OPEN" "\xbc" "Bad FAT" "\xbd" "Bad file mode" "\xbe" "Bad drive name" "\xbf" "Bad sector number" "\xc0" "File still open" "\xc1" "File already exists" "\xc2" "Disk full" "\xc3" "Too many files" "\xc4" "Disk write protected" "\xc5" "Disk I/O error" "\xc6" "Disk offline" "\xc7" "Rename across disk";
+void errtext(u8 n); void keytexts(void); void s_midlet(void); void s_width(void); void s_locate(void); void s_key(void); /* more.c */
 
 /* ---- lines ---- */
 u8 *line(u16 n) {
@@ -54,7 +53,7 @@ void layout(void) {
     secbuf = strtop;
     if (strbot < vartab + CSTACK + 60) { secbuf = 0; strtop = himem; strbot = strtop - strsize; } /* CLEAR left little memory: no files with data on the tape */
   }
-  if (strsize > 0x6000 || strbot < vartab + CSTACK + 60) error(7);
+  if (strbot < vartab + CSTACK + 60) error(7);
   basesp = (u16)strbot;
   clearvars();
 }
@@ -90,6 +89,8 @@ static void s_for(void) {
   is = 1;
   if (have(0xDC)) { ex(); if (t == INT) toint(); if (a.t != INT) whole = 0; else is = a.u.i; } else seti(1);
   toflt(); dacget(step);
+  if (t == SNG) { dsng(); dacget(step); dacset(lim); dsng(); dacget(lim); }
+  if (!step[0]) { il = 32767; lim[0] = 0x7F; lim[1] = 0x99; } /* STEP 0 never ends */
   for (q = cs; q < (u8 *)(basesp - CSTACK) && *q == 'F'; q += FSZ) if (W(q + 1) == (u16)p) { cs = q + FSZ; break; }
   room(FSZ); cs -= FSZ;
   cs[0] = 'F'; W(cs + 1) = (u16)p; cs[3] = whole ? (t == SNG ? 6 : 5) : t;
@@ -118,14 +119,17 @@ void next2(void) {
         if (s < 0 ? v >= *(int *)(cs + 4) : v <= *(int *)(cs + 4)) goto again;
         goto done;
       }
-      if (cs[3] == INT) error(6);
+      if (cs[3] == INT) { cs = (u8 *)(basesp - CSTACK); error(6); } /* the original loses every FOR and GOSUB then */
     }
     if (cs[3] == 5 || cs[3] == 6) {                    /* the variable got a fraction or is out of the range of an int */
       itod(*(int *)(cs + 4)); dacget(cs + 4); itod(*(int *)(cs + 12)); dacget(cs + 12); cs[3] = cs[3] == 5 ? DBL : SNG;
     }
     {
       static signed char o;
-      load(p, cs[3]); toflt(); argset(cs + 12); dadd(); store(p, cs[3]);
+      u8 *c = cs;
+      load(p, c[3]); toflt(); argset(c + 12); cs = (u8 *)(basesp - CSTACK); dadd(); cs = c;
+      if (c[3] == SNG) W(DAC + 4) = W(DAC + 6) = 0;    /* cut off, not rounded */
+      store(p, c[3]);
       argset(cs + 4); o = dcmp();
       if (cs[12] & 0x80 ? o >= 0 : o <= 0) goto again;
     }
@@ -205,7 +209,7 @@ static u8 getline(void) {
   for (;;) {
     c = key();
     if (c == 13) { lbuf[n] = 0; nl(); return n; }
-    if (c == 3) { lbuf[0] = 0; brk = 1; return 0; }
+    if (c == 3) { lbuf[0] = 0; brk |= 1; return 0; }
     if (c == 8) { if (n) { n--; out(8); out(' '); out(8); } }
     else if (c >= 32 && c != 127 && n < 250) { lbuf[n++] = c; out(c); }
   }
@@ -239,16 +243,16 @@ got:
   } while (!whole && have(','));
 }
 static void s_input(u8 whole) {
-  u8 *start, *p, *q; u8 t, mark = !whole;
+  u8 *start, *p, *q; u8 t, mark;
   if (have('#')) { fileinput(whole); return; }
   if (SCRMOD > 1) text();
-  if (ch() == '"') { prim(); { static u8 i; for (i = 0; i < a.u.s.n; i++) out(a.u.s.p[i]); } if (have(',')) mark = 0; else need(';'); }
   start = tp;
 again:
-  tp = start;
+  tp = start; mark = !whole;
+  if (ch() == '"') { prim(); { static u8 i; for (i = 0; i < a.u.s.n; i++) out(a.u.s.p[i]); } if (have(',')) mark = 0; else need(';'); }
   if (mark) outs("? ");
   getline();
-  if (brk) return;
+  if (brk & 127) return;
   q = lbuf;
   if (whole) { p = var(1); if (vt != STR) error(13); { static u8 i; for (i = 0; lbuf[i]; i++); newstr(i); while (i--) a.u.s.p[i] = lbuf[i]; } store(p, STR); return; }
   for (;;) {
@@ -256,7 +260,7 @@ again:
     q = item(q, p, t, 0);
     if (!q) { outs("?Redo from start\r\n"); goto again; }
     if (!have(',')) break;
-    if (*q == ',') q++; else { outs("?? "); getline(); if (brk) return; q = lbuf; }
+    if (*q == ',') q++; else { outs("?? "); getline(); if (brk & 127) return; q = lbuf; }
   }
   if (*q) outs("?Extra ignored\r\n");
 }
@@ -268,15 +272,15 @@ static void puts(const u8 *p, u8 n) {
   while (n) {
     k = 0;
     if (direct1()) for (r = LINLEN - CSRX; k < r && k < n && p[k] >= 32 && p[k] != 127; k++); /* the last place of a line is for the BIOS */
-    if (k) { vcopy(place(CSRY, CSRX), p, k); B(0xF661) = CSRX += k; }
+    if (k) { vcopy(place(CSRY, CSRX), p, k); CSRX += k; tty = CSRX - 1; }
     else out(p[k++]);
     p += k; n -= k;
   }
 }
-void line1(void) { if (direct1() && CSRY < B(0xF3B1)) { CSRX = 1; CSRY++; B(0xF661) = 1; } else nl(); }
+void line1(void) { if (direct1() && CSRY < B(0xF3B1)) { CSRX = 1; CSRY++; tty = 0; } else nl(); }
 static void spaces(u8 n) { static const u8 sp[] = "              "; u8 k; for (; n; n -= k) { k = n > 14 ? 14 : n; puts(sp, k); } }
 static void outstr(void) { puts(a.u.s.p, a.u.s.n); }
-static u8 column(void) { return !chan ? CSRX - 1 : chan == 1 ? gx >> 3 : chan == 2 ? LPTPOS : pcol; }
+static u8 column(void) { return !chan ? tty : chan == 1 ? gx >> 3 : chan == 2 ? LPTPOS : pcol; }
 static void using(void) {
   u8 *f, *e, *p; u8 any, open = 0; u8 more = 1;
   evs(); f = a.u.s.p; e = f + a.u.s.n; need(';');
@@ -340,7 +344,7 @@ static void s_printc(void) {
     if (a.t == STR) outstr();
     else {
       static u8 n; numstr(); for (n = 0; nb[n]; n++);
-      if (!chan && CSRX > 1 && CSRX - 1 + n > LINLEN) nl();
+      if (!chan && tty + n > LINLEN) nl();
       nb[n] = ' '; puts((u8 *)nb, n + 1);
     }
   }
@@ -358,7 +362,7 @@ static void evset(u8 bit) {
 static u8 *evline(void) { static u8 *p; u8 c = ch(); if (c != 0x0E && c != 0x0D) return 0; p = target(); if (!p) error(8); return p; }
 static void s_on(void) {
   u8 c = ch(), n, i; u8 *p;
-  if (c == 0xA6) { tp++; need(0x89); if (ch() == 0x0E && !W(tp + 1)) { tp += 3; errtp = 0; if (inerr) { ln = errln; throw_(); } return; } p = target(); if (!p) error(8); errtp = p; return; }
+  if (c == 0xA6) { tp++; need(0x89); if (ch() == 0x0E && !W(tp + 1)) { tp += 3; errtp = 0; if (inerr == 1) { ln = errln; throw_(); } return; } p = target(); if (!p) error(8); errtp = p; return; }
   p = tp;
   if (c == 0xFF && tp[1] == 0x85 && (tp += 2, ch()) == 'E') {   /* INTERVAL, crunched as INT E R VAL; but ON INT(X) GOTO */
     tp++; need('R'); need(0xFF); need(0x94); need(0xEF); ivl = evu(); if (!ivl) fc(); need(0x8D); evl[5] = evline(); inext = JIFFY + ivl; return;
@@ -409,7 +413,10 @@ static void relayout(void) { static u8 *keep; keep = tp; layout(); tp = keep; re
 static void s_clear(void) {
   static u8 c;
   c = ch();
-  if (c && c != ':') { int n = evi(); u16 h; if (n < 0) fc(); h = (u16)himem; if (have(',')) { h = evu(); if (h < 0x8001) fc(); } strsize = n; himem = (u8 *)h; }
+  if (c && c != ':') { int n = evi(); u16 h; if (n < 0) fc(); h = (u16)himem; if (have(',')) { h = evu(); if (h < 0x8001) fc(); }
+    c = 0; if (disk) c = maxf;
+    { u16 low = (u16)vartab + CSTACK + 60 + ((u16)c << 8); if (h < low || h - low < (u16)n) error(7); } /* before anything changes: else no line could be typed any more */
+    strsize = n; himem = (u8 *)h; }
   closeall();
   relayout();
 }
@@ -424,39 +431,6 @@ static void s_out(void) {
     out (c), a
   __endasm;
 }
-static void s_midlet(void) {
-  u8 *p; u8 n = 255, i, k; int s;
-  need('('); p = var(1); if (vt != STR) error(13);
-  { u8 *ar = arytab;
-  need(','); s = evi(); if (have(',')) n = evb(); need(')'); need(0xEF); if (p >= ar) p += arytab - ar; }
-  k = *p;
-  if (s < 1 || (s > k && n)) fc();
-  load(p, STR); push(); newstr(k); sst_n--;             /* first a copy of its own: MID$(A$,2)=A$ takes what it has just written */
-  __builtin_memcpy(a.u.s.p, sst[sst_n].p, k); store(p, STR);
-  { u8 *ar = arytab; evs(); if (p >= ar) p += arytab - ar; }
-  { u8 *q = *(u8 **)(p + 1);
-  for (i = 0, s--; i < n && i < a.u.s.n && s < k; i++, s++) q[s] = a.u.s.p[i]; }
-}
-static void s_width(void) {
-  static u8 n;
-  n = evb();
-  if (!n || n > (!SCRMOD && slot0(0x2D) ? 80 : 40)) fc();
-  if (SCRMOD && n > 32) n = 32;
-  if (SCRMOD) B(0xF3AF) = n; else B(0xF3AE) = n;
-  if (SCRMOD > 1 || n == B(0xF3B0)) return;            /* the pictures of the letters and the registers of the screen stay as they are */
-  if ((n > 40) != (B(0xF3B0) > 40)) { ra = SCRMOD; bios(0x5F); return; }
-  B(0xF3B0) = n; raf = 0; bios(0xC3);
-}
-static void s_locate(void) {
-  static u8 x, y, c;
-  x = CSRX; y = CSRY;
-  c = ch();
-  if (c != ',') x = evb() + 1;
-  if (have(',')) { if (ch() != ',') y = evb() + 1; if (have(',')) evb(); }
-  if (x > LINLEN) x = LINLEN;
-  if (y > 24) y = 24;
-  rhl = (x << 8) | y; bios(0xC6);
-}
 static void fetch(void) {
   static u8 k;
   k = loadprog();
@@ -464,6 +438,7 @@ static void fetch(void) {
   if (k == 2) textload(0);
   vartab = strend; linked = 0;
 }
+static void tape(void) { if (slot0(0x2D) > 2) syn(); }   /* the turbo R has no recorder */
 /* LOAD, CLOAD: only with ,R the program starts */
 static void s_load(void) {
   fetch(); layout();
@@ -484,33 +459,15 @@ static void s_run(void) {
 }
 static void s_resume(void) {
   u8 c = ch();
-  if (!inerr) error(22);
-  inerr = 0;
+  if (inerr != 1) { errtp = 0; error(22); }
+  inerr = ERRFLG = 0;
   if (c == 0x83) { tp = errt; ln = errln; while (*tp && *tp != ':') skiptok(); return; }
   if ((c == 0x0E && W(tp + 1)) || c == 0x0D) { go(target()); return; }
   tp = errt; ln = errln; jump = 1;
 }
-static void s_key(void) {
-  u8 c = ch();
-  if (c == 0x95 || c == 0xEB) { tp++; bios(c == 0xEB ? 0xCC : 0xCF); return; }
-  static u8 n, i; static u16 m; static u8 *p;
-  if (c == '(') {
-    par(); toint(); n = a.u.i - 1; if (n > 9) fc();
-    m = (u16)1 << n; n = state();
-    if (!n) { kon &= ~m; kpend &= ~m; } else { kon |= m; if (n == 1) kstr &= ~m; else kstr |= m; }
-    return;
-  }
-  if (c == 0x93) { tp++; for (n = 0; n < 160; n++) { static u8 k; k = B(0xF87F + n); if (k) out(k < ' ' ? ' ' : k); if ((n & 15) == 15) nl(); } return; }
-  n = evb() - 1; need(','); evs();
-  if (n > 9) fc();
-  p = (u8 *)0xF87F + (n << 4);                         /* FNKSTR */
-  for (i = 0; i < 15; i++) p[i] = i < a.u.s.n ? a.u.s.p[i] : 0;
-  p[15] = 0;
-  if (B(0xF3DE)) bios(0xCF);
-}
 
 static void breakin(void) {
-  mreset(); text(); if (CSRX > 1) nl();
+  mreset(); text(); if (tty) nl();
   outs("Break"); if (ln) { outs(" in"); setu(W(ln + 2)); numstr(); outs(nb); }
   error(0);
 }
@@ -518,7 +475,7 @@ static void breakin(void) {
 /* run() of fast.s does LET and NEXT itself; tp is behind c */
 void stmt2(u8 c) {
   switch (c) {
-    case 0x81: c = ch(); if (c && c != ':' && c != 0xA1) syn(); closeall(); error(0);
+    case 0x81: ended(); closeall(); error(0);
     case 0x90: if (ch() && *tp != ':' && *tp != 0xA1) { evset(7); return; } breakin();
     case 0x82: s_for(); return;
     case 0x84: tp--; skiptok(); return;
@@ -542,7 +499,7 @@ void stmt2(u8 c) {
     case 0xAA: s_renum(); return;
     case 0xB7: s_files(); return;
     case 0xBB: chan = 2; s_files(); chan = 0; return;
-    case 0x9A: savelinks(); s_csave(); return;
+    case 0x9A: tape(); savelinks(); s_csave(); return;
     case 0xBA: savelinks(); s_save(); return;
     case 0xB6: s_merge(); return;
     case 0xB1: s_field(); return;
@@ -566,12 +523,13 @@ void stmt2(u8 c) {
     case 0x97: s_def(); return;
     case 0x98: s_poke(); return;
     case 0xB5: if (!ch() || *tp == ':') error(24);
-    case 0x9B: s_load(); return;
+    case 0x9B: if (c == 0x9B) tape(); s_load(); return;
     case 0x9C: s_out(); return;
     case 0x9F: if (SCRMOD > 4) { cls2(); return; } raf = 0; bios(0xC3); return;
     case 0xA0: s_width(); return;
     case 0xA1: skipline(); return;
-    case 0xA2: case 0xA3: return;
+    case 0xA2: brk |= 128; return;                      /* TRON: stopkey() shows the lines */
+    case 0xA3: brk &= 127; return;
     case 0xA5: do { static u8 *p, *q; static u16 n; parsename(); p = findary(nt, nm); if (!p) fc(); n = W(p + 3); for (q = p + n; q < strend; q++) q[-n] = *q; strend -= n; } while (have(',')); return;
     case 0xA4: {
       u8 *p; static u8 *q; u8 t; static u8 i, x;
@@ -579,7 +537,7 @@ void stmt2(u8 c) {
       for (i = 0; i < t; i++) { x = p[i]; p[i] = q[i]; q[i] = x; }
       return;
     }
-    case 0xA6: c = evb(); if (!c) fc(); error(c);
+    case 0xA6: c = evb(); ended(); if (!c) fc(); error(c);
     case 0xD1: dski(1); return;
     case 0xD7: if (B(0xFE0D) != 0xC9) { ch(); hook(0xFE0D); if (!ra) return; }  /* CMD belongs to the program that has set the hook H.CMD */
     case 0xD5: fc();                                   /* IPL */
@@ -611,7 +569,7 @@ void stmt2(u8 c) {
     case 0xCB: need(0xEF); { u16 t = evu(); inext += t - JIFFY; if (spj == (u8)JIFFY) spj = t; JIFFY = t; } return; /* ON INTERVAL counts for itself */
     case 0xCC: s_key(); return;
     case 0xCD: s_maxfiles(); relayout();
-    case 0xCE: if (ch() == 0x95 || *tp == 0xEB) tp++; return;
+    case 0xCE: tape(); if (ch() == 0x95 || *tp == 0xEB) tp++; return;
     case 0xCF: s_bload(); return;
     case 0xD8: s_locate(); return;
     case 0xFF:
@@ -649,33 +607,45 @@ void keyevent(void) {
 }
 /* STOP waits for the next STOP, CTRL+STOP ends the program or calls ON STOP */
 u8 stopkey(void) {
-  if (B(0xFC9B) == 4 && !brk) { B(0xFC9B) = 0; while (!B(0xFC9B)); if (B(0xFC9B) == 4) { B(0xFC9B) = 0; return 0; } }
-  B(0xFC9B) = 0; brk = 0;
+  if (brk & 128 && ln) {
+    u8 *q;
+    for (q = ln + 4; *q == ' ' || *q == ':'; q++);
+    if (q == tp) { out('['); setu(W(ln + 2)); numstr(); outs(nb + 1); out(']'); }
+  }
+  if (!(brk & 127)) { if (!B(0xFC9B)) return 0; if (B(0xFC9B) == 4) { B(0xFC9B) = 0; while (!B(0xFC9B)); if (B(0xFC9B) == 4) { B(0xFC9B) = 0; return 0; } } }
+  B(0xFC9B) = 0; brk &= 128;
   if (ev_on & 128 && evl[7]) { if (!(ev_str & 128)) { ev_str |= 128; gosub(evl[7], 8); return 1; } return 0; }
   breakin();
   return 0;
 }
 
+/* behind the last line */
+void fall(void) {
+  closeall();
+  if (inerr) { inerr = 1; error(21); }
+  ln = 0; contp = 0;
+  error(0);
+}
 /* error(n) comes here with an empty stack; 0 = the end of the program */
 void errentry(void) {
-  static const char *m; static u8 *keep; u8 data;
+  static u8 *keep; u8 data;
   chan = 0; data = errn == 0x82; if (data) errn = 2;   /* an item of DATA that READ cannot take: the error is in its line */
-  if (ln) { contp = errn || (!*tp && !W(tp + 1)) ? 0 : tp; contl = ln; }
-  if (errn && errtp && !inerr && ln) { inerr = 1; errt = st; errln = data ? line(W(0xF6A3)) : ln; /* RESUME: until the next line begins the line is that of the DATA */ W(0xF6B3) = data ? W(0xF6A3) : W(ln + 2); keep = errtp; go(keep); run(); }
+  if (ln) { contp = errn ? 0 : tp; contl = ln; }
+  if (errn) { ERRFLG = errn; ERRLIN = data ? W(0xF6A3) : ln ? W(ln + 2) : 65535u; }
+  if (LPTPOS) { chan = 2; nl(); chan = 0; }
+  if (errn && errtp && inerr != 1) { inerr = 1; errt = st; errln = data ? line(W(0xF6A3)) : ln; /* RESUME: until the next line begins the line is that of the DATA */ keep = errtp; go(keep); run(); }
   if (errn) {
     text();
-    if (CSRX > 1) nl();
-    for (m = msgs; *m && *m != (char)(errn | 128); m++);
-    if (*m) for (m++; *m && *m < 128; m++) out(*m); else outs("Unprintable error");
-    if (ln) { outs(" in"); setu(data ? W(0xF6A3) : W(ln + 2)); numstr(); outs(nb); }
+    if (tty) nl();
+    errtext(errn);
+    if (ln) { outs(" in"); setu(ERRLIN); numstr(); outs(nb); }
     nl();
-  } else { text(); if (CSRX > 1) nl(); }
-  inerr = 0;
+  } else { text(); if (tty) nl(); }
+  inerr = !errn && inerr && contp ? 2 : 0;             /* STOP in the lines for errors: CONT goes on there */
   prompt();
   direct();
 }
 
-static const char fkeys[] = "color |auto |goto |list |run\r|color 15,4,4\r|cload\"|cont\r|list.\r|\x0crun\r|";
 /* the slots with our other banks and with 16 KB of memory of our own */
 extern u8 pbk[2], prom[2], pram[2], pown[2], cf1, cf2; u16 try1(void); u8 try2(void);
 static u8 findslot(u8 mem) {
@@ -694,7 +664,7 @@ static u8 findslot(u8 mem) {
   return 0;
 }
 void main(void) {
-  static u8 i, kind; static const char *m;
+  static u8 i, kind;
   kind = B(0x4020);                                    /* 0 = start from the tape, 1 = from the disk, 2 = only the command line, 3 = that with a disk */
   /* programs that switch slots themselves expect pages 2 and 3 in one slot; C-BIOS takes the first memory it finds for page 2 */
   if (pown[0] != pram[0] || pown[1] != pram[1]) {
@@ -717,15 +687,15 @@ void main(void) {
   vartab = (u8 *)0x8003;
   for (i = 0; i < 10; i++) USRTAB[i] = 0x4018;
   if (slot0(0x2D) && !(B(0xFAFC) & 6)) B(0xFAFC) |= 4;  /* the size of the video memory, 128 KB: C-BIOS does not say it */
-  W(0xFCBC) = 0; ATRBYT = FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
+  W(0xFCBC) = ERRLIN = 0; ERRFLG = 0; ATRBYT = FORCLR = 15; BAKCLR = 4; B(0xF3EB) = 4;
   B(0xF3AE) = 37; B(0xF3AF) = 32;
   if (slot0(0x2D) && slot0(0x2B) & 0x80) vreg(9, B(0xFFE8) | 2);   /* 50 pictures in a second: C-BIOS says so, but does not switch it on */
+  B(0xFFFA) = 0; W(0xFFFB) = 0;                        /* the copies of registers 25 to 27 */
   ra = 0; bios(0x5F);
   tp = zero; ln = 0;
   basesp = (u16)himem - 0x100;
   W(0xF676) = 0x8001;                                  /* TXTTAB */
-  for (i = 0; i < 160; i++) B(0xF87F + i) = 0;
-  for (i = 0, m = fkeys; *m; m++) if (*m == '|') i = (i + 16) & 0xF0; else B(0xF87F + i++) = *m;
+  keytexts();
   if (!findslot(1)) { outs("16 KB of memory are missing"); for (;;); }
   if (disk == 1) boot();                               /* the first sector of the disk may be a loader */
   outs("Custom open source basic by Powervac\r\n");

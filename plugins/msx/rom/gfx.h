@@ -13,7 +13,6 @@ void vreg(u8 r, u8 v); u8 vstat(u8 n); void vwait(void); void vcmd(u8 cmd);
 void pset2_(int x, int y); int srch2(int x, int y); void chr2(void); void rowput(u8 *p, u16 bits); void rowget(u8 *p, u16 bits);
 /* n bytes from or to the video memory, 4: moved by half a byte, the other half is in cb[15] */
 void vrd(u8 *p, u16 n); void vwr(u8 *p, u16 n); void vrd4(u8 *p, u16 n); void vwr4(u8 *p, u16 n);
-#define pset2(x, y, c) (cb[12] = (c), cb[13] = 0, cb[14] = 0x50 | LOGOPR, pset2_(x, y))
 /* a picture on its way between the screen and a file or an array */
 struct pic { int w, h, x, y; signed char dy; u8 back, page, n; };
 #define PIC ((struct pic *)strend)
@@ -21,4 +20,6 @@ struct pic { int w, h, x, y; signed char dy; u8 back, page, n; };
 u8 point2(int x, int y); void box2(int x0, int y0, int x1, int y1, u8 c); void line2(int x0, int y0, int x1, int y1, u8 c);
 void paint2(u8 c, u8 b); void char2(int x, int y, u16 f);
 u8 color2(void); void newpal_(void); void logop(void);
-void cls2_(void);
+void cls2_(void); void unmark_(void); void unmark(void);
+void noyjk(void); u8 ten(void);          /* no register 25 to 27; is it SCREEN 10? There a point with a colour is colour * 16 + 8 + three bits that belong to its neighbours */
+void dot2(int x, int y, u8 c); u8 seen2(int x, int y);

@@ -7,6 +7,15 @@
 #define PROG 0x8001
 #define dbuf ((u8 *)0xF6E6)              /* PARM1, PARM2: a direct line in the short form */
 #define DBEND ((u8 *)0xF7C4)
+/* variables in places that only the original BASIC uses (AUTLIN to OLDLIN): FB20h-FB35h between our own belongs to the ROM of a disk drive, FB3Fh and FB40h to the interrupt of the BIOS */
+#define rn W(0xF6AB)
+#define rs W(0xF6AD)
+#define rold W(0xF6AF)
+#define rp (*(u8 **)0xF6B1)
+#define last W(0xF6B5)
+#define inp (*(u8 **)0xF6B7)
+#define inb (*(u8 **)0xF6B9)
+#define inl W(0xF6BB)
 void run(void);
 u8 *crunch(u8 *p, u8 *t); void listline(u8 *p);
 u8 skiptok(void); u8 *line(u16 n); void clearvars(void); void layout(void);
@@ -80,7 +89,7 @@ static u8 editline(void) {
   n = 0; x = 1;
   do {
     CSRY = y;
-    { u8 k = rd(at(y, x)); if (n < 253) { if (k < 32) { lbuf[n++] = 1; k += 64; } lbuf[n++] = k; } }
+    { u8 k = rd(at(y, x)); if (n < 254) { if (k < 32) { lbuf[n++] = 1; k += 64; } lbuf[n++] = k; } }
   } while (step());
   while (n && lbuf[n - 1] == ' ') n--;
   lbuf[n] = 0;
@@ -88,6 +97,8 @@ static u8 editline(void) {
   nl();
   return c != 3;
 }
+
+void ended(void) { u8 c = ch(); if (c && c != ':' && c != 0xA1) syn(); } /* nothing more may follow */
 
 /* ---- the program ---- */
 /* line numbers in the program that were replaced by addresses (target() in stmt.c) and back */
@@ -113,10 +124,12 @@ static void cut(u8 *p, u8 *q) {
 }
 void savelinks(void) { if (linked) links(0); }
 static void change(void) { closeall(); savelinks(); clearvars(); }
-static u16 last;                         /* no line of the program has a higher number: a new one with a higher number goes to the end */
+/* last: no line of the program has a higher number: a new one with a higher number goes to the end */
 static void insert(u16 n, u8 *t) {
-  static u8 *p, *b; static u16 l;
-  if (*t) { room(740); b = vartab + 400; climit = b + 320; l = crunch(t, b) - b + 4; }
+#define p inp
+#define b inb
+#define l inl
+  if (*t) { b = vartab + 400; climit = b + 320; if (climit + 20 > cs) { b = dbuf; climit = DBEND; } l = crunch(t, b) - b + 4; room(l); }
   if (n > last) p = vartab - 2;
   else {
     p = from(n);
@@ -128,7 +141,10 @@ static void insert(u16 n, u8 *t) {
     W(p) = (u16)(p + l); W(p + 2) = n; memmove(p + 4, b, l - 4);
   }
 }
-static void storeline(u16 n, u8 *t) { change(); last = 65535u; insert(n, t); layout(); }
+#undef p
+#undef b
+#undef l
+static void storeline(u16 n, u8 *t) { if (!*t && !line(n)) error(8); change(); last = 65535u; insert(n, t); layout(); }
 static u8 *lineno(u8 *p, u16 *to) {
   static u16 n;
   u8 *q;
@@ -193,49 +209,55 @@ void s_list(void) {
   }
   error(0);
 }
-void s_new(void) { closeall(); W(PROG) = 0; vartab = (u8 *)PROG + 2; layout(); error(0); }
+void s_new(void) { ended(); brk = 0; closeall(); W(PROG) = 0; vartab = (u8 *)PROG + 2; layout(); error(0); }
 void s_delete(void) {
-  static u8 *p, *q;
-  if (!range()) fc();
+  range();
+  if (llo > lhi || !line(lhi)) fc();                   /* the last line must be there, the first one need not */
   change();
-  p = from(llo); q = lhi == 65535u ? vartab - 2 : from(lhi + 1);
-  if (p >= q) fc();
-  cut(p, q);
+  cut(from(llo), from(lhi + 1));
   layout(); error(0);
 }
-static void ended(void) { u8 c = ch(); if (c && c != ':' && c != 0xA1) syn(); }
 void s_auto(void) {
   autonum = autostep = 10;
-  { static u8 k; k = number(); if (k) autonum = lhi;
-  if (have(',')) { if (number()) autostep = lhi; else if (!k) fc(); } }
+#define k B(0xF6A9)
+  k = number(); if (k) autonum = lhi;
+  if (have(',')) { if (number()) autostep = lhi; else if (!k) fc(); }
+#undef k
   ended();
   automode = 1;
   error(0);
 }
 /* RENUM new, old, step */
 void s_renum(void) {
-  static u16 n, s, old; static u8 *p;
+#define n rn
+#define s rs
+#define old rold
+#define p rp
   n = s = 10; old = 0;
   if (number()) n = lhi;
   if (have(',')) { if (number()) old = lhi; if (have(',') && number()) s = lhi; }
   ended();
   if (!s) fc();
+  for (p = (u8 *)PROG; W(p) && W(p + 2) < old; p = (u8 *)W(p)) if (n <= W(p + 2)) fc(); /* the lines before it keep their numbers */
   change();
-  p = from(old);
-  if (p != (u8 *)PROG && n <= llo) fc();
   links(1);
   for (; W(p); p = (u8 *)W(p)) { W(p + 2) = n; n += s; }
   links(0);
   layout(); error(0);
 }
+#undef n
+#undef s
+#undef old
+#undef p
 void s_cont(void) {
   if (ln || !contp) error(17);
-  tp = contp; ln = contl;
+  tp = contp; ln = contl; if (inerr) inerr = 1;
 }
 /* waits for lines; a direct one is started from here */
 void direct(void) {
   static u8 *p; static u16 n;
   for (;;) {
+    ln = 0; st = zero;
     if (automode) { setu(autonum); numstr(); outs(nb + 1); out(line(autonum) ? '*' : ' '); }
     if (!editline()) { automode = 0; B(0xFC9B) = 0; continue; }
     B(0xFC9B) = 0;

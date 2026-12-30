@@ -1,6 +1,6 @@
 # An open source BASIC for the MSX
 
-It runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
+It is version 1.7.0 of https://github.com/powervac/msx-basic and runs programs for MSX BASIC 1.0 and, on an MSX2, for MSX BASIC 2.0 from cassettes (`.cas`), disks (`.dsk`) and text files (`.bas`) without the ROM of a real MSX: the free C-BIOS does the
 work of the BIOS, `basic.rom` is the BASIC. MIT licence (`../BASIC-LICENSE.txt`).
 
 It was written from published descriptions of the language and of the system variables, and from what programs print on an original MSX. No code of the
@@ -25,9 +25,10 @@ tests). `FAST=1` optimises less, `MAP=<file>` keeps the map of the linker. The l
 | `rows.c` | a new row on the screen for the editor |
 | `gfx.c`, `video.s` | LINE, CIRCLE, PAINT, DRAW, sprites |
 | `gfx2.c`, `video2.s` | MSX2: SCREEN 4 to 8 with the commands of the V9938, COPY of pictures |
-| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, palette, SET, GET DATE and TIME |
-| `sprite.c` | SCREEN, COLOR, pages, sprites, VPOKE, DRAW, CALL, the entries for machine code |
-| `play.c`, `music.c` | PLAY and SOUND; the part in the interrupt, three voices |
+| `msx2.c` | MSX2: VDP(n) and BASE(n) of all registers and tables, palette, SET, GET DATE and TIME; MSX2+: SET SCROLL; turbo R: PAUSE, PCMPLAY, PCMREC |
+| `sprite.c` | SCREEN, COLOR, pages, sprites, VPOKE, DRAW, the entries for machine code |
+| `more.c`, `misc.c` | texts of the errors, function keys, INSTR, INPUT$, CALL, CALL FORMAT; VARPTR |
+| `play.c`, `music.c` | PLAY and SOUND, numbers and names in the texts of PLAY and DRAW; the part in the interrupt, three voices |
 | `file.c` | cassettes, disks (FAT12) and the printer: programs, data files, records, FILES, KILL, NAME, COPY, CALL |
 | `dos.c`, `boot.s` | the disk functions for machine code; disks that start with their first sector |
 | `shell.c` | programs of MSX-DOS (.COM) named in AUTOEXEC.BAT |
@@ -72,14 +73,15 @@ command line, 3 = the command line on a machine with a disk.
   memory mapper (programs that look at its ports find 512 KB). The files MSXDOS.SYS and COMMAND.COM of the disk are never read.
 - A `.bas` file gets the other files of its folder on its disk (`siblings` in plugin.json, `filesForDisk` in basic.js): up to 600 KB, the ones it names first. Other `.bas` files are not among them.
 - The page gives Japanese programs (it looks at their texts) the Japanese letters of C-BIOS (`../font_jp.bin`, BSD licence, see `cbios.txt`) and on the MSX2 60 pictures in a second.
-- SQR, EXP, SIN, COS, TAN, LOG, ATN and `^` give the number of 14 digits that is nearest to the exact value in more than 9 of 10 cases, otherwise mostly its neighbour (worst cases
-  seen: 2.5 units of the last digit for TAN and ATN). The original is less exact in places: it prints 2.7182818284588 for EXP(1), this BASIC 2.718281828459. A single-precision 999999.5
-  is printed as 1000000 (the original prints 100000, a known mistake).
+- SQR, EXP, SIN, COS, TAN, LOG and `^` are calculated so that they come out as on the original, also where that is less exact: SIN and COS gave the same 14 digits in about 98 of 100
+  tries, SQR and 2^x in about 3 of 4, the others in about half. What is left is a difference in the last digits: EXP(1) is 2.7182818284589 here and 2.7182818284588 there.
+- The free memory (FRE, and how much a program may take before "Out of memory") differs by some hundred bytes.
+- Some lines that the original refuses are taken: a blank behind STRIG or MID$, for example.
 - The machine of the plugin is a European one with 50 interrupts per second. The BASIC itself takes the number from the BIOS (bit 7 of 002Bh), so PLAY has the right tempo
   with 60, too. TIME and ON INTERVAL count interrupts, as on the original.
 - CIRCLE with a radius above 8191 draws nothing.
 - Speed: 52 small loops (arithmetic, functions, strings, arrays, jumps, text, graphics, sprites, sound) were timed with TIME in December 2026, this ROM in the emulator of the
-  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them were faster here, PRINT of numbers took the same time (before it became faster). Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster, 1.6 times on average, PRINT 1.64 times: it writes letters straight into the video memory (`puts` in `stmt.c`) and leaves the ends of lines, control codes and scrolling to the BIOS. Shares of the time of the
+  plugin and the original MSX BASIC 1.0 in WebMSX, both machines with 50 interrupts per second. 51 of them were faster here, PRINT of numbers took the same time (before it became faster). Against an original MSX2 in openMSX (28 tests, `examples/bench.bas` of msx-basic) all are faster, 1.58 times on average, PRINT 1.64 times: it writes letters straight into the video memory (`puts` in `stmt.c`) and leaves the ends of lines, control codes and scrolling to the BIOS. Shares of the time of the
   original: FOR 0.25 (with a whole-number variable 0.8), whole-number arithmetic 0.6, multiplication and division 0.5 to 0.7, TAN and LOG 0.3, SIN 0.7, GOSUB 0.45, strings 0.7,
   arrays 0.65 to 0.9, LINE 0.9, CIRCLE 0.4, arcs 0.6, PAINT 0.5, PUT SPRITE 0.6. The two emulators are different programs, so take differences of a few percent for nothing.
 
@@ -90,7 +92,7 @@ commands and programs into the whole ROM on a small simulated MSX (`tests/helper
 repositories were compared by eye with an original MSX BASIC 1.0 in WebMSX.
 
 In December 2026 this BASIC was compared with the original of an MSX2 in openMSX: some 600 random programs and 1600 typed lines, and 300 pictures of lines, arcs, boxes and PAINT, point by point.
-What is left: the last digit of some divisions, SIN, COS, EXP, LOG and `^`. `tests/helpers/msx-original.json` has 441 small programs with what the original printed; the test runs them all.
+Then 500 whole programs: 429 were the same, 51 depend on the clock or on chance on the original, too, 20 differ (free memory, time, last digits). `tests/helpers/msx-original.json` has 424 small programs with what the original printed; the test runs them all.
 
 The simulated MSX can have its parts in any slots, a drive with its own ROM and a BIOS that chooses another memory. The disks that the tests write are read back and checked: both
 FATs, all chains, sizes, lost clusters.
@@ -128,4 +130,5 @@ What differs:
   POINT 0.5, boxes 0.7, filled boxes 0.25, CIRCLE 0.65, PAINT 0.9, PRINT # 0.85, PUT SPRITE 0.7, COPY from the screen into an array 0.4, from an array 0.9, from screen to screen 1.0 (whole bytes
   that do not overlap go faster).
 
-BASIC 3.0 and 4.0 (MSX2+, turbo R: SCREEN 10 to 12, SET SCROLL, CHGCPU, GETCPU, PCMPLAY, PCMREC) are not planned.
+The ROM also knows the words of BASIC 3.0 and 4.0 (MSX2+: SCREEN 10 to 12, SET SCROLL; turbo R: CALL PAUSE, PCMPLAY, PCMREC), but the page starts our BASIC only on an MSX or an MSX2,
+where they are errors as on the original.

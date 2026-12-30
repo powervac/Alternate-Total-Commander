@@ -17,9 +17,9 @@ class Machine {
   /**
    * kind: 4020h of the ROM: 0 = tape, 1 = disk, 2 = nothing, 3 = nothing starts, but there is a disk. diskRom: the sectors come from the ROM of a drive
    * through the BIOS (H.PHYD); its workspace in the RAM is guarded. first: the BIOS has put the other memory into page 2, as C-BIOS does it.
-   * msx2: with the video processor V9938 (its commands are done at once) and a clock
+   * msx2: with the video processor V9938 (its commands are done at once) and a clock; version: 2 = MSX2+, 3 = turbo R (this.pcm: what its BIOS was asked to play or record)
    */
-  constructor({ kind = 2, disk = null, diskB = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, msx2 = false, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
+  constructor({ kind = 2, disk = null, diskB = null, tape = null, slots = {}, diskRom = false, readOnly = false, first = false, msx2 = false, version = 1, rom = path.join(ROOT, 'plugins/msx/basic.rom') } = {}) {
     const r = fs.readFileSync(rom);
     this.disk = disk; this.diskB = diskB; this.tape = tape; this.at = 0; this.readOnly = readOnly;
     this.printed = '';
@@ -34,7 +34,8 @@ class Machine {
     const main = cut(0x4000);
     main[0x20] = kind;
     const low = new Uint8Array(16384);
-    if (msx2) { low[0x2b] = 0xa1; low[0x2d] = 1; }
+    if (msx2) { low[0x2b] = 0xa1; low[0x2d] = version; }
+    this.pcm = []; this.ticks = 0;
     put(where.bios, 0, low, false); put(where.bios, 1, new Uint8Array(16384), false);
     put(where.rom, 0, cut(0), false); put(where.rom, 1, main, false);
     for (let p = 0; p < 4; p++) put(where.ram, p, new Uint8Array(16384).fill(255), true); // memory is not empty after the start
@@ -128,6 +129,8 @@ class Machine {
       if (this.reg[15] === 7 && this.sending && this.sending.get) this.sending.next();
       return v;
     }
+    if (p === 0xe6) return (this.ticks += 40) & 255;
+    if (p === 0xe7) return this.ticks >> 8 & 255;
     if (p === 0xb5) return 0xf0 | (this.ra === 13 ? this.clock.mode : this.clock[this.clock.mode & 3][this.ra]);
     return 255;
   }
@@ -284,6 +287,7 @@ class Machine {
       case 0x56: this.vram.fill(z.a, z.hl, z.hl + z.bc); break;
       case 0x59: for (let i = 0; i < z.bc; i++) this.w8(z.de + i, this.vram[(z.hl + i) & 0x3fff]); break;
       case 0x5c: for (let i = 0; i < z.bc; i++) this.vram[(z.de + i) & 0x3fff] = this.flat[z.hl + i]; break;
+      case 0x186: case 0x189: this.pcm.push([z.pc === 0x186 ? 'play' : 'record', z.a, (z.de & 255) << 16 | z.hl, (z.de >> 8) << 16 | z.bc]); z.f &= 0xfe; break;
       case 0x5f: this.mode(z.a); break;
       case 0x9c: this.w16(0xfc9e, this.w(0xfc9e) + 1); if (!this.keys.length) this.idle = true; z.a = this.keys.length ? 255 : 0; break;
       case 0x9f: if (!this.keys.length) { this.idle = true; return false; } z.a = this.keys.shift(); break;

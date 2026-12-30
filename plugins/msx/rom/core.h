@@ -1,6 +1,6 @@
 /* edit.c */
 void direct(void); u8 key(void);
-void s_list(void); void s_new(void); void s_delete(void); void s_auto(void); void s_renum(void); void s_cont(void);
+void ended(void); void s_list(void); void s_new(void); void s_delete(void); void s_auto(void); void s_renum(void); void s_cont(void);
 void *memmove(void *to, const void *from, u16 n);
 /* what expr.c shares with stmt.c */
 struct S { u8 n; u8 *p; };
@@ -15,6 +15,7 @@ extern u16 basesp;
 #define CSRX B(0xF3DD)
 #define CSRY B(0xF3DC)
 #define LINLEN B(0xF3B0)
+#define tty B(0xF661)                    /* TTYPOS: the column for POS, TAB and the comma. SCREEN and CLS by the BIOS alone do not change it */
 #define vartab (*(u8 **)0xF6C2)          /* VARTAB, ARYTAB, MEMSIZ, FRETOP, STKTOP, DATPTR */
 #define arytab (*(u8 **)0xF6C4)
 #define strtop (*(u8 **)0xF672)
@@ -24,7 +25,9 @@ extern u16 basesp;
 extern u8 *st;
 extern u16 strsize;
 extern u8 *errtp, *errln, *errt; extern u8 inerr;
-#define errn B(0xF414)                   /* ERRFLG */
+extern u8 errn;                          /* the error on its way, 0 = the end of the program */
+#define ERRFLG B(0xF414)                 /* ERR and ERL: they stay until the next error */
+#define ERRLIN W(0xF6B3)
 extern u8 ev_on, ev_str, sst_n, chan, brk;  /* chan: 0 the screen, 1 GRP:, 2 the printer, 3 the file pfile */
 extern u8 zero[8];
 extern u16 nm; extern u8 nt;

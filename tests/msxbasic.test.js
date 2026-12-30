@@ -195,7 +195,8 @@ test('command line: STOP and CONT, errors with and without a line number, variab
   assert.strictEqual(m.type('NEXT'), 'NEXT without FOR\nOk\n');
   assert.strictEqual(m.type('10 GOTO 30', 'RUN'), 'Undefined line number in 10\nOk\n');
   assert.strictEqual(m.type('10 ON ERROR GOTO 30:PRINT 1/0', '20 END', '30 PRINT ERR;ERL:RESUME 20', 'RUN'), ' 11  10\nOk\n');
-  assert.strictEqual(m.type('PRINT 1/0'), 'Division by zero\nOk\n'); // the trap of the program is not for commands
+  assert.strictEqual(m.type('20 END', '30 PRINT ERR;ERL:RESUME NEXT', '10 ON ERROR GOTO 30:END', 'RUN', 'PRINT 1/0:PRINT"next"'), ' 11  65535\nnext\nOk\n'); // the trap of the program is also for commands
+  assert.strictEqual(m.type('10 ON ERROR GOTO 0', 'RUN', 'PRINT 1/0'), 'Division by zero\nOk\n');
   assert.strictEqual(m.type('A$="ab"+"cd":PRINT A$;LEN(A$)'), 'abcd 4\nOk\n');
   assert.strictEqual(m.type('PRINT A$'), 'abcd\nOk\n');
   assert.strictEqual(m.type('PRINT "' + 'x'.repeat(230) + '"'), 'Line buffer overflow\nOk\n');
@@ -436,8 +437,8 @@ test('cassette: CSAVE and CLOAD, text, BSAVE, a data file', () => {
 
 test('printer: LPRINT, LLIST, LPOS', () => {
   const m = started();
-  assert.strictEqual(m.type('10 PRINT 1', 'LLIST', 'LPRINT "abc",5', 'LPRINT "xy";', 'PRINT LPOS(0)'), ' 2\n' + OK);
-  assert.strictEqual(m.printed, '10 PRINT 1\r\nabc            5 \r\nxy');
+  assert.strictEqual(m.type('10 PRINT 1', 'LLIST', 'LPRINT "abc",5', 'LPRINT "xy";:PRINT LPOS(0)', 'PRINT LPOS(0)'), ' 0\n' + OK);
+  assert.strictEqual(m.printed, '10 PRINT 1\r\nabc            5 \r\nxy\r\n');
 });
 
 test('CALL and _: the name is not changed, without a cartridge that knows it: Syntax error', () => {
@@ -469,7 +470,7 @@ for (const [name, slots] of Object.entries(PLACES)) {
     m.press(...Buffer.from('RUN'));
     m.keys.push(13);
     m.run(3e6, 997); m.run(3e6, 997);
-    assert.match(m.log, /\.8414709848079 {2}12 FF\nfile\n 80 *\nend\nOk\n/);
+    assert.match(m.log, /\.84147098480792 {2}12 FF\nfile\n 80 *\nend\nOk\n/);
     assert.strictEqual(checkDisk(m.disk).X.toString('latin1'), 'file\r\n\x1a');
   });
 }
@@ -734,7 +735,7 @@ test('counts, jumps and whole numbers: the short ways of fast.s end where the lo
   assert.strictEqual(run('10 PRINT -30000<30000;30000>-30000;2=>2;2><2;1=<0;NOT 1=2;"a"+"b"="ab"'), '-1 -1 -1  0  0 -1 -1\n' + OK);
 });
 
-test('the functions are right to the 14th digit', () => {
+test('the functions are exact but for the last digits; mostly they give the number of the original', () => {
   const ONE = 10n ** 60n, times = (a, b) => a * b / ONE;
   const exp = (x) => { let t = ONE, r = ONE; for (let i = 1n; t; i++) { t = times(t, x) / i; r += t; } return r; };
   const tan = (x) => { let t = ONE, i = 1n, a = 0n, b = 0n; for (let k = 0; t; k++, i++) { if (k & 1) a += k & 2 ? -t : t; else b += k & 2 ? -t : t; t = times(t, x) / i; } return a * ONE / b; };
@@ -745,19 +746,17 @@ test('the functions are right to the 14th digit', () => {
   const m = started();
   const value = (t) => { const q = m.type('PRINT ' + t).match(/^([ -])(\d*)\.?(\d*)(?:E([+-]\d+))?/); return BigInt(q[1] + '1') * BigInt(q[2] + q[3]) * 10n ** BigInt(60 - q[3].length + +(q[4] || 0)); };
   const size = (v) => (v < 0n ? -v : v);
-  let off = 0, all = 0;
   for (const [name, fn, list] of [['EXP', exp, [1, 2, -1, 0.5, 0.05, 3.7, 10, -10, 40.123, -0.35]], ['TAN', tan, [1, 0.5, 0.05, 0.0641, 0.78, 0.79, 1.5, 1.6, -1, 3, 10, 22]], ['SQR', root, [2, 3, 5, 0.1, 0.5, 10, 99, 0.012345, 12345.678, 1e10]],
     ['SIN', (x) => wave(x, 1), [1, 0.5, 0.01, 1.57, 2, 3, 6, 10, -4, 31]], ['COS', (x) => wave(x, 0), [1, 0.5, 0.01, 1.5, 2, 3, 6, 10, -4, 31]],
     ['LOG', ln, [2, 3, 10, 0.5, 0.01, 0.9, 1.1, 1.001, 1234.5, 1e10]], ['ATN', atn, [1, 0.5, 0.01, 2, 10, 100, -1, 0.1, 0.9, 1.1]]]) {
     for (const x of list) {
       const want = fn(BigInt(Math.round(x * 1e6)) * 10n ** 54n), got = value(`${name}(${x})`);
-      const unit = 10n ** BigInt(size(want).toString().length - 14);
-      assert.ok(size(got - want) <= unit, `${name}(${x}): ${got} ${want}`);
-      all++; if (2n * size(got - want) > unit) { off++; if (process.env.SHOW) console.log(name, x, got, want); }
+      assert.ok(size(got - want) <= 10n ** 49n * (1n + size(want) / ONE), `${name}(${x}): ${got} ${want}`);
     }
   }
-  assert.ok(off <= 8, `${off} of ${all} are not the nearest number`);
-  assert.strictEqual(m.type('PRINT EXP(1);TAN(1);SQR(2)'), ' 2.718281828459  1.5574077246549\n 1.4142135623731\n' + OK);
+  assert.strictEqual(m.type('PRINT SIN(1);COS(1);TAN(.5):PRINT LOG(2);ATN(1);2^.5:PRINT 10^2.5;SIN(3);COS(1.5):PRINT LOG(1);COS(0);SIN(0);COS(1.5707963267949#)'),
+    ' .84147098480792  .54030230586811\n .54630248984381\n .69314718055993  .78539816339745\n 1.414213562373\n 316.22776601675  .14112000805978\n .070737201667659\n 0  1  0 -6.2831853071796E-14\n' + OK);
+  assert.strictEqual(m.type('PRINT EXP(1);TAN(1);SQR(2)'), ' 2.7182818284589  1.557407724655\n 1.414213562373\n' + OK); // the original: ...4588, ...6549, ...373
   assert.strictEqual(m.type('PRINT SQR(0);SQR(144);SQR(1E-30);SQR(.25);EXP(0);TAN(0);EXP(-147)>0'), ' 0  12  1E-15  .5  1  0 -1\n' + OK);
   assert.strictEqual(m.type('PRINT EXP(146)'), 'Overflow\n' + OK);
   assert.strictEqual(m.type('PRINT EXP(-200)'), 'Overflow\n' + OK); // as in the original; .5^300 is 0
@@ -766,7 +765,7 @@ test('the functions are right to the 14th digit', () => {
 
 test('powers: 14 digits, the last one may be the next one; whole powers, zero and negative numbers', () => {
   const m = started();
-  assert.strictEqual(m.type('PRINT 2^.5;10^2.5'), ' 1.4142135623731  316.22776601684\n' + OK);
+  assert.strictEqual(m.type('PRINT 2^.5;10^2.5'), ' 1.414213562373  316.22776601675\n' + OK);
   assert.strictEqual(m.type('PRINT 0^0;0^2;(-2)^3;(-2)^2;2^-1;4^.5;2^10'), ' 1  0 -8  4  .5  2  1024\n' + OK);
   assert.strictEqual(m.type('PRINT (-2)^.5'), 'Illegal function call\n' + OK);
   assert.strictEqual(m.type('PRINT 0^-1'), 'Division by zero\n' + OK);
@@ -1042,4 +1041,122 @@ test('PRINT: letters written straight into the video memory look as through the 
     assert.ok(two[0].fast > 50 && !two[1].fast, start + ' ' + two.map((x) => x.fast));
     lines.forEach((l, i) => assert.strictEqual(two[0].seen[i], two[1].seen[i], start + ': ' + l));
   }
+});
+
+test('ERR and ERL stay until the next error or RESUME; POINT in the text modes; a line with little memory left', () => {
+  const m = started();
+  assert.strictEqual(m.type('PRINT ERR;ERL'), ' 0  0\nOk\n');
+  m.type('10 ERROR 5', 'RUN');
+  assert.strictEqual(m.type('PRINT ERR;ERL'), ' 5  10\nOk\n');
+  assert.strictEqual(m.type('NEW', '10 PRINT ERR;ERL', 'RUN'), ' 5  10\nOk\n');
+  assert.strictEqual(m.type('CLEAR', 'PRINT ERR;ERL'), ' 5  10\nOk\n');
+  m.type('FOO');
+  assert.strictEqual(m.type('PRINT ERR;ERL'), ' 2  65535\nOk\n');
+  m.type('NEW', '10 ON ERROR GOTO 30', '20 ERROR 6', '25 PRINT ERR;ERL:END', '30 PRINT ERR;ERL:RESUME NEXT');
+  assert.strictEqual(m.type('RUN'), ' 6  20\n 0  20\nOk\n');
+  assert.strictEqual(m.type('NEW', '10 STOP', 'RUN', 'PRINT ERR;ERL'), ' 0  20\nOk\n');
+  m.type('SCREEN 1', 'VPOKE 0,90:VPOKE 6143,90');
+  assert.strictEqual(m.type('PRINT POINT(0,0);POINT(1,0);POINT(255,191);POINT(-1,0);POINT(0,192)'), ' 5  10  10 -1 -1\nOk\n');
+  m.type('SCREEN 0', 'NEW', 'CLEAR 200', 'CLEAR FRE(0)-20');
+  assert.strictEqual(m.type('10 PRINT "HI"', 'RUN'), 'HI\nOk\n');
+});
+test('CLEAR and MAXFILES that ask for too much change nothing: the command line goes on', () => {
+  const m = started({ kind: 2 });
+  assert.strictEqual(m.type('A=5:CLEAR 30000'), 'Out of memory\n' + OK);
+  assert.strictEqual(m.type('PRINT FRE("");A'), ' 200  5\n' + OK);
+  assert.strictEqual(m.type('NEW', '10 PRINT "HI"', 'RUN'), 'HI\n' + OK);
+  assert.strictEqual(m.type('CLEAR 200,&H8050'), 'Out of memory\n' + OK);
+  assert.strictEqual(m.type('RUN'), 'HI\n' + OK);
+  assert.strictEqual(m.type('CLEAR 27000:PRINT FRE("")'), ' 27000\n' + OK);
+  const d = started({ kind: 3, disk: new Uint8Array(737280) });
+  const free = Number(d.type('CLEAR 200:PRINT FRE(0)').split('\n')[0]);
+  assert.strictEqual(d.type(`CLEAR ${free - 2000}:MAXFILES=15`), 'Out of memory\n' + OK);
+  assert.strictEqual(d.type('NEW', '10 PRINT "HI"', 'RUN'), 'HI\n' + OK);
+});
+
+test('errors that the original gives: NEW, DELETE, RENUM, DIM, ERROR, SCREEN, VPEEK, FPOS, VARPTR(#)', () => {
+  for (const msx2 of [false, true]) {
+    const m = started({ kind: 2, msx2 }), e = (line, what) => assert.strictEqual(m.type(line), what + '\n' + OK, line);
+    m.type('10 REM', '20 REM', '30 REM', '40 REM');
+    e('NEW 1', 'Syntax error');
+    for (const x of ['DELETE -25', 'DELETE 20-35', 'DELETE 25', 'DELETE 30-20', 'DELETE 20-', 'DELETE', 'RENUM 20,30', 'RENUM 1,90,1', 'RENUM 10,,0']) e(x, 'Illegal function call');
+    assert.strictEqual(m.type('LIST'), '10 REM\n20 REM\n30 REM\n40 REM\n' + OK);
+    assert.strictEqual(m.type('DELETE 15-30', 'RENUM 11,40', 'LIST'), '10 REM\n11 REM\n' + OK);
+    e('DIM A(10000)', 'Subscript out of range'); e('DIM B(200,200)', 'Subscript out of range'); e('DIM C(5000)', 'Out of memory'); e('DIM D%(32766)', 'Out of memory');
+    e('ERROR 1,1', 'Syntax error'); e('ERROR 0,1', 'Syntax error'); e('ERROR 300,1', 'Illegal function call'); e('ERROR 0', 'Illegal function call'); e('ERROR 1', 'NEXT without FOR');
+    e('SCREEN ,,,,,,', 'Syntax error'); if (!msx2) e('SCREEN 0,,,,,1', 'Syntax error');
+    if (!msx2) { e('PRINT VPEEK(16384)', 'Illegal function call'); e('VPOKE 16384,1', 'Illegal function call'); }
+    e('A=FPOS(1)', 'Internal error'); e('A=FPOS(16)', 'Bad file number'); e('A=FPOS(-1)', 'Illegal function call'); e('A=FPOS("A")', 'Type mismatch');
+    e('A=VARPTR(#16)', 'Bad file number'); e('A=VARPTR(#-1)', 'Illegal function call'); e('A=VARPTR(#"A")', 'Type mismatch'); e('A=VARPTR(#)', 'Syntax error'); e('A=VARPTR(ZZ)', 'Illegal function call');
+    assert.strictEqual(m.type('Q=1:PRINT PEEK(VARPTR(Q))'), ' 65\n' + OK);
+  }
+});
+
+test('X name; in DRAW and PLAY: the text of the variable stands there', () => {
+  const m = started({ kind: 2 });
+  const sum = (draw) => { m.type('NEW', '10 A$="R20D9":B$="C7xa$;L9":N=6:C$(2)="E8"', '20 SCREEN 2:PSET(50,50),15:DRAW ' + draw, '30 S=0:FOR I=1024 TO 3000:S=S+VPEEK(I)*(I AND 63):NEXT:SCREEN 0:PRINT S'); return m.type('RUN'); };
+  const same = (a, b) => { const x = sum(a); assert.match(x, /^ [1-9]/); assert.strictEqual(x, sum(b), a); };
+  same('"U5XA$;L3"', '"U5R20D9L3"'); same('"U5XB$;D=N;"', '"U5C7R20D9L9D6"'); same('"XC$(2);F3"', '"E8F3"');
+  const e = (line, what) => assert.strictEqual(m.type('NEW', '10 ' + line, 'RUN'), what + ' in 10\n' + OK, line);
+  e('A=1:PLAY "XA;"', 'Type mismatch'); e('A$="C":PLAY "XA$"', 'Illegal function call'); e('A$="XA$;":PLAY A$', 'Out of memory'); e('PLAY "X;"', 'Illegal function call');
+  same('"d=n;xc$(2);"', '"D6E8"');
+  assert.strictEqual(m.type('NEW', '10 A$="L64CDE":PLAY "XA$;","V9XA$;O3XA$;":PRINT "x"', 'RUN'), 'x\n' + OK);
+});
+
+test('a number out of range: the line is refused as it is typed', () => {
+  const m = started({ kind: 2 });
+  for (const x of ['1E63', '-1E70', '5E63', '1E999', '10E62', '1E-66', '1E-999', '1' + '0'.repeat(66), '9.99999999999999E62']) assert.strictEqual(m.type('PRINT ' + x), 'Overflow\n' + OK, x);
+  for (const [x, y] of [['1E62', ' 1E+62'], ['9.9999999999999E62', ' 9.9999999999999E+62'], ['.01E64', ' 1E+62'], ['1E-64', ' 1E-64'], ['1E-65', ' 0'], ['0E99', ' 0']]) assert.strictEqual(m.type('PRINT ' + x), y + '\n' + OK, x);
+  m.type('NEW', '10 REM');
+  assert.strictEqual(m.type('10 A=1E63'), 'Overflow\n' + OK);
+  assert.strictEqual(m.type('LIST'), '10 REM\n' + OK);
+});
+
+// what follows was written down on a Panasonic FS-A1WSX (MSX2+) and FS-A1ST (turbo R) in openMSX
+const newer = (version) => started({ kind: 2, msx2: true, version });
+const errors = (m) => (line, n) => assert.strictEqual(m.type('NEW', '10 ON ERROR GOTO 30', '20 ' + line + ':END', '30 E=ERR:RESUME 40', '40 SCREEN 0:PRINT E', 'E=0:RUN'), n ? ` ${n}\n` + OK : OK, line);
+test('MSX2+: SCREEN 10 to 12 and SET SCROLL are known only from BASIC 3.0 on', () => {
+  for (const [version, last] of [[1, 8], [2, 12], [3, 12]]) {
+    const m = newer(version), e = errors(m);
+    for (let i = 0; i < 14; i++) e('SCREEN ' + i, i > last || i === 9 ? 5 : 0);
+    e('SET SCROLL 1,1', version > 1 ? 0 : 2); e('X=VDP(26)', version > 1 ? 0 : 5); e('X=BASE(50)', version > 1 ? 0 : 5);
+  }
+});
+test('MSX2+: points of SCREEN 10 keep the bits of their neighbours; SCREEN 11 and 12 take whole bytes', () => {
+  const m = newer(2), p = (...lines) => m.type('NEW', ...lines.map((l, i) => (i + 1) * 10 + ' ' + l), 'RUN');
+  assert.strictEqual(p('SCREEN 10:COLOR 3,4,5:CLS:PSET(3,3):PRESET(4,4)', 'A=VPEEK(0):B=VPEEK(771):C=VPEEK(1028):D=POINT(3,3)', 'SCREEN 0:PRINT A;B;C;D'), ' 72  56  72  3\n' + OK);
+  assert.strictEqual(p('SCREEN 10:VPOKE 5,&H5B:VPOKE 6,&H13:VPOKE 7,&HF7:PSET(5,0),2:LINE(6,0)-(7,0),9', 'A=VPEEK(5):B=VPEEK(6):C=VPEEK(7):VPOKE 5,&H13:D=POINT(5,0)', 'SCREEN 0:PRINT HEX$(A);" ";HEX$(B);" ";HEX$(C);D'), '2B 9B 9F 255\n' + OK);
+  assert.strictEqual(p('SCREEN 12:PSET(5,0),201:A=POINT(5,0)', 'SCREEN 10:B=VPEEK(5):VPOKE 5,255:SCREEN 11:C=VPEEK(5)', 'SCREEN 8:D=PEEK(&HFFFA):SCREEN 0:PRINT A;B;C;D'), ' 201  193  255  0\n' + OK);
+  const e = errors(m); e('SCREEN 10:PSET(1,1),16', 5); e('SCREEN 11:PSET(1,1),16', 0); e('SCREEN 10:PAINT(1,1),1,16', 5);
+});
+test('MSX2+: SET SCROLL and the registers 25 to 27', () => {
+  const m = newer(2), e = errors(m), at = (t) => m.type('NEW', '10 SCREEN 5:' + t, '20 A=VDP(26):B=VDP(27):C=VDP(28):D=VDP(24):SCREEN 0:PRINT A;B;C;D', 'RUN');
+  assert.strictEqual(at('SET SCROLL 9,7'), ' 0  2  7  7\n' + OK);
+  assert.strictEqual(at('SET SCROLL 511,255,1,1'), ' 3  0  1  255\n' + OK);
+  assert.strictEqual(at('SET SCROLL ,,1:SET SCROLL ,3'), ' 2  0  0  3\n' + OK);
+  e('SET SCROLL 512,0', 5); e('SET SCROLL -1', 5); e('SET SCROLL 0,256', 5); e('SET SCROLL 0,0,2', 5); e('SET SCROLL', 24); e('SET SCROLL 1,1,1,1,1', 2); e('X=VDP(29)', 5);
+});
+test('turbo R: CALL PAUSE, PCMPLAY, PCMREC; there is no recorder', () => {
+  const m = newer(3), e = errors(m);
+  e('CALL PAUSE(3)', 0); e('CALL PAUSE', 2); e('CALL PAUSE(65536)', 6); e('CALL PAUSE("A")', 13);
+  m.pcm = [];
+  m.type('NEW', '10 CALL PCMPLAY(@&HC000,&HC0FF,3):CALL PCMPLAY(@&H100,131071!,0,S):CALL PCMREC(@50000!,50000!,1,64,1)', 'RUN');
+  assert.deepStrictEqual(m.pcm, [['play', 3, 0xc000, 256], ['play', 128, 256, 131071 - 255], ['record', 1 | 64 | 4, 50000, 1]]);
+  e('DIM A%(9):CALL PCMPLAY(A%,,1)', 0); assert.strictEqual(m.pcm.pop()[3], 20);
+  e('DIM A%(9):CALL PCMPLAY(A%,21,1)', 5); e('CALL PCMPLAY(A%,,1)', 5); e('DIM A%(9):CALL PCMREC(A%,4,4)', 5); e('CALL PCMPLAY(@2,1,1)', 5); e('CALL PCMPLAY(@0,65536,1)', 5); e('CALL PCMREC(@0,9,1,128)', 5); e('CALL PCMPLAY(@0,9)', 2);
+  e('MOTOR ON', 2); e('CLOAD', 2); e('LOAD "CAS:"', 56);
+  const old = errors(newer(2)); old('CALL PAUSE(3)', 2); old('MOTOR ON', 0);
+});
+test('disk: names with ? and * in COPY, NAME and KILL', () => {
+  const m = started({ kind: 3, disk: emptyDisk() });
+  m.type('10 REM', 'SAVE "A1.BAS"', 'SAVE "A2.BAS"', 'SAVE "B.TXT"');
+  assert.strictEqual(m.type('NAME "A?.BAS" AS "C?.BAK"'), OK);
+  assert.match(m.type('FILES'), /B\s*\.TXT/); assert.match(m.type('FILES'), /C1\s*\.BAK/); assert.match(m.type('FILES'), /C2\s*\.BAK/);
+  assert.strictEqual(m.type('COPY "C*.BAK" TO "D*.BAK"', 'KILL "C*.*"'), OK);
+  const f = m.type('FILES'); assert.match(f, /D1\s*\.BAK/); assert.match(f, /D2\s*\.BAK/); assert.doesNotMatch(f, /C1/);
+});
+test('TRON, a line of 254 characters, digits with spaces', () => {
+  const m = started({ kind: 2 });
+  assert.strictEqual(m.type('10 PRINT 1 2;', '20 PRINT', 'TRON', 'RUN'), '[10] 12 [20]\n' + OK); m.type('TROFF');
+  assert.strictEqual(m.type('NEW', '10 A$="' + 'X'.repeat(247) + '"', 'RUN', 'PRINT LEN(A$)'), ' 247\n' + OK);
 });

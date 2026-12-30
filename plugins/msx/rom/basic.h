@@ -39,7 +39,7 @@ signed char dcmp(void); void itod(int i); void utod(u16 u); u16 dmag(void); u8 d
 void dsin(void); void dcos(void); void dtan(void); void datn(void); void dexp(void); void dlog(void); void dsqr(void); void dpow(void); void drnd(void);
 void out(u8 c);
 void outs(const char *s);
-void text(void);
+void text(void); void noyjk(void);
 u8 *var(u8 create);
 extern u8 vt;
 #define SCRMOD B(0xFCAF)
@@ -102,9 +102,9 @@ void s_screen(void); void s_color(void); void s_put(void); void s_sprite(void); 
 int point(int x, int y);
 void grpout(u8 c);
 void vset(u16 ad); u8 vget(u16 ad); void vput(u16 ad, u8 v); void vcopy(u16 ad, const u8 *p, u16 n);
-extern u8 *mp, *me; u8 mch(void); int mnum(int def); /* the little languages of DRAW and PLAY: expr.c */
-void plinit(void); void getsprite(void);
-void vreg(u8 r, u8 v); void vdpset(void); void vdpget(void); void base(void); void baseset(void); void set2(void); void page(u8 d, u8 v); u8 get2(void); void copy2(void); u16 picrow(u8 get); u8 pictarget(u8 dir); void picsave(void); void picarr(void); void arrayof(void); extern u8 *pica; extern u16 picn; u8 arrname(void); void cls2(void); /* gfx2.c, sprite.c */
+extern u8 *mp, *me; extern u8 mgot; u8 mch(void); u8 mcmd(void); u8 mblank(void); int mnum(int def); /* the little languages of DRAW and PLAY: expr.c */
+u8 *macro(u8 *to); void varptr(void); void vchk(u16 ad); void plinit(void); void getsprite(void);
+void vreg(u8 r, u8 v); void vdpset(void); void vdpget(void); void base(void); void baseset(void); void set2(void); void page(u8 d, u8 v); u8 get2(void); void copy2(void); u16 picrow(u8 get); u8 pictarget(u8 dir); void picsave(void); void picarr(void); void arrayof(void); extern u8 *pica; extern u16 picn; u8 arrname(void); void cls2(void); u8 turbo(void); /* gfx2.c, sprite.c */
 /* file.c: in the third bank */
 #define RECBUF(n) (himem - ((u16)(n) << 8)) /* the record of file n for FIELD, GET and PUT */
 extern u8 fpeek, fend, loadr, onlytext, pcol, pfile;

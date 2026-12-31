@@ -348,9 +348,9 @@ class Panel {
       const startX = e.clientX;
       const start = h.parentElement.getBoundingClientRect().width;
       h.classList.add('drag');
-      // the name column keeps about 100 px: the other columns together may not take more than the rest
+      // the names keep their share of the panel (fitCols)
       const others = [...this.$head.querySelectorAll('[data-k]:not([data-k="name"])')].filter((c) => c.dataset.k !== k).reduce((s, c) => s + c.getBoundingClientRect().width, 0);
-      const room = this.$head.getBoundingClientRect().width - 110 - others;
+      const room = Math.max(COL_DEF[k], Math.floor(this.$list.clientWidth * 0.6 - others));
       const move = (ev) => { setColWidth(this, k, Math.min(start + (startX - ev.clientX), room)); };
       const up = () => { h.classList.remove('drag'); document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); };
       document.addEventListener('mousemove', move, true);
@@ -1348,6 +1348,13 @@ async function openRemoteArchive(p, it) {
   const rpath = remJoin(rem.path, it.name);
   const key = `${rem.id}|${rpath}|${it.size}|${it.mtime}`;
   let file = remoteArchives.get(key);
+  if ((!file || !(await api.stat(file)).exists) && rem.type !== 'phone' && it.size > 0) { // (a phone gives whole files only)
+    // only the list of the files is fetched; what is opened or copied later is fetched then (remotearc.js)
+    const r = await withProgress('Reading the archive', (id) => api.arcRemote({ id, conn: rem.id, path: rpath, name: it.name, size: it.size }));
+    if (r.cancelled) return;
+    if (r.error && r.holes) return msg('Archive', r.error);
+    if (r.file) remoteArchives.set(key, (file = r.file));
+  }
   if (!file || !(await api.stat(file)).exists) {
     const dir = await api.mkTemp();
     const res = await withProgress('Downloading archive', (jobId) =>
@@ -1361,6 +1368,8 @@ async function openRemoteArchive(p, it) {
   }
   return p.loadArc(file, '', { remote: { id: rem.id, name: rem.name, type: rem.type, path: rpath } });
 }
+
+api.onArcFetch(({ no, name }) => withProgress('Reading the archive', (id) => api.arcFetched({ id, no, name })));
 
 /** an archive inside an archive: a temporary copy opens like a folder (read-only); up goes back into the outer one. A game in it can start in its emulator */
 async function openInnerArchive(p, it) {
@@ -2438,6 +2447,8 @@ document.addEventListener('keydown', async (e) => {
   buildSplitter();
   applyLayout();
   applyColWidths();
+  const widths = new ResizeObserver((l) => { for (const x of l) applyColWidths(panels.find((p) => p.$list === x.target)); });
+  for (const p of panels) widths.observe(p.$list);
   // a saved folder that does not exist any more (deleted, a stick taken out): its nearest folder that does, else home - without an error box
   const nearest = async (d) => {
     for (let p = d; p; p = P.dirname(p)) {
@@ -2481,12 +2492,26 @@ async function openInPutty() {
 }
 
 // ---------------------------------------------------------------- column widths of the file lists (each panel has its own, kept in the settings)
-const COL_MIN = { ext: 28, size: 40, time: 70, attr: 30 };
+const COL_MIN = { ext: 40, size: 40, time: 70, attr: 30 }; // (ext: "mp4" must fit)
+const COL_DEF = api.platform === 'win32' ? { ext: 44, size: 98, time: 104, attr: 32 } : { ext: 50, size: 104, time: 136, attr: 52 }; // as in style.css
+/**
+ * The widths for a panel of this width. A column that was widened in a big window gives the space back in a small one, so that the names
+ * keep 40 % of the panel; the saved width stays and returns with the big window.
+ */
+function fitCols(saved, width) {
+  const w = {};
+  for (const k of Object.keys(COL_MIN)) w[k] = saved[k] ? Math.max(COL_MIN[k], saved[k]) : COL_DEF[k];
+  const extra = (k) => Math.max(0, w[k] - COL_DEF[k]), sum = (f) => Object.keys(w).reduce((a, k) => a + f(k), 0);
+  const over = width > 0 ? sum((k) => w[k]) - width * 0.6 : 0, spare = sum(extra);
+  if (over > 0 && spare > 0) { const part = Math.min(1, over / spare); for (const k of Object.keys(w)) w[k] = Math.floor(w[k] - extra(k) * part); }
+  return w;
+}
 function applyColWidths(p) {
   if (!p) { panels.forEach((q) => applyColWidths(q)); return; }
   const w = store.get('colw' + p.idx, {}) || {};
+  const fit = fitCols(w, p.$list.clientWidth);
   for (const k of Object.keys(COL_MIN)) {
-    if (w[k]) p.el.style.setProperty('--cw-' + k, w[k] + 'px');
+    if (w[k]) p.el.style.setProperty('--cw-' + k, fit[k] + 'px');
     else p.el.style.removeProperty('--cw-' + k);
   }
 }

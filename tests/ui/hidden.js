@@ -136,3 +136,12 @@ Module._load = function (id, ...rest) {
   if (!wrapped) wrapped = wrap(e);
   return wrapped;
 };
+
+// global.arcFetched() = how many bytes of the last archive opened on a server were fetched
+{
+  const { RemoteArc } = require('../../src/main/remotearc');
+  const list = RemoteArc.prototype.list;
+  let last = null;
+  RemoteArc.prototype.list = function (...a) { last = this; return list.apply(this, a); };
+  global.arcFetched = () => (last ? last.fetched : -1);
+}

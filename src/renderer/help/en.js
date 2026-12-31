@@ -79,7 +79,7 @@ HELP_TEXT.en = {
 <ul>
 <li><kbd>Alt+F5</kbd> <b>packs</b> the selected files (choose the format and the name; progress and cancel as for copying). <kbd>Alt+F9</kbd> <b>unpacks</b> the selected archives, or only the selected files of an archive that is open.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>tests</b> archives (checks that they are not damaged). Files menu: <b>Split File...</b> and <b>Combine Files...</b> (with the <code>.crc</code> file of Total Commander).</li>
-<li>An archive on a NAS or SSH server is downloaded to a temporary copy and opens read-only; files can be copied out of it. Copying directly between two archives is not supported yet: use a folder in between.</li>
+<li>An archive on a server (NAS, SSH, FTP, WebDAV, cloud) opens read-only, and only the list of its files is fetched: zip, 7z, rar, tar and cab open quickly even when they are huge. What you view or copy out of it is fetched then. tar.gz, tar.bz2 and tar.xz have no list and are downloaded whole. Copying directly between two archives is not supported yet: use a folder in between.</li>
 </ul>`,
     },
     {

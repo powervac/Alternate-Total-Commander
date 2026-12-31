@@ -146,6 +146,19 @@ async function list(archive) {
   return entries;
 }
 
+/** a 7z: which file is in which block, and how long the packed blocks are (they lie one after the other) */
+async function blocks(archive) {
+  const text = await run(['l', '-slt', '-ba', '-spd', '-sccUTF-8', pwArg(archive), archive]), files = [], sizes = new Map();
+  for (const part of text.split(/\r?\n\r?\n/)) {
+    const get = (k) => { const m = new RegExp('^' + k + ' = (.*)$', 'm').exec(part); return m ? m[1].trim() : ''; };
+    if (!get('Path')) continue;
+    const block = get('Block') === '' ? null : +get('Block');
+    files.push({ name: get('Path').replace(/\\/g, '/'), block });
+    if (block !== null) sizes.set(block, (sizes.get(block) || 0) + (+get('Packed Size') || 0));
+  }
+  return { files, blocks: sizes };
+}
+
 /** does the password open the archive? entry = the smallest encrypted file of the listing. A list of names can be read without the
  *  password (zip, 7z without encrypted names, most rar), so without this check a wrong one was found out only while copying. */
 async function checkPassword(archive, entry) {
@@ -286,4 +299,4 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
   }
 }
 
-module.exports = { checkPassword, isSevenArchive, isRar, list, extract, run, unpackAll, pack, setPassword, hasPassword, needsPassword };
+module.exports = { blocks, checkPassword, isSevenArchive, isRar, list, extract, run, unpackAll, pack, setPassword, hasPassword, needsPassword };

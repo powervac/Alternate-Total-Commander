@@ -7,6 +7,7 @@ const path = require('path');
 const assert = require('node:assert');
 const { _electron } = require('playwright-core');
 
+const looks = require('./looks.js');
 const ROOT = path.join(__dirname, '..', '..');
 const NOWHERE = 'http://127.0.0.1:9/'; // nothing listens there
 const WAIT = 10000;
@@ -206,6 +207,7 @@ class Commander {
     w.setDefaultTimeout(WAIT);
     w.on('pageerror', (e) => { if (!/after context was released/.test(e.message)) this.errors.push(e.message); });
     await w.locator('.dlg').waitFor();
+    this.errors.push(...(await w.evaluate(looks).catch(() => [])).map((x) => 'does not look right: ' + x)); // (gone already: nothing to see)
     return w;
   }
 

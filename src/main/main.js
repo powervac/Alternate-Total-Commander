@@ -840,14 +840,16 @@ ipcMain.handle('rar:find', () => findRar());
 // unpack a whole 7z / tar / tar.gz / gz / bz2 / xz / rar archive, and pack into 7z / tar / tar.gz / tar.bz2 / tar.xz / gz (7za, see sevenzip.js)
 ipcMain.handle('arc:unpack', async (e, { id, archive, destDir, overwrite, password }) => {
   const ctx = mkCtx(e, id);
-  ctx.total = 100;
   jobs.set(id, ctx);
   const hold = {};
-  ctx.abort = () => hold.kill && hold.kill();
   try {
     ctx.current = archive;
     ctx.curSrc = archive;
     ctx.curDst = destDir;
+    if (remoteArcs.has(archive)) await remoteArcs.get(archive).all(ctx);
+    ctx.done = 0;
+    ctx.total = 100;
+    ctx.abort = () => hold.kill && hold.kill();
     await sevenzip.unpackAll(archive, destDir, { overwrite, password, hold, cancelled: () => ctx.cancel, onPct: (v) => { ctx.done = v; ctx.tick(); } });
     ctx.tick(true);
     return { errors: ctx.cancel ? [] : ctx.errors, cancelled: ctx.cancel };
@@ -1193,6 +1195,7 @@ ipcMain.handle('zip:unpack', async (e, { id, archive, destDir, overwrite }) => {
   jobs.set(id, ctx);
   let z;
   try {
+    if (remoteArcs.has(archive)) { await remoteArcs.get(archive).all(ctx); ctx.done = ctx.total = 0; }
     const r = await listZip(archive);
     z = r.z;
     await fsp.mkdir(destDir, { recursive: true });
@@ -1214,9 +1217,57 @@ class NeedPassword extends Error { constructor() { super('the archive is protect
 /** read through 7za: 7z, tar, ... and also a zip whose password is known (yauzl cannot decrypt) */
 const viaSeven = (archive) => sevenzip.isSevenArchive(archive) || sevenzip.hasPassword(archive);
 ipcMain.handle('arc:setPassword', (_e, { archive, password }) => { sevenzip.setPassword(archive, password); zipCache.delete(archive); return true; });
+
+// ---- an archive on a server: only the parts that are needed are fetched (remotearc.js)
+const { RemoteArc, makeHoles } = require('./remotearc');
+const remoteArcs = new Map(); // the file with holes on this computer -> RemoteArc
+const arcDeps = {
+  zipEntries: async (f) => { const { z, entries } = await listZip(f); z.close(); return entries; },
+  names: async (f) => (await sevenzip.list(f)).map((x) => x.name),
+  blocks: (f) => sevenzip.blocks(f),
+};
+ipcMain.handle('arc:remote', async (e, { id, conn, path: rpath, name, size }) => {
+  const ctx = mkCtx(e, id);
+  jobs.set(id, ctx);
+  try {
+    nasGet(conn);
+    ctx.current = name;
+    const file = path.join(await ownTemp(), path.basename(name));
+    await makeHoles(file, size);
+    const ra = new RemoteArc({ open: (range) => nasGet(conn).openDownload(rpath, range), size, file, deps: arcDeps });
+    remoteArcs.set(file, ra);
+    await ra.list(ctx);
+    return { file };
+  } catch (err) {
+    return ctx.cancel ? { cancelled: true } : { error: err.message, holes: !/no files with holes/.test(err.message) };
+  } finally {
+    jobs.delete(id);
+  }
+});
+/** before files are taken out of an archive on a server. More than a moment's work: the page shows its progress window, where it can be stopped */
+const arcFetches = new Map();
+let arcFetchNo = 0;
+async function arcNeeds(archive, paths) {
+  const ra = remoteArcs.get(archive);
+  if (!ra) return;
+  await ra.list();
+  if ((await ra.cost(paths)) < 2 * 1024 * 1024 || !win || win.isDestroyed()) return ra.files(paths);
+  const no = ++arcFetchNo;
+  await new Promise((res, rej) => { arcFetches.set(no, { ra, paths, res, rej }); win.webContents.send('arc:fetch', { no, name: path.basename(paths[0] || archive) }); });
+}
+ipcMain.handle('arc:fetched', async (e, { id, no }) => {
+  const f = arcFetches.get(no), ctx = mkCtx(e, id);
+  arcFetches.delete(no);
+  if (!f) return {};
+  jobs.set(id, ctx);
+  try { ctx.current = f.paths[0]; await f.ra.files(f.paths, ctx); f.res(); } catch (err) { f.rej(ctx.cancel ? new Error('cancelled') : err); } finally { jobs.delete(id); }
+  return {};
+});
+
 async function zipIndex(archive) {
-  const st = await fsp.stat(archive);
-  const sig = st.mtimeMs + ':' + st.size;
+  const st = await fsp.stat(archive), ra = remoteArcs.get(archive);
+  if (ra) await ra.list();
+  const sig = ra ? 'remote' : st.mtimeMs + ':' + st.size;
   const c = zipCache.get(archive);
   if (c && c.sig === sig) return c.entries;
   if (viaSeven(archive)) {
@@ -1225,6 +1276,7 @@ async function zipIndex(archive) {
     if (!sevenzip.hasPassword(archive) && list.some((en) => en.enc)) throw new NeedPassword();
     if (locked.length) {
       const probe = locked.reduce((a, b) => (b.size < a.size ? b : a));
+      if (ra) await arcNeeds(archive, [probe.name]);
       if (!(await sevenzip.checkPassword(archive, probe.name))) throw new NeedPassword();
     }
     const norm = list.map((en) => ({ name: en.dir ? en.name + '/' : en.name, size: en.size, mtime: en.mtime }));
@@ -1298,6 +1350,12 @@ async function sevenExtract(ctx, archive, inner, names, destDir, rename, overwri
 ipcMain.handle('zip:extract', async (e, { id, archive, inner, names, destDir, rename, overwrite }) => {
   const ctx = mkCtx(e, id);
   jobs.set(id, ctx);
+  if (remoteArcs.has(archive)) {
+    try { ctx.current = path.basename(archive); await remoteArcs.get(archive).files(names.map((n) => (inner ? inner + '/' : '') + n), ctx); ctx.done = ctx.total = 0; } catch (err) {
+      jobs.delete(id);
+      return { errors: ctx.cancel ? [] : [err.message], cancelled: ctx.cancel, skipped: 0 };
+    }
+  }
   if (viaSeven(archive)) {
     try { await sevenExtract(ctx, archive, inner, names, destDir, rename, overwrite); } catch (err) { ctx.errors.push(err.message); }
     ctx.tick(true);
@@ -1335,6 +1393,7 @@ ipcMain.handle('zip:extract', async (e, { id, archive, inner, names, destDir, re
 
 /** extract one file of an archive into a fresh temp folder, returns its path (removed on quit) */
 async function extractToTemp(archive, inner, name) {
+  await arcNeeds(archive, [(inner ? inner + '/' : '') + name]);
   if (viaSeven(archive)) {
     const dir = await ownTemp();
     const want = (inner ? inner + '/' : '') + name;

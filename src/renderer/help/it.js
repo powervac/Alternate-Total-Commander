@@ -79,7 +79,7 @@ HELP_TEXT.it = {
 <ul>
 <li><kbd>Alt+F5</kbd> <b>comprime</b> i file selezionati (scegli formato e nome; avanzamento e annullamento come per la copia). <kbd>Alt+F9</kbd> <b>estrae</b> gli archivi selezionati, oppure solo i file selezionati di un archivio aperto.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>verifica</b> gli archivi (controlla che non siano danneggiati). Menu File: <b>Dividi file...</b> e <b>Unisci file...</b> (con il file <code>.crc</code> di Total Commander).</li>
-<li>Un archivio su un NAS o su un server SSH viene scaricato in una copia temporanea e si apre in sola lettura; se ne possono copiare i file. La copia diretta tra due archivi non è ancora supportata: usa una cartella intermedia.</li>
+<li>Un archivio su un server (NAS, SSH, FTP, WebDAV, cloud) si apre in sola lettura e viene scaricato solo l'elenco dei suoi file: zip, 7z, rar, tar e cab si aprono in fretta anche quando sono enormi. Ciò che visualizzi o copi viene scaricato in quel momento. tar.gz, tar.bz2 e tar.xz non hanno un elenco e vengono scaricati per intero. La copia diretta tra due archivi non è ancora supportata: usa una cartella intermedia.</li>
 </ul>`,
     },
     {

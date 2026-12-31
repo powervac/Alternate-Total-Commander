@@ -79,7 +79,7 @@ HELP_TEXT.de = {
 <ul>
 <li><kbd>Alt+F5</kbd> <b>packt</b> die markierten Dateien (Format und Name wählen; Fortschritt und Abbruch wie beim Kopieren). <kbd>Alt+F9</kbd> <b>entpackt</b> die markierten Archive oder nur die markierten Dateien eines geöffneten Archivs.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>prüft</b> Archive (ob sie unbeschädigt sind). Menü Dateien: <b>Datei teilen...</b> und <b>Dateien zusammenfügen...</b> (mit der <code>.crc</code>-Datei von Total Commander).</li>
-<li>Ein Archiv auf einem NAS- oder SSH-Server wird in eine temporäre Kopie geladen und schreibgeschützt geöffnet; Dateien lassen sich daraus kopieren. Das direkte Kopieren zwischen zwei Archiven wird noch nicht unterstützt: Nutzen Sie einen Ordner als Zwischenstation.</li>
+<li>Ein Archiv auf einem Server (NAS, SSH, FTP, WebDAV, Cloud) wird schreibgeschützt geöffnet, und nur die Liste seiner Dateien wird geladen: zip, 7z, rar, tar und cab öffnen sich schnell, auch wenn sie riesig sind. Was Sie daraus ansehen oder kopieren, wird erst dann geladen. tar.gz, tar.bz2 und tar.xz haben keine Liste und werden ganz geladen. Das direkte Kopieren zwischen zwei Archiven wird noch nicht unterstützt: Nutzen Sie einen Ordner als Zwischenstation.</li>
 </ul>`,
     },
     {

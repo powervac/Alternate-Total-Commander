@@ -17,11 +17,29 @@ const drag = async (s, dx, dy = 0, at = {}) => { const b = await loc(s).bounding
 
 test('columns: their width, sorting with a click; attributes and hidden files', async () => {
   await c.files({ 'b.txt': '1', 'a.zz': '333', 'c.aa': '22', d1: {}, d2: {} }); const w = () => get(() => store.get('colw0', {}));
-  await drag('#p0 .colhead [data-k=size] .rz', -30); assert.ok((await w()).size > 40); await drag('#p0 .colhead [data-k=ext] .rz', 400); assert.strictEqual((await w()).ext, 28); await loc('#p0 .colhead [data-k=size] .rz').dblclick(); assert.strictEqual((await w()).size, undefined); await get(() => { store.set('colw0', null); applyColWidths(); });
+  await drag('#p0 .colhead [data-k=size] .rz', -30); assert.ok((await w()).size > 40); await drag('#p0 .colhead [data-k=ext] .rz', 400); assert.strictEqual((await w()).ext, 40); await loc('#p0 .colhead [data-k=size] .rz').dblclick(); assert.strictEqual((await w()).size, undefined); await get(() => { store.set('colw0', null); applyColWidths(); });
   const files = async () => (await c.names(0)).filter((n) => !n.startsWith('['));
   for (const [k, want] of [['ext', ['c.aa', 'b.txt', 'a.zz']], ['ext', ['a.zz', 'b.txt', 'c.aa']], ['size', ['b.txt', 'c.aa', 'a.zz']], ['attr', ['a.zz', 'b.txt', 'c.aa']], ['name', ['a.zz', 'b.txt', 'c.aa']]]) { await loc(`#p0 .colhead [data-k=${k}]`).click({ position: { x: 14, y: 5 } }); assert.deepStrictEqual(await files(), want, k); }
   await get(() => { store.set('dirSort', 'name'); A().setSort('time'); A().setSort('nothing'); A().setSort('name'); store.set('dirSort', 'like'); }); assert.deepStrictEqual(await get(() => [{ up: true }, { mode: 0o755 }, { mode: 5 }, { ro: true, hidden: true }, { isDir: true }].map((x) => A().attrOf(x))), ['----', '755', '005', 'rah-', '----']);
   await get(() => { A().items[0].hidden = true; store.set('showHidden', false); A().rebuild(); }); assert.strictEqual((await c.names(0)).length, 5); await get(() => { store.set('showHidden', true); store.set('dirBrackets', false); A().rebuild(); }); assert.ok((await c.names(0)).includes('d1')); await get(() => { store.set('dirBrackets', true); A().refresh(); });
+});
+
+test('a column that was widened in a big window leaves room for the names in a small one', async () => {
+  await c.files({ 'a rather long name of a file.mp4': '1' }, {});
+  const at = async (w) => { await c.app.evaluate(({ BrowserWindow }, x) => { const b = BrowserWindow.getAllWindows().find((v) => !v.getParentWindow()); b.setSize(x, 700); }, w); await until('the width ' + w, () => get((x) => Math.abs(innerWidth - x) < 40, w)); };
+  const cols = () => get(() => [...document.querySelectorAll('#p0 .list .row')].at(-1).children).then(() => get(() => [...[...document.querySelectorAll('#p0 .list .row')].at(-1).children].map((x) => Math.round(x.getBoundingClientRect().width))));
+  const main = (f, x) => c.app.evaluate(({ BrowserWindow }, [g, y]) => { const b = BrowserWindow.getAllWindows().find((v) => !v.getParentWindow()); return g === 'get' ? b.getBounds() : b.setBounds(y); }, [f, x]);
+  const before = await main('get');
+  await at(1500); await get(() => { store.set('colw0', { ext: 28, size: 400 }); applyColWidths(); });
+  const list = () => get(() => panels[0].$list.clientWidth);
+  await at(900);
+  await until('room for the names', async () => (await cols())[0] >= (await list()) * 0.35);
+  assert.ok((await cols())[1] >= 40, 'an old saved width that cut "mp4" off');
+  assert.strictEqual(await get(() => store.get('colw0').size), 400, 'the saved width stays');
+  await at(1500); const wide = (await list()) * 0.6; await until('wide again', async () => (await cols())[2] > 300 || (await cols())[2] > wide * 0.5);
+  assert.deepStrictEqual(await get(() => [fitCols({}, 100), fitCols({ size: 300 }, 2000).size, fitCols({ size: 300 }, 0).size].map((x) => x.size || x)), [await get(() => COL_DEF.size), 300, 300]);
+  await get(() => { store.set('colw0', null); applyColWidths(); });
+  await main('set', before);
 });
 
 test('the mouse on the files: cursor, selection, double click, dragging out', async () => {

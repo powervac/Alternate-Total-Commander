@@ -79,7 +79,7 @@ HELP_TEXT.es = {
 <ul>
 <li><kbd>Alt+F5</kbd> <b>comprime</b> los archivos seleccionados (elija el formato y el nombre; progreso y cancelación como al copiar). <kbd>Alt+F9</kbd> <b>descomprime</b> los archivos comprimidos seleccionados, o solo los archivos seleccionados de uno abierto.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>prueba</b> los archivos comprimidos (comprueba que no estén dañados). Menú Archivos: <b>Dividir archivo...</b> y <b>Combinar archivos...</b> (con el archivo <code>.crc</code> de Total Commander).</li>
-<li>Un archivo comprimido de un servidor NAS o SSH se descarga a una copia temporal y se abre en solo lectura; se pueden copiar archivos desde él. Copiar directamente entre dos archivos comprimidos aún no es posible: use una carpeta intermedia.</li>
+<li>Un archivo comprimido de un servidor (NAS, SSH, FTP, WebDAV, nube) se abre en solo lectura y solo se descarga la lista de sus archivos: zip, 7z, rar, tar y cab se abren rápido aunque sean enormes. Lo que usted ve o copia de él se descarga en ese momento. tar.gz, tar.bz2 y tar.xz no tienen lista y se descargan enteros. Copiar directamente entre dos archivos comprimidos aún no es posible: use una carpeta intermedia.</li>
 </ul>`,
     },
     {

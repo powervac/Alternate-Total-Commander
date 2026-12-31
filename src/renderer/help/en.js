@@ -157,7 +157,7 @@ HELP_TEXT.en = {
 <p><b>Net > FTP / FTPS server...</b></p>
 <table>
 <tr><td>Host</td><td>the server name, optionally with a port: <code>ftp.example.com</code> or <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Security</td><td><b>FTP over TLS (explicit)</b> is the recommended one: port 21, the connection is upgraded to TLS. <b>Implicit TLS</b> is port 990. <b>Plain FTP</b> sends the password without encryption: use it only in a trusted network.</td></tr>
+<tr><td>Security</td><td><b>Automatic</b> finds out by itself what the server can do. Without encryption it connects only in your own network. <b>FTP over TLS (explicit)</b> is the recommended one: port 21, the connection is upgraded to TLS. <b>Implicit TLS</b> is port 990. <b>Plain FTP</b> sends the password without encryption: use it only in a trusted network.</td></tr>
 <tr><td>User, Password</td><td>or press <b>Anonymous login</b> (user <code>anonymous</code>, an e-mail style password).</td></tr>
 <tr><td>Remote folder</td><td>optional: the folder to open first, for example <code>/public_html</code></td></tr>
 <tr><td>Local folder</td><td>optional: the other panel goes to this folder when you connect.</td></tr>

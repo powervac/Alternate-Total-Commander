@@ -7,7 +7,12 @@
 const fs = require('fs');
 const path = require('path');
 const { PassThrough, Readable, Transform } = require('stream');
+const net = require('net');
+const dns = require('dns').promises;
 const ftp = require('basic-ftp');
+const dos = require('basic-ftp/dist/parseListDOS');
+const unix = require('basic-ftp/dist/parseListUnix');
+const mlsd = require('basic-ftp/dist/parseListMLSD');
 
 const posix = path.posix;
 
@@ -52,14 +57,15 @@ class Ftpfs {
     this.timer = null;
   }
 
-  /** opts: { host, port, user, pass, security: 'none' | 'explicit' | 'implicit', insecure, keep (seconds, 0 = off), cmds (array of FTP commands sent after the login), timeout (ms, default 30000) } */
+  /** opts: { host, port, user, pass, security: 'none' | 'explicit' | 'implicit' | 'auto' (found out, see _detect), insecure, keep (seconds, 0 = off), cmds (array of FTP commands sent after the login), timeout (ms, default 30000) } */
   async connect(opts) {
-    const { host, security } = opts;
+    const { host } = opts;
     if (!host) throw new Error('Enter the host name or address');
     this.opts = { ...opts, user: opts.user || 'anonymous', pass: opts.pass || (opts.user ? '' : 'anonymous@') };
     this.endpoint = `${host}${opts.port ? ':' + opts.port : ''}`;
-    this.base = `${security === 'none' ? 'ftp' : 'ftps'}://${this.opts.user}@${this.endpoint}`;
     try {
+      if (opts.security === 'auto') Object.assign(this.opts, await this._detect());
+      this.base = `${this.opts.security === 'none' ? 'ftp' : 'ftps'}://${this.opts.user}@${this.endpoint}`;
       this.client = await this._open();
       this.home = ((await this.client.pwd()) || '/').replace(/\\/g, '/');
       if (+opts.keep > 0) this.timer = setInterval(() => this._keepAlive(), Math.max(Ftpfs.MIN_KEEP_S, +opts.keep) * 1000);
@@ -70,10 +76,43 @@ class Ftpfs {
     return { home: this.home };
   }
 
+  /**
+   * "Automatic": which kind of FTP does the server speak? Asked without the name and the password. TLS on the usual port, then TLS on port 990.
+   * Without encryption, or with a certificate that nobody vouches for, only in the own network: on the internet somebody on the way could switch
+   * the encryption off and read the password, so there the user decides. Reconnecting uses what was found.
+   */
+  async _detect() {
+    const o = this.opts, own = await inOwnNetwork(o.host), port = +o.port || 0;
+    const ask = async (kind) => {
+      const c = new ftp.Client(Math.min(+o.timeout || 30000, 8000));
+      const tls = { rejectUnauthorized: !(o.insecure || own), servername: o.host };
+      let there = false;
+      try {
+        if (kind === 'implicit') { await c.connectImplicitTLS(o.host, port || 990, tls); return { ok: true }; }
+        await c.connect(o.host, port || 21);
+        there = true; // it greets as an FTP server
+        await c.useTLS({ ...tls, host: o.host });
+        return { ok: true };
+      } catch (e) { return { e, there }; } finally { c.close(); }
+    };
+    const found = (security) => ({ security, insecure: o.insecure || own });
+    const first = await ask('explicit');
+    if (first.ok) return found('explicit');
+    const untrusted = (r) => /self[- ]signed|unable to verify|CERT_|certificate/i.test(String(r.e && r.e.message) + (r.e && r.e.code));
+    if (untrusted(first) || /ENOTFOUND|EAI_AGAIN/.test(first.e.message)) throw first.e;
+    const second = await ask('implicit');
+    if (second.ok) return found('implicit');
+    if (untrusted(second)) throw second.e;
+    if (!first.there) throw first.e;
+    if (own) return found('none');
+    throw new Error('This server offers no encryption that is safe today. To connect all the same, choose "Plain FTP (not encrypted)": the password and the files then go over the internet openly.');
+  }
+
   async _open() {
     const o = this.opts;
     const c = new ftp.Client(+o.timeout > 0 ? +o.timeout : 30000);
     c.ftp.verbose = false;
+    c.parseList = parseListing;
     const secure = o.security === 'implicit' ? 'implicit' : o.security === 'none' ? false : true;
     try {
       await c.access({
@@ -134,7 +173,17 @@ class Ftpfs {
   // Every public operation is ONE job of the queue (the helpers _list, _exists ... work on the client of that job), so that an upload,
   // which looks, creates folders and then sends, cannot be interleaved with another operation that was asked in between.
   async _list(c, dir) {
-    const entries = await c.list(dir);
+    let entries;
+    try {
+      if (c.plainList) throw new ListingError('');
+      entries = await c.list(dir);
+    } catch (e) { // some old servers answer "LIST -a folder" with something else: go into the folder and ask without anything
+      if (!(e instanceof ListingError)) throw e;
+      const usual = c.availableListCommands;
+      await c.cd(dir);
+      c.availableListCommands = ['LIST'];
+      try { entries = await c.list(); c.plainList = true; } finally { c.availableListCommands = usual; }
+    }
     const out = [];
     for (const e of entries) {
       if (e.name === '.' || e.name === '..') continue;
@@ -298,8 +347,45 @@ function limitStream(length, onDone) {
   });
 }
 
+/** an address of the network at home or in the office (or of this computer) */
+function isPrivate(ip) {
+  const a = String(ip).toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+  return net.isIPv4(a) ? /^(10|127|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\./.test(a) : net.isIPv6(a) && /^(::1$|f[cd]|fe[89ab])/.test(a);
+}
+async function inOwnNetwork(host) {
+  const h = String(host).replace(/^\[|\]$/g, '');
+  try { return net.isIP(h) ? isPrivate(h) : (await dns.lookup(h, { all: true })).every((x) => isPrivate(x.address)); } catch { return false; }
+}
+
 Ftpfs.MIN_KEEP_S = 10; // the shortest keep-alive interval (tests lower it)
 Ftpfs.parseRawDate = parseRawDate;
+Ftpfs.parseListing = parseListing;
+
+class ListingError extends Error {}
+
+/** a line in the manner of "ls -l" that the library refuses: other signs in the rights, no number of links, no owner */
+const LOOSE = /^\s*([a-zA-Z-])[a-zA-Z-]{9}\S*\s+(?:.*?\s)??(\d+)\s+([^\s\d]\S*\s+\d{1,2}|\d{1,2}\s+[^\s\d]\S*|\d{4}-\d\d-\d\d)\s+(\d{4}|\d{1,2}:\d\d(?::\d\d)?)\s(.+)$/;
+function looseLine(line) {
+  const m = LOOSE.exec(line.slice(0, 2000));
+  if (!m || m[5] === '.' || m[5] === '..') return undefined;
+  const link = m[1] === 'l', f = new ftp.FileInfo(link ? m[5].split(' -> ')[0] : m[5]);
+  f.size = +m[2];
+  f.rawModifiedAt = m[3] + ' ' + m[4];
+  f.type = m[1] === 'd' ? ftp.FileType.Directory : link ? ftp.FileType.SymbolicLink : ftp.FileType.File;
+  return f;
+}
+
+/** The list of a folder. The library looks at the last line only and gives up when it does not know that one; here every line is looked at,
+ *  and lines that say nothing about a file (a heading, a message, the rest of a name with a line break) are left out. */
+function parseListing(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() && !/^total\b/.test(l) && !/^\S.*:$/.test(l));
+  const known = (p, l) => p.testLine(l) && (p !== mlsd || /^[^\s=]+=[^;]*;/.test(l)); // (the library takes a line with a space in front for MLSD)
+  const parser = [dos, unix, mlsd].find((p) => lines.some((l) => known(p, l)));
+  if (parser) return parser.transformList(lines.map((l) => (known(parser, l) ? parser.parseLine(l) : parser === unix ? looseLine(l) : undefined)).filter(Boolean));
+  const loose = lines.filter((l) => LOOSE.test(l.slice(0, 2000)));
+  if (loose.length || !lines.length) return loose.map(looseLine).filter(Boolean);
+  throw new ListingError(`The server sent a list of files that the program does not understand. It begins with:\n${lines[0].slice(0, 200)}`);
+}
 
 /** friendlier messages for the usual failures */
 function explain(e) {
@@ -314,4 +400,4 @@ function explain(e) {
   return e instanceof Error ? e : new Error(m);
 }
 
-module.exports = { Ftpfs, parseRawDate, explain, limitStream };
+module.exports = { isPrivate, Ftpfs, parseRawDate, parseListing, explain, limitStream };

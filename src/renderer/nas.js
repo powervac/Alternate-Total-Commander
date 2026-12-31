@@ -100,7 +100,7 @@ const DAV_VENDORS = {
 
 /** connect a record with a login that is already known (password / refresh token as plain text); also used by autoconnect.js */
 async function remoteConnect(kind, conn, secret, extra = {}) {
-  if (kind === 'ftp') return api.ftpConnect({ id: conn.id, host: conn.url, user: conn.user, pass: secret, security: conn.security || 'explicit', insecure: conn.insecure, keep: +conn.keep || 0, cmds: (conn.cmds || '').split(';') });
+  if (kind === 'ftp') return api.ftpConnect({ id: conn.id, host: conn.url, user: conn.user, pass: secret, security: conn.security || 'auto', insecure: conn.insecure, keep: +conn.keep || 0, cmds: (conn.cmds || '').split(';') });
   if (kind === 'webdav') return api.davConnect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, insecure: conn.insecure });
   if (kind === 's3') return api.s3Connect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, region: conn.region, bucket: conn.remoteDir, insecure: conn.insecure });
   if (kind === 'ssh') return api.sshConnect({ id: conn.id, host: conn.url.replace(/^ssh:\/\//i, ''), port: conn.port, user: conn.user, pass: conn.keyPath ? '' : secret, keyPath: conn.keyPath, passphrase: conn.keyPath ? secret : '' });
@@ -172,7 +172,7 @@ async function openConnections(selectId, kind, vendor) {
     (make ? row('webdav', `<span></span><div class="n-note">${esc(make.hint)}</div>`) : '') +
     row('nas ssh ftp webdav s3 dropbox gdrive onedrive', '<label>Name:</label><input class="n-name" spellcheck="false">') +
     row('nas ssh ftp webdav s3', `<label>${ssh || ftp ? 'Host:' : 'Address:'}</label><input class="n-url" spellcheck="false" placeholder="${ftp ? 'ftp.example.com  or  ftp.example.com:2121' : ssh ? 'server name or IP address' : s3 ? 'empty = Amazon; others: https://s3.eu-central-003.backblazeb2.com' : plain ? 'https://cloud.example.com/remote.php/dav/files/me/' : 'https://id.region.quickconnect.to  or  nas.local:5001'}">`) +
-    row('ftp', '<label>Security:</label><select class="n-sec"><option value="explicit">FTP over TLS (explicit, recommended)</option><option value="implicit">FTP over TLS (implicit, port 990)</option><option value="none">Plain FTP (not encrypted)</option></select>') +
+    row('ftp', '<label>Security:</label><select class="n-sec"><option value="auto">Automatic (finds out what the server can do)</option><option value="explicit">FTP over TLS (explicit, recommended)</option><option value="implicit">FTP over TLS (implicit, port 990)</option><option value="none">Plain FTP (not encrypted)</option></select>') +
     row('ssh', '<label>Port:</label><input class="n-port" spellcheck="false" placeholder="22">') +
     row('ssh', '<label>Open as:</label><select class="n-openas"><option value="files">Disk (file list) - Ctrl+O shows the console</option><option value="console">Console - Ctrl+O shows the file list</option></select>') +
     row('nas ssh ftp webdav s3', `<label>${s3 ? 'Access key ID:' : 'User:'}</label><input class="n-user" spellcheck="false" autocomplete="off">`) +
@@ -304,7 +304,7 @@ async function openConnections(selectId, kind, vendor) {
     if ($pass) { $pass.value = ''; $pass.placeholder = c.pw ? '(saved)' : ''; }
     if ($otp) $otp.value = '';
     if ($insecure) $insecure.checked = !!c.insecure;
-    if ($sec) $sec.value = c.security || 'explicit';
+    if ($sec) $sec.value = c.security || 'auto';
     if ($rdir) $rdir.value = c.remoteDir || '';
     $region.value = c.region || '';
     if ($ldir) $ldir.value = c.localDir || '';

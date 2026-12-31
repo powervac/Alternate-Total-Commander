@@ -157,7 +157,7 @@ HELP_TEXT.es = {
 <p><b>Red > Servidor FTP / FTPS...</b></p>
 <table>
 <tr><td>Host</td><td>el nombre del servidor, opcionalmente con puerto: <code>ftp.example.com</code> o <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Seguridad</td><td><b>FTP sobre TLS (explícito)</b> es el recomendado: puerto 21, la conexión se eleva a TLS. <b>TLS implícito</b> es el puerto 990. <b>FTP simple</b> envía la contraseña sin cifrar: úselo solo en una red de confianza.</td></tr>
+<tr><td>Seguridad</td><td><b>Automático</b> averigua por sí solo qué ofrece el servidor. Sin cifrado solo conecta así en su propia red. <b>FTP sobre TLS (explícito)</b> es el recomendado: puerto 21, la conexión se eleva a TLS. <b>TLS implícito</b> es el puerto 990. <b>FTP simple</b> envía la contraseña sin cifrar: úselo solo en una red de confianza.</td></tr>
 <tr><td>Usuario, Contraseña</td><td>o pulse <b>Acceso anónimo</b> (usuario <code>anonymous</code>, una contraseña con forma de correo electrónico).</td></tr>
 <tr><td>Carpeta remota</td><td>opcional: la carpeta que se abre primero, por ejemplo <code>/public_html</code></td></tr>
 <tr><td>Carpeta local</td><td>opcional: el otro panel va a esta carpeta al conectar.</td></tr>

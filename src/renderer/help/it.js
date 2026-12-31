@@ -157,7 +157,7 @@ HELP_TEXT.it = {
 <p><b>Rete > Server FTP / FTPS...</b></p>
 <table>
 <tr><td>Host</td><td>il nome del server, eventualmente con la porta: <code>ftp.example.com</code> o <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Sicurezza</td><td><b>FTP su TLS (esplicito)</b> è quello consigliato: porta 21, la connessione passa a TLS. Il <b>TLS implicito</b> usa la porta 990. L'<b>FTP semplice</b> invia la password senza cifratura: usalo solo in una rete fidata.</td></tr>
+<tr><td>Sicurezza</td><td><b>Automatico</b> scopre da solo cosa offre il server. Senza cifratura si connette così solo nella tua rete. <b>FTP su TLS (esplicito)</b> è quello consigliato: porta 21, la connessione passa a TLS. Il <b>TLS implicito</b> usa la porta 990. L'<b>FTP semplice</b> invia la password senza cifratura: usalo solo in una rete fidata.</td></tr>
 <tr><td>Utente, Password</td><td>oppure premi <b>Accesso anonimo</b> (utente <code>anonymous</code>, password in forma di indirizzo e-mail).</td></tr>
 <tr><td>Cartella remota</td><td>facoltativa: la cartella da aprire per prima, per esempio <code>/public_html</code></td></tr>
 <tr><td>Cartella locale</td><td>facoltativa: alla connessione l'altro pannello va in questa cartella.</td></tr>

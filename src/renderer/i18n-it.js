@@ -395,6 +395,7 @@ const I18N_IT = {
   'FTP / FTPS server': 'Server FTP / FTPS',
   'WebDAV server': 'Server WebDAV',
   'Security:': 'Sicurezza:',
+  'Automatic (finds out what the server can do)': 'Automatico (scopre cosa offre il server)',
   'FTP over TLS (explicit, recommended)': 'FTP su TLS (esplicito, consigliato)',
   'FTP over TLS (implicit, port 990)': 'FTP su TLS (implicito, porta 990)',
   'Plain FTP (not encrypted)': 'FTP semplice (non cifrato)',

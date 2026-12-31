@@ -157,7 +157,7 @@ HELP_TEXT.pt = {
 <p><b>Rede > Servidor FTP / FTPS...</b></p>
 <table>
 <tr><td>Host</td><td>o nome do servidor, opcionalmente com porta: <code>ftp.example.com</code> ou <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Segurança</td><td><b>FTP sobre TLS (explícito)</b> é o recomendado: porta 21, a conexão é elevada para TLS. <b>TLS implícito</b> é a porta 990. <b>FTP simples</b> envia a senha sem criptografia: use apenas em uma rede confiável.</td></tr>
+<tr><td>Segurança</td><td><b>Automático</b> descobre sozinho o que o servidor oferece. Sem criptografia, só conecta assim na sua própria rede. <b>FTP sobre TLS (explícito)</b> é o recomendado: porta 21, a conexão é elevada para TLS. <b>TLS implícito</b> é a porta 990. <b>FTP simples</b> envia a senha sem criptografia: use apenas em uma rede confiável.</td></tr>
 <tr><td>Usuário, Senha</td><td>ou pressione <b>Login anônimo</b> (usuário <code>anonymous</code>, uma senha no formato de e-mail).</td></tr>
 <tr><td>Pasta remota</td><td>opcional: a pasta a abrir primeiro, por exemplo <code>/public_html</code></td></tr>
 <tr><td>Pasta local</td><td>opcional: o outro painel vai para esta pasta quando você conecta.</td></tr>

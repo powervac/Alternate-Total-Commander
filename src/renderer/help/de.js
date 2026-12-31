@@ -157,7 +157,7 @@ HELP_TEXT.de = {
 <p><b>Netz > FTP- / FTPS-Server...</b></p>
 <table>
 <tr><td>Host</td><td>der Servername, wahlweise mit Port: <code>ftp.example.com</code> oder <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Sicherheit</td><td><b>FTP über TLS (explizit)</b> wird empfohlen: Port 21, die Verbindung wird auf TLS umgestellt. <b>Implizites TLS</b> ist Port 990. <b>Einfaches FTP</b> sendet das Passwort unverschlüsselt: nur in einem vertrauenswürdigen Netz verwenden.</td></tr>
+<tr><td>Sicherheit</td><td><b>Automatisch</b> findet selbst heraus, was der Server kann. Ohne Verschlüsselung verbindet es sich so nur im eigenen Netz. <b>FTP über TLS (explizit)</b> wird empfohlen: Port 21, die Verbindung wird auf TLS umgestellt. <b>Implizites TLS</b> ist Port 990. <b>Einfaches FTP</b> sendet das Passwort unverschlüsselt: nur in einem vertrauenswürdigen Netz verwenden.</td></tr>
 <tr><td>Benutzer, Passwort</td><td>oder <b>Anonyme Anmeldung</b> drücken (Benutzer <code>anonymous</code>, ein Passwort in Form einer E-Mail-Adresse).</td></tr>
 <tr><td>Remote-Ordner</td><td>optional: der Ordner, der zuerst geöffnet wird, zum Beispiel <code>/public_html</code></td></tr>
 <tr><td>Lokaler Ordner</td><td>optional: Das andere Panel wechselt beim Verbinden in diesen Ordner.</td></tr>

@@ -157,7 +157,7 @@ HELP_TEXT.pl = {
 <p><b>Sieć > Serwer FTP / FTPS...</b></p>
 <table>
 <tr><td>Host</td><td>nazwa serwera, opcjonalnie z portem: <code>ftp.example.com</code> lub <code>ftp.example.com:2121</code></td></tr>
-<tr><td>Zabezpieczenia</td><td><b>FTP przez TLS (jawny)</b> jest zalecany: port 21, połączenie jest przełączane na TLS. <b>Niejawny TLS</b> to port 990. <b>Zwykły FTP</b> wysyła hasło bez szyfrowania: używaj go tylko w zaufanej sieci.</td></tr>
+<tr><td>Zabezpieczenia</td><td><b>Automatycznie</b>: program sam sprawdza, co potrafi serwer. Bez szyfrowania łączy się tak tylko we własnej sieci. <b>FTP przez TLS (jawny)</b> jest zalecany: port 21, połączenie jest przełączane na TLS. <b>Niejawny TLS</b> to port 990. <b>Zwykły FTP</b> wysyła hasło bez szyfrowania: używaj go tylko w zaufanej sieci.</td></tr>
 <tr><td>Użytkownik, Hasło</td><td>albo naciśnij <b>Logowanie anonimowe</b> (użytkownik <code>anonymous</code>, hasło w postaci adresu e-mail).</td></tr>
 <tr><td>Folder zdalny</td><td>opcjonalnie: folder otwierany jako pierwszy, na przykład <code>/public_html</code></td></tr>
 <tr><td>Folder lokalny</td><td>opcjonalnie: drugi panel po połączeniu przechodzi do tego folderu.</td></tr>

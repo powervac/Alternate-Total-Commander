@@ -171,7 +171,7 @@ async function openConnections(selectId, kind, vendor) {
     '<div class="nas-form">' + hero +
     (make ? row('webdav', `<span></span><div class="n-note">${esc(make.hint)}</div>`) : '') +
     row('nas ssh ftp webdav s3 dropbox gdrive onedrive', '<label>Name:</label><input class="n-name" spellcheck="false">') +
-    row('nas ssh ftp webdav s3', `<label>${ssh || ftp ? 'Host:' : 'Address:'}</label><input class="n-url" spellcheck="false" placeholder="${ftp ? 'ftp.example.com  or  ftp.example.com:2121' : ssh ? 'server name or IP address' : s3 ? 'empty = Amazon; others: https://s3.eu-central-003.backblazeb2.com' : plain ? 'https://cloud.example.com/remote.php/dav/files/me/' : 'https://id.region.quickconnect.to  or  nas.local:5001'}">`) +
+    row('nas ssh ftp webdav s3', `<label>${ssh || ftp ? 'Host:' : 'Address:'}</label><input class="n-url" spellcheck="false" placeholder="${ftp ? 'ftp.example.com  or  ftp.example.com:2121' : ssh ? 'server name or IP address' : s3 ? 'empty = Amazon; others: https://s3.eu-central-003.backblazeb2.com' : plain ? '192.168.1.10  or  https://cloud.example.com/remote.php/dav/files/me/' : 'https://id.region.quickconnect.to  or  nas.local:5001'}">`) +
     row('ftp', '<label>Security:</label><select class="n-sec"><option value="auto">Automatic (finds out what the server can do)</option><option value="explicit">FTP over TLS (explicit, recommended)</option><option value="implicit">FTP over TLS (implicit, port 990)</option><option value="none">Plain FTP (not encrypted)</option></select>') +
     row('ssh', '<label>Port:</label><input class="n-port" spellcheck="false" placeholder="22">') +
     row('ssh', '<label>Open as:</label><select class="n-openas"><option value="files">Disk (file list) - Ctrl+O shows the console</option><option value="console">Console - Ctrl+O shows the file list</option></select>') +
@@ -469,6 +469,7 @@ async function openConnections(selectId, kind, vendor) {
       return;
     }
     if (cloud && res.account) conn.account = res.account; // the account this connection signed in with (shown in the drive list)
+    if (kind === 'webdav' && res.url && res.url !== conn.url.replace(/\/*$/, '/')) { conn.url = res.url; conn.insecure = !!res.insecure; } // only the server was typed: keep the full address that was found
     await persist(conn, secret);
     if (typeof autoResume === 'function') autoResume(conn.id);
     closed = true;

@@ -54,8 +54,13 @@ describe('DAV connect', () => {
     assert.equal(s.log.at(-1).url, '/remote.php/dav/files/me/docs/');
   });
 
-  it('DAV-C3 an address without a scheme is tried as https; a plain http server then explains itself', async () => {
-    await rejects(new Davfs().connect({ url: `127.0.0.1:${s.port}/remote.php/dav/files/me/`, user: 'test', pass: 'secret' }), /does not speak HTTPS.*http:\/\//);
+  it('DAV-C3 an address without a scheme: on the internet only https is tried; a plain http server then explains itself', async () => {
+    const dns = require('dns').promises, real = dns.lookup;
+    dns.lookup = async () => [{ address: '93.184.216.34' }];
+    try {
+    await rejects(new Davfs().connect({ url: `localhost:${s.port}/remote.php/dav/files/me/`, user: 'test', pass: 'secret' }), /does not speak HTTPS.*http:\/\//);
+    } finally { dns.lookup = real; }
+    assert.equal(s.log.length, 0, 'nothing was asked without encryption');
   });
 
   it('DAV-C4 an invalid address is refused before any request', async () => {

@@ -35,13 +35,23 @@ const iconCache = new Map(); // key -> dataURL | Promise
 function iconKey(name, ext) {
   return UNIQUE_ICON_EXT.has(ext.toLowerCase()) ? 'f:' + name : 'e:' + ext.toLowerCase();
 }
-function requestIcon(key, fullPath) {
+/**
+ * the icon for one file of a panel. On a server and inside an archive the system cannot look at the file itself, but the kind is enough:
+ * it gives the icon of "x.mkv" without such a file
+ */
+function iconOf(panel, it, ext, big) {
+  const here = !panel.arc && !panel.rem && !it.srv, name = here ? it.name : 'x' + (/^[\p{L}\p{N}_~!#$+-]{1,20}$/u.test(ext) ? '.' + ext : '');
+  const key = (big ? 'big ' : '') + (here ? iconKey(it.name, ext) : 'e:' + (name === 'x' ? '' : ext.toLowerCase()));
+  requestIcon(key, here ? P.join(panel.dir, name) : name, { big: !!big, arc: isArc(name) });
+  return [key, iconCache.get(key) || FILE_ICON];
+}
+function requestIcon(key, fullPath, opts) {
   if (iconCache.has(key)) return;
   iconCache.set(key, null);
-  api.icon(fullPath).then((url) => {
+  api.icon(fullPath, opts).then((url) => {
     if (!url) return;
     iconCache.set(key, url);
-    document.querySelectorAll('img.ic').forEach((img) => {
+    document.querySelectorAll('img[data-ik]').forEach((img) => {
       if (img.dataset.ik === key) img.src = url;
     });
   });
@@ -71,7 +81,7 @@ function thumbPump() {
       if (url && job.cell.isConnected && job.panel.view[+job.cell.dataset.i] === job.it) {
         const img = job.cell.querySelector('img.th');
         const box = job.cell.querySelector('.th-box');
-        if (img) { img.src = url; if (box) box.classList.add('real'); }
+        if (img) { delete img.dataset.ik; img.src = url; if (box) box.classList.add('real'); }
       }
       thumbPump();
     };
@@ -807,10 +817,10 @@ class Panel {
     const cells = [];
     this.view.forEach((it, i) => {
       const [base, ext] = it.isDir ? [it.name, ''] : splitExt(it.name);
-      const src = it.up ? UP_ICON : it.isDir ? FOLDER_ICON : FILE_ICON;
+      const [ik, src] = it.up ? ['', UP_ICON] : it.isDir ? ['', FOLDER_ICON] : iconOf(this, it, ext, true);
       const cls = `row thumb${this.sel.has(it.name) ? ' sel' : ''}${i === this.cursor ? ' cur' : ''}`;
       cells.push(
-        `<div class="${cls}" data-i="${i}" title="${esc(it.name)}"><div class="th-box${it.isDir || it.up ? ' icon' : ''}"><img class="th" src="${src}"></div>` +
+        `<div class="${cls}" data-i="${i}" title="${esc(it.name)}"><div class="th-box${it.isDir || it.up ? ' icon' : ''}"><img class="th"${ik ? ` data-ik="${esc(ik)}"` : ''} src="${src}"></div>` +
         `<div class="th-name"><span class="n">${esc(it.up ? '[..]' : it.isDir ? '[' + base + ']' : base)}</span><span class="e">${esc(ext)}</span></div></div>`
       );
     });
@@ -853,9 +863,7 @@ class Panel {
       if (it.up) src = UP_ICON;
       else if (it.isDir) src = FOLDER_ICON;
       else {
-        ik = iconKey(it.name, ext);
-        src = iconCache.get(ik) || FILE_ICON;
-        if (!iconCache.has(ik) && !this.arc && !this.rem) requestIcon(ik, P.join(this.dir, it.name));
+        [ik, src] = iconOf(this, it, ext);
       }
       if (this.list && this.list.groups && !it.up) {
         const cut = Math.max(it.name.lastIndexOf('/'), it.name.lastIndexOf(P.sep)) + 1;

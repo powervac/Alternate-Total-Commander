@@ -20,6 +20,7 @@ class MockDav {
     this.auth = opts.auth || 'none';
     this.xml = opts.xml || 'd';
     this.href = opts.href || 'path';
+    this.outside = opts.outside || 0; // the status for every address outside the DAV root (0: it is served all the same)
     this.noRange = !!opts.noRange;
     this.tls = opts.tls || null; // { key, cert } for HTTPS
     this.qop = opts.qop !== false; // Digest with qop=auth (false: the old RFC 2069 form)
@@ -103,6 +104,7 @@ class MockDav {
     const body = await this._body(req);
     const p = this._path(req);
     this.log.push({ method: req.method, path: p, url: req.url, headers: req.headers, body });
+    if (this.outside && this.base && !req.url.startsWith(this.base + '/')) { res.writeHead(this.outside); return res.end(); }
     if (!this._authorized(req)) return this._challenge(res);
     for (const h of this.hooks) {
       if (h.method === req.method && h.times > 0) { h.times--; if (h.fn(req, res, { path: p, body, server: this })) return; }

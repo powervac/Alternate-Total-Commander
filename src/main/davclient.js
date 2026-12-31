@@ -9,10 +9,14 @@ const crypto = require('crypto');
 const path = require('path');
 
 const { errorText } = require('./errortext');
+const { inOwnNetwork } = require('./ownnet');
 
 const posix = path.posix;
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 const decodeXml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&');
+
+/** where servers keep their WebDAV folder: the root, Nextcloud and ownCloud, many others, network disks of D-Link */
+const FOLDERS = ['/', '/remote.php/dav/files/{user}/', '/remote.php/webdav/', '/webdav/', '/webdav/Volume_1/', '/dav/'];
 
 class Davfs {
   constructor() {
@@ -21,29 +25,96 @@ class Davfs {
     this.digest = null; // { realm, nonce, qop, opaque, nc }
   }
 
-  /** opts: { url, user, pass, insecure, timeout (ms, default 60000) } ; url = https://host[:port]/path/to/dav/ */
+  /**
+   * opts: { url, user, pass, insecure, timeout (ms, default 60000) } ; url = https://host[:port]/path/to/dav/
+   * The name or the number of the server is enough in most cases: the kind of connection and the folder are found out then.
+   */
   async connect(opts) {
+    const raw = String(opts.url || '').trim(), typed = /^https?:\/\//i.test(raw);
     let u;
-    try { u = new URL(/^https?:\/\//i.test(opts.url || '') ? opts.url : 'https://' + (opts.url || '')); } catch { throw new Error('The address is not valid. Example: https://cloud.example.com/remote.php/dav/files/me/'); }
-    this.u = u;
-    this.base = u.origin + u.pathname.replace(/\/+$/, '');
-    this.basePath = u.pathname.replace(/\/+$/, ''); // '' for the root of the server
+    try { u = new URL(typed ? raw : 'https://' + raw); } catch { throw new Error('The address is not valid. Example: https://cloud.example.com/remote.php/dav/files/me/'); }
     this.user = opts.user || '';
     this.pass = opts.pass || '';
     this.insecure = !!opts.insecure;
     this.timeoutMs = +opts.timeout > 0 ? +opts.timeout : 60000;
-    this.endpoint = u.host;
+    this._at(u);
     try {
-      const r = await this._request('PROPFIND', '/', { headers: { Depth: '0', 'Content-Type': 'application/xml' }, body: PROPFIND_BODY });
-      r.res.resume(); // only the status is needed
-      if (r.status === 401) throw new Error('Login failed: wrong user name or password.');
-      if (r.status === 404) throw new Error('The address was not found on the server (404). Check the path of the WebDAV folder.');
-      if (r.status === 405 || r.status === 501) throw new Error('This address does not speak WebDAV (the server refused PROPFIND).');
-      if (r.status >= 400) throw new Error(`The server answered ${r.status} ${r.res.statusMessage || ''}`.trim());
+      if (!typed) await this._detect(u, raw);
+      else {
+        const e = this._refusal(await this._look());
+        if (e && (e.status === 401 || u.pathname !== '/' || !(await this._folder(u, FOLDERS.slice(1))))) { this._at(u); throw e; }
+      }
     } catch (e) {
       throw explain(e);
     }
     return { home: '/' };
+  }
+
+  /** the address everything goes to from now on */
+  _at(u) {
+    this.u = u;
+    this.basePath = u.pathname.replace(/\/+$/, ''); // '' for the root of the server
+    this.base = u.origin + this.basePath;
+    this.endpoint = u.host;
+    this.digest = null;
+  }
+
+  /** is a WebDAV folder there? -> the answer; only its status is needed */
+  async _look() {
+    const r = await this._request('PROPFIND', '/', { headers: { Depth: '0', 'Content-Type': 'application/xml' }, body: PROPFIND_BODY });
+    r.res.resume();
+    return r;
+  }
+
+  _refusal(r) {
+    const e = r.status === 401 ? 'Login failed: wrong user name or password.'
+      : r.status === 404 ? 'The address was not found on the server (404). Check the path of the WebDAV folder.'
+        : r.status === 405 || r.status === 501 ? 'This address does not speak WebDAV (the server refused PROPFIND).'
+          : r.status >= 400 ? `The server answered ${r.status} ${r.res.statusMessage || ''}`.trim() : '';
+    return e ? Object.assign(new Error(e), { status: r.status }) : null;
+  }
+
+  /** the same question without the name and the password, and without waiting long -> the status, 0 = the server leads somewhere else */
+  async _ask(u) {
+    const { user, timeoutMs } = this;
+    this._at(u);
+    this.user = '';
+    this.timeoutMs = Math.min(timeoutMs, 6000);
+    try { const r = await this._look(); return r.url.href.replace(/\/+$/, '') === u.href.replace(/\/+$/, '') ? r.status : 0; } finally { this.user = user; this.timeoutMs = timeoutMs; }
+  }
+
+  /** the first of these folders that speaks WebDAV and lets the user in; the password goes only to a folder that asks for it */
+  async _folder(u, folders) {
+    for (const f of folders) {
+      const at = new URL(f === null ? u.href : f.replace('{user}', encodeURIComponent(this.user)), u);
+      if (f && f.includes('{user}') && !this.user) continue;
+      const status = await this._ask(at).catch(() => 0);
+      if (status !== 207 && status !== 401) continue;
+      const e = this._refusal(await this._look());
+      if (!e) return true;
+      if (e.status === 401) throw e;
+    }
+    return false;
+  }
+
+  /**
+   * No http:// or https:// was typed. HTTPS first, also on the port that a NAS uses for WebDAV. Without encryption, or with a certificate that
+   * nobody vouches for, only in the own network: elsewhere the user has to type http:// or tick the box.
+   */
+  async _detect(u, raw) {
+    const own = await inOwnNetwork(u.hostname), port = /^(\[[^\]]*\]|[^/:]*):\d/.test(raw);
+    this.insecure = this.insecure || own;
+    const to = (scheme, p) => { const x = new URL(`${scheme}://${raw}`); if (p) x.port = p; return x; };
+    const all = [to('https'), ...(port ? [] : [to('https', 5006)]), ...(own ? [to('http'), ...(port ? [] : [to('http', 5005)])] : [])];
+    const there = await Promise.all(all.map(async (x) => {
+      const c = Object.assign(new Davfs(), { user: '', insecure: this.insecure, timeoutMs: this.timeoutMs });
+      return c._ask(x).then(() => null, (e) => e);
+    }));
+    const alive = all.filter((_x, i) => !there[i]);
+    if (!alive.length) throw there.find((e) => !/ECONNREFUSED/.test(errorText(e))) || there[0];
+    for (const x of alive) if (await this._folder(x, u.pathname === '/' ? FOLDERS : [null])) return;
+    this._at(alive[0]);
+    throw new Error('The server answers, but no WebDAV folder was found there. Enter the full address, for example https://cloud.example.com/remote.php/dav/files/me/, and check that WebDAV is switched on.');
   }
 
   // ------------------------------------------------------------ HTTP

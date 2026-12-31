@@ -166,7 +166,7 @@ HELP_TEXT.de = {
 </table>
 <p>„Nicht vertrauenswürdiges Zertifikat zulassen“ ist für einen Server mit selbstsigniertem TLS-Zertifikat. Das Programm verwendet den passiven Modus (der durch Router und Firewalls funktioniert).</p>
 <h3>WebDAV</h3>
-<p><b>Netz > WebDAV-Server...</b> erwartet die vollständige Adresse des WebDAV-Ordners: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box und andere. Die Anmeldung kann Basic oder Digest sein; ein leerer Benutzer verbindet ohne Anmeldung. Eine Weiterleitung auf einen anderen Server nimmt Ihr Passwort nicht mit.</p>
+<p><b>Netz > WebDAV-Server...</b> erwartet die vollständige Adresse des WebDAV-Ordners: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box und andere. Die Anmeldung kann Basic oder Digest sein; ein leerer Benutzer verbindet ohne Anmeldung. Eine Weiterleitung auf einen anderen Server nimmt Ihr Passwort nicht mit. Meist genügt der Name oder die Nummer des Servers (<code>192.168.1.10</code>): Das Programm findet den Ordner und trägt die vollständige Adresse in die Verbindung ein. Ohne Verschlüsselung tut es das nur im eigenen Netz.</p>
 <h3>QNAP, UGREEN</h3>
 <p><b>Netz > QNAP NAS...</b>, <b>Netz > UGREEN NAS...</b> verbinden sich per WebDAV mit diesen NAS. Das Fenster sagt, wo es eingeschaltet wird, und hat eine eigene Verbindungsliste.</p>
 <ul>

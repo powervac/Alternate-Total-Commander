@@ -166,7 +166,7 @@ HELP_TEXT.it = {
 </table>
 <p>"Consenti un certificato non attendibile" serve per un server con certificato TLS autofirmato. Il programma usa la modalità passiva (quella che funziona attraverso router e firewall).</p>
 <h3>WebDAV</h3>
-<p><b>Rete > Server WebDAV...</b> richiede l'indirizzo completo della cartella WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box e altri. L'accesso può essere Basic o Digest; con l'utente vuoto ci si collega senza accesso. Un reindirizzamento verso un altro server non porta con sé la password.</p>
+<p><b>Rete > Server WebDAV...</b> richiede l'indirizzo completo della cartella WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box e altri. L'accesso può essere Basic o Digest; con l'utente vuoto ci si collega senza accesso. Un reindirizzamento verso un altro server non porta con sé la password. Di solito basta il nome o il numero del server (<code>192.168.1.10</code>): il programma trova la cartella e scrive l'indirizzo completo nella connessione. Senza cifratura lo fa solo nella tua rete.</p>
 <h3>QNAP, UGREEN</h3>
 <p><b>Rete > QNAP NAS...</b>, <b>Rete > UGREEN NAS...</b> si collegano a questi NAS tramite WebDAV. La finestra indica dove attivarlo e ha un proprio elenco di connessioni.</p>
 <ul>

@@ -166,7 +166,7 @@ HELP_TEXT.pl = {
 </table>
 <p>„Zezwól na niezaufany certyfikat” jest dla serwera z samopodpisanym certyfikatem TLS. Program używa trybu pasywnego (takiego, który działa przez routery i zapory).</p>
 <h3>WebDAV</h3>
-<p><b>Sieć > Serwer WebDAV...</b> przyjmuje pełny adres folderu WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAZWA/</code>, Synology, Apache, nginx, IIS, Box i inne. Logowanie może być Basic lub Digest; pusty użytkownik oznacza połączenie bez logowania. Przekierowanie na inny serwer nie zabiera ze sobą Twojego hasła.</p>
+<p><b>Sieć > Serwer WebDAV...</b> przyjmuje pełny adres folderu WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAZWA/</code>, Synology, Apache, nginx, IIS, Box i inne. Logowanie może być Basic lub Digest; pusty użytkownik oznacza połączenie bez logowania. Przekierowanie na inny serwer nie zabiera ze sobą Twojego hasła. Zwykle wystarczy nazwa lub numer serwera (<code>192.168.1.10</code>): program sam znajdzie folder i wpisze pełny adres do połączenia. Bez szyfrowania robi to tylko we własnej sieci.</p>
 <h3>QNAP, UGREEN</h3>
 <p><b>Sieć > QNAP NAS...</b>, <b>Sieć > UGREEN NAS...</b> łączą się z tymi serwerami NAS przez WebDAV. Okno podpowiada, gdzie go włączyć, i ma własną listę połączeń.</p>
 <ul>

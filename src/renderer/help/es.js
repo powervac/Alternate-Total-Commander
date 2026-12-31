@@ -166,7 +166,7 @@ HELP_TEXT.es = {
 </table>
 <p>“Permitir un certificado no fiable” es para un servidor con certificado TLS autofirmado. El programa usa el modo pasivo (el que funciona a través de routers y cortafuegos).</p>
 <h3>WebDAV</h3>
-<p><b>Red > Servidor WebDAV...</b> admite la dirección completa de la carpeta WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NOMBRE/</code>, Synology, Apache, nginx, IIS, Box y otros. El acceso puede ser Basic o Digest; un usuario vacío conecta sin acceso. Una redirección a otro servidor no se lleva su contraseña.</p>
+<p><b>Red > Servidor WebDAV...</b> admite la dirección completa de la carpeta WebDAV: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NOMBRE/</code>, Synology, Apache, nginx, IIS, Box y otros. El acceso puede ser Basic o Digest; un usuario vacío conecta sin acceso. Una redirección a otro servidor no se lleva su contraseña. Normalmente basta el nombre o el número del servidor (<code>192.168.1.10</code>): el programa encuentra la carpeta y escribe la dirección completa en la conexión. Sin cifrado solo lo hace en su propia red.</p>
 <h3>QNAP, UGREEN</h3>
 <p><b>Red > QNAP NAS...</b>, <b>Red > UGREEN NAS...</b> se conectan a estos NAS por WebDAV. La ventana indica dónde activarlo y tiene su propia lista de conexiones.</p>
 <ul>

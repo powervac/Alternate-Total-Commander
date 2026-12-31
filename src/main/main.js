@@ -577,11 +577,12 @@ ipcMain.handle('drives:list', async () => {
   return out;
 });
 
-const iconCache = new Map();
-ipcMain.handle('icon:get', async (_e, p) => {
+/** o.arc: an archive that no program of the system has claimed gets the icon of a zip instead of an empty page */
+ipcMain.handle('icon:get', async (_e, p, o = {}) => {
+  const get = async (f) => (await app.getFileIcon(f, { size: o.big && !isMac ? 'large' : o.big ? 'normal' : 'small' })).toDataURL(); // (macOS has no large ones)
   try {
-    const img = await app.getFileIcon(p, { size: 'small' });
-    return img.toDataURL();
+    const url = await get(process.platform === 'win32' && !path.extname(p) ? 'x.no-such-kind' : p); // (Windows gives the icon of a disk for a name without an extension)
+    return o.arc && url === (await get('x.no-such-kind')) ? await get('x.zip') : url;
   } catch {
     return null;
   }
@@ -1843,7 +1844,7 @@ ipcMain.handle('dav:connect', nasWrap(async (_e, { id, url, user, pass, insecure
   const old = nasSessions.get(id);
   if (old) old.logout();
   nasSessions.set(id, c);
-  return { ok: true, home: c.home, base: c.base };
+  return { ok: true, home: c.home, base: c.base, url: c.base + '/', insecure: c.insecure }; // the address that was found, for the record
 }));
 
 const { S3fs } = require('./s3client');

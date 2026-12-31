@@ -166,7 +166,7 @@ HELP_TEXT.en = {
 </table>
 <p>"Allow an untrusted certificate" is for a server with a self-signed TLS certificate. The program uses the passive mode (the one that works through routers and firewalls).</p>
 <h3>WebDAV</h3>
-<p><b>Net > WebDAV server...</b> takes the full address of the WebDAV folder: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box and others. The login may be Basic or Digest; an empty user connects without a login. A redirect to another server does not take your password along.</p>
+<p><b>Net > WebDAV server...</b> takes the full address of the WebDAV folder: Nextcloud / ownCloud <code>https://cloud.example.com/remote.php/dav/files/NAME/</code>, Synology, Apache, nginx, IIS, Box and others. The login may be Basic or Digest; an empty user connects without a login. A redirect to another server does not take your password along. The name or the number of the server is usually enough (<code>192.168.1.10</code>): the program finds the folder and writes the full address into the connection. Without encryption it does so only in your own network.</p>
 <h3>QNAP, UGREEN</h3>
 <p><b>Net > QNAP NAS...</b>, <b>Net > UGREEN NAS...</b> connect to these NAS through WebDAV. The window tells where to turn it on and keeps its own list of connections.</p>
 <ul>

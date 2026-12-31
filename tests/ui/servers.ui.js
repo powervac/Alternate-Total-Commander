@@ -24,6 +24,16 @@ test.afterEach(async () => {
   await c.win.evaluate(async () => { for (const p of panels) if (p.rem) await nasDisconnect(p); nasSave([]); store.set('cloudApp', {}); autoState.clear(); });
 });
 
+test('WebDAV: the address of the server is enough, the full one is written into the connection', async () => {
+  const s = await new MockDav({ base: '/webdav/Volume_1', auth: 'basic', outside: 403 }).start();
+  s.put('/disk.txt', 'x');
+  const d = await net('WebDAV server...');
+  await d.locator('.n-url').fill('127.0.0.1:' + s.port); await d.locator('.n-user').fill('test'); await d.locator('.n-pass').fill('secret');
+  await c.closes(d, () => d.locator('.n-pass').press('Enter'));
+  await same(() => c.win.evaluate(() => [panels[0].rem && panels[0].rem.type, panels[0].items.some((x) => x.name === 'disk.txt'), nasLoad()[0].url]), ['webdav', true, s.url]);
+  await s.stop();
+});
+
 const net = (item) => c.opens(() => c.menu('Net', item));
 const status = (d) => d.locator('.nas-status').textContent();
 const says = (d, re) => until('the state ' + re, async () => re.test(await status(d)));

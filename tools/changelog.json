@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.963",
+    "date": "2026-12-31",
+    "items": [
+      "FTP finds out by itself what the server can do (Security: Automatic)",
+      "Folders of old FTP servers and network disks open also when their list has unusual lines"
+    ]
+  },
+  {
     "version": "0.1.962",
     "date": "2026-12-31",
     "items": [

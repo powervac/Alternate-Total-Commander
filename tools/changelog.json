@@ -3,7 +3,8 @@
     "version": "0.1.966",
     "date": "2026-12-31",
     "items": [
-      "Phones on a USB cable also on a Mac: no driver is needed, choose \"File transfer\" for USB on the phone"
+      "Phones on a USB cable also on a Mac: no driver is needed, choose \"File transfer\" for USB on the phone",
+      "Disks locked by BitLocker are in the drive list, with a padlock; choose one and Windows asks for the password"
     ]
   },
   {

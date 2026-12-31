@@ -9,7 +9,7 @@ const flag = (n) => path.join(ROOT, '..', n);
 const here = (u) => (u.startsWith(BASE) ? path.join(ROOT, ...u.slice(BASE.length).split('/').filter(Boolean).map(decodeURIComponent)) : u);
 const end = (text) => { process.stderr.write(`gio: ${text}\n`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
-const words = rest.includes('--') ? rest.slice(rest.indexOf('--') + 1) : rest.filter((x, i) => !/^-/.test(x) && rest[i - 1] !== '-a');
+const words = rest.filter((x, i) => !/^-/.test(x) && rest[i - 1] !== '-a');
 const has = (o) => rest.includes(o);
 
 (async () => {
@@ -37,6 +37,7 @@ const has = (o) => rest.includes(o);
     const st = fs.statSync(p);
     process.stdout.write(`display name: x\nname: x\ntype: ${st.isDirectory() ? 'directory' : 'regular'}\nsize:  ${st.size}\nuri: ${a}\nattributes:\n  standard::type: ${st.isDirectory() ? 2 : 1}\n  standard::size: ${st.size}\n`);
   } else if (cmd === 'mkdir') fs.mkdirSync(p);
+  else if (cmd === 'move') fs.renameSync(p, here(words[1]));
   else if (cmd === 'rename') fs.renameSync(p, path.join(path.dirname(p), words[1]));
   else if (cmd === 'remove') { for (const w of words) { const f = here(w); if (fs.statSync(f).isDirectory()) fs.rmdirSync(f); else fs.unlinkSync(f); } } else if (cmd === 'copy') {
     const to = here(words[1]), data = fs.readFileSync(p);

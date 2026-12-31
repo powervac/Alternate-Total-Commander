@@ -120,6 +120,9 @@ async function copy(device, from, to, size, job) {
   if (size > sent) job.onData(size - sent);
 }
 
+/** "gio rename" takes a name that begins with "-" for an option, also after "--" */
+const rename = (device, from, to, name) => on(device, name.startsWith('-') ? ['move', from, to] : ['rename', from, name]);
+
 async function remove(device, p, isDir) {
   if (isDir) {
     const files = [];
@@ -149,7 +152,7 @@ const ops = {
     notStorage(path, 'renamed');
     const to = join(parent(path), name);
     if (path.toLowerCase() !== to.toLowerCase() && await look(device, to)) throw err('EEXIST', 'The name is already used: ' + name);
-    await on(device, ['rename', '--', uri(device, path), name]);
+    await rename(device, uri(device, path), uri(device, to), name);
   },
   async delete({ device, path }) {
     notStorage(path, 'deleted');
@@ -178,7 +181,7 @@ const ops = {
     try { await copy(device, file, to, fs.statSync(file).size, job); } catch (e) { await gio(['remove', '-f', to]).catch(() => {}); throw e; }
     if (!old) return;
     await on(device, ['remove', uri(device, join(path, name))]);
-    try { await on(device, ['rename', '--', to, name]); } catch (x) { throw err('ERENAME', `The file was copied, but the phone did not give it its name. It is called ${send} now. ${x.message}`); }
+    try { await rename(device, to, uri(device, join(path, name)), name); } catch (x) { throw err('ERENAME', `The file was copied, but the phone did not give it its name. It is called ${send} now. ${x.message}`); }
   },
   async close() {}, // the phone stays mounted: the file manager of the system may use it too
 };

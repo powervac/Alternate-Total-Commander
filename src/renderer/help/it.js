@@ -174,18 +174,25 @@ HELP_TEXT.it = {
 <li><b>UGREEN:</b> attiva WebDAV in <b>Control Panel > File Service > WebDAV</b>; 5006 (HTTPS), 5005 (HTTP).</li>
 </ul>
 <p>Usa HTTPS. Il consenso a un certificato non attendibile serve per il certificato creato dal NAS stesso: selezionalo solo nella tua rete.</p>
-<p>Entrambi i tipi funzionano come i pannelli NAS e SSH: sfogliare, copiare in entrambe le direzioni con avanzamento, creare, rinominare, eliminare, visualizzare, modificare e riprodurre in streaming video e musica con possibilità di spostarsi. Note: un server che non fornisce le date di modifica mostra date vuote; i nomi devono essere in UTF-8; per WebDAV non ci sono blocchi dei file.</p>`,
+<p>Entrambi i tipi funzionano come i pannelli NAS e SSH: sfogliare, copiare in entrambe le direzioni con avanzamento, creare, rinominare, eliminare, visualizzare, modificare e riprodurre in streaming video e musica con possibilità di spostarsi. Note: un server che non fornisce le date di modifica mostra date vuote; i nomi devono essere in UTF-8; per WebDAV non ci sono blocchi dei file.</p>
+<h3>Amazon S3 e servizi compatibili</h3>
+<p><b>Rete > Amazon S3...</b> apre i bucket come cartelle. Per Amazon lascia vuoto l'indirizzo; per un altro servizio inserisci il suo indirizzo: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO sul tuo server.</p>
+<ul>
+<li>L'utente è l'ID della chiave di accesso, la password è la chiave segreta. La regione di solito viene trovata da sola.</li>
+<li><b>Bucket:</b> serve quando la chiave non può elencare tutti i bucket; <code>bucket/folder</code> ne apre una cartella.</li>
+<li>S3 non sa rinominare: il programma copia i file sul server ed elimina i vecchi, cosa lunga per una cartella grande. I file eliminati non si recuperano, a meno che il bucket conservi le vecchie versioni. Il servizio può far pagare richieste e traffico.</li>
+</ul>`,
     },
     {
-      id: 'cloud', t: 'Dropbox e Google Drive',
-      h: `<p><b>Rete > Dropbox...</b> e <b>Rete > Google Drive...</b> mostrano il cloud come un disco normale. Non serve il client desktop di Dropbox o Google.</p>
+      id: 'cloud', t: 'Dropbox, Google Drive e OneDrive',
+      h: `<p><b>Rete > Dropbox...</b>, <b>Rete > Google Drive...</b> e <b>Rete > OneDrive...</b> mostrano il cloud come un disco normale. Non serve il client desktop di questi servizi.</p>
 <ol>
-<li>Premi il pulsante di accesso: si apre il browser, accedi sulla pagina di Dropbox o Google e premi Consenti. La password non arriva mai a questo programma.</li>
+<li>Premi il pulsante di accesso: si apre il browser, accedi sulla pagina di Dropbox, Google o Microsoft e premi Consenti. La password non arriva mai a questo programma.</li>
 <li>Quando il browser indica che l'accesso è riuscito, torna al programma; i file compaiono nel pannello.</li>
 <li>"Resta connesso su questo computer" conserva un token di aggiornamento (cifrato dal sistema operativo), così la volta successiva basta <b>Connetti</b>. "Usa un altro account" ripete l'accesso.</li>
 </ol>
-<p>Si può sfogliare, copiare in entrambe le direzioni, creare, rinominare, eliminare, visualizzare, modificare e riprodurre in streaming. I documenti di Google (Documenti, Fogli, Presentazioni) vengono esportati quando li copi. Dropbox conserva i file eliminati per 30 giorni; Google Drive li sposta nel cestino.</p>
-<p class="help-warn">Dropbox e Google richiedono che ogni programma si identifichi con una propria chiave app. Le versioni normali la contengono e basta accedere. Se la finestra chiede una "Chiave app" o un "Client ID", premi lì "Impostazioni e guida alla configurazione...": spiega in pochi passaggi come creare una volta una chiave gratuita nella console del servizio (il campo viene ricordato per tutti gli account).</p>`,
+<p>Si può sfogliare, copiare in entrambe le direzioni, creare, rinominare, eliminare, visualizzare, modificare e riprodurre in streaming. I documenti di Google (Documenti, Fogli, Presentazioni) vengono esportati quando li copi. Dropbox conserva i file eliminati per 30 giorni; Google Drive e OneDrive li spostano nel cestino.</p>
+<p class="help-warn">Dropbox, Google e Microsoft richiedono che ogni programma si identifichi con una propria chiave app. Le versioni normali la contengono e basta accedere. Se la finestra chiede una "Chiave app", un "Client ID" o un "ID applicazione", premi lì "Impostazioni e guida alla configurazione...": spiega in pochi passaggi come creare una volta una chiave gratuita nella console del servizio (il campo viene ricordato per tutti gli account).</p>`,
     },
     {
       id: 'sync', t: 'Sincronizzazione delle impostazioni',
@@ -213,7 +220,9 @@ HELP_TEXT.it = {
     {
       id: 'extras', t: 'Altre funzioni',
       h: `<ul>
-<li><b>Altri emulatori (plugin):</b> <kbd>Invio</kbd> su un file di gioco (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e altri) o su un programma DOS (<code>.exe .com</code>) lo avvia nel suo emulatore: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. La prima volta il programma propone di scaricare l'emulatore. File > <b>Esegui nell'emulatore...</b> serve per i file zip (macchine arcade, giochi DOS) e per una cartella con un gioco DOS; Configurazione > <b>Emulatori...</b> li installa, li aggiorna e li rimuove.</li>
+<li><b>Altri emulatori (plugin):</b> <kbd>Invio</kbd> su un file di gioco (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e altri) o su un programma DOS (<code>.exe .com</code>) lo avvia nel suo emulatore: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Amstrad CPC, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. La prima volta il programma propone di scaricare l'emulatore. File > <b>Esegui nell'emulatore...</b> serve per i file zip (macchine arcade, giochi DOS) e per una cartella con un gioco DOS; Configurazione > <b>Emulatori...</b> li installa, li aggiorna e li rimuove.</li>
+<li><b>Amiga senza un proprio file Kickstart:</b> la finestra prima dell'avvio offre la ROM di sistema: KickSlopStart (gratuita, per Amiga 500), AROS (gratuita) o un tuo file Kickstart. Se un gioco non parte, provane un'altra.</li>
+<li><b>Telefoni via cavo USB (Windows, Linux):</b> sblocca il telefono, scegli su di esso "Trasferimento file" per l'USB e aprilo nell'elenco delle unità (<kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd>). I file si copiano nelle due direzioni, si rinominano e si eliminano come su un disco. Su Linux serve GVfs, presente in quasi tutti gli ambienti desktop.</li>
 <li><b>WSL come disco:</b> le distribuzioni Linux installate compaiono nell'elenco delle unità come "WSL: nome"; ogni percorso <code>\\\\wsl$\\name\\...</code> è una cartella normale.</li>
 <li><b>Trascinamento:</b> trascina i file da un pannello in un'altra applicazione (dai dischi remoti vengono prima scaricati). I file trascinati sulla console SSH vengono caricati nella sua cartella corrente.</li>
 <li><b>Barra degli strumenti:</b> la fila di pulsanti sotto il menu si mostra o si nasconde in Configurazione > Mostra barra degli strumenti.</li>

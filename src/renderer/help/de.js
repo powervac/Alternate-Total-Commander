@@ -174,18 +174,25 @@ HELP_TEXT.de = {
 <li><b>UGREEN:</b> WebDAV einschalten unter <b>Control Panel > File Service > WebDAV</b>; 5006 (HTTPS), 5005 (HTTP).</li>
 </ul>
 <p>Verwenden Sie HTTPS. Die Option für nicht vertrauenswürdige Zertifikate ist für das vom NAS selbst erstellte Zertifikat: nur im eigenen Netz ankreuzen.</p>
-<p>Beide Arten funktionieren wie die NAS- und SSH-Panels: Durchsuchen, Kopieren in beide Richtungen mit Fortschritt, Anlegen, Umbenennen, Löschen, Anzeigen, Bearbeiten sowie Streamen von Video und Musik mit Spulen. Hinweise: Ein Server, der keine Änderungsdaten liefert, zeigt leere Daten; Namen werden in UTF-8 erwartet; Dateisperren gibt es bei WebDAV nicht.</p>`,
+<p>Beide Arten funktionieren wie die NAS- und SSH-Panels: Durchsuchen, Kopieren in beide Richtungen mit Fortschritt, Anlegen, Umbenennen, Löschen, Anzeigen, Bearbeiten sowie Streamen von Video und Musik mit Spulen. Hinweise: Ein Server, der keine Änderungsdaten liefert, zeigt leere Daten; Namen werden in UTF-8 erwartet; Dateisperren gibt es bei WebDAV nicht.</p>
+<h3>Amazon S3 und kompatible Speicher</h3>
+<p><b>Netz > Amazon S3...</b> öffnet die Buckets als Ordner. Für Amazon bleibt die Adresse leer, für einen anderen Dienst geben Sie dessen Adresse ein: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO auf dem eigenen Server.</p>
+<ul>
+<li>Der Benutzer ist die Zugriffsschlüssel-ID, das Passwort der geheime Schlüssel. Die Region wird meist von selbst gefunden.</li>
+<li><b>Bucket:</b> nötig, wenn der Schlüssel nicht alle Buckets auflisten darf; <code>bucket/folder</code> öffnet einen Ordner darin.</li>
+<li>S3 kann nicht umbenennen: Das Programm kopiert die Dateien auf dem Server und löscht die alten, was bei einem großen Ordner dauert. Gelöschte Dateien sind weg, außer der Bucket bewahrt alte Versionen auf. Der Dienst kann Anfragen und Datenverkehr berechnen.</li>
+</ul>`,
     },
     {
-      id: 'cloud', t: 'Dropbox und Google Drive',
-      h: `<p><b>Netz > Dropbox...</b> und <b>Netz > Google Drive...</b> zeigen die Cloud als gewöhnliches Laufwerk. Ein Desktop-Client von Dropbox oder Google ist nicht nötig.</p>
+      id: 'cloud', t: 'Dropbox, Google Drive und OneDrive',
+      h: `<p><b>Netz > Dropbox...</b>, <b>Netz > Google Drive...</b> und <b>Netz > OneDrive...</b> zeigen die Cloud als gewöhnliches Laufwerk. Ein Desktop-Client dieser Dienste ist nicht nötig.</p>
 <ol>
-<li>Drücken Sie die Anmelde-Schaltfläche: Der Browser öffnet sich, melden Sie sich auf der Seite von Dropbox oder Google an und drücken Sie Zulassen. Das Passwort gelangt nie in dieses Programm.</li>
+<li>Drücken Sie die Anmelde-Schaltfläche: Der Browser öffnet sich, melden Sie sich auf der Seite von Dropbox, Google oder Microsoft an und drücken Sie Zulassen. Das Passwort gelangt nie in dieses Programm.</li>
 <li>Sobald der Browser meldet, dass Sie angemeldet sind, kehren Sie zum Programm zurück; die Dateien erscheinen im Panel.</li>
 <li>„Auf diesem Computer angemeldet bleiben“ speichert ein Aktualisierungs-Token (vom Betriebssystem verschlüsselt), sodass beim nächsten Mal <b>Verbinden</b> genügt. „Anderes Konto verwenden“ meldet neu an.</li>
 </ol>
-<p>Sie können durchsuchen, in beide Richtungen kopieren, anlegen, umbenennen, löschen, anzeigen, bearbeiten und streamen. Eigene Google-Dokumente (Docs, Tabellen, Präsentationen) werden beim Kopieren exportiert. Dropbox bewahrt gelöschte Dateien 30 Tage auf; Google Drive verschiebt sie in seinen Papierkorb.</p>
-<p class="help-warn">Dropbox und Google verlangen, dass sich jedes Programm mit einem eigenen App-Schlüssel ausweist. Normale Versionen enthalten ihn, und Sie melden sich einfach an. Verlangt das Fenster einen „App key“ oder eine „Client ID“, drücken Sie dort „Einstellungen und Hilfe...“: Es erklärt in wenigen Schritten, wie Sie einmalig einen kostenlosen Schlüssel in der Konsole des Dienstes erstellen (der Wert wird für alle Konten gemerkt).</p>`,
+<p>Sie können durchsuchen, in beide Richtungen kopieren, anlegen, umbenennen, löschen, anzeigen, bearbeiten und streamen. Eigene Google-Dokumente (Docs, Tabellen, Präsentationen) werden beim Kopieren exportiert. Dropbox bewahrt gelöschte Dateien 30 Tage auf; Google Drive und OneDrive verschieben sie in ihren Papierkorb.</p>
+<p class="help-warn">Dropbox, Google und Microsoft verlangen, dass sich jedes Programm mit einem eigenen App-Schlüssel ausweist. Normale Versionen enthalten ihn, und Sie melden sich einfach an. Verlangt das Fenster einen „App key“, eine „Client ID“ oder eine „Application ID“, drücken Sie dort „Einstellungen und Hilfe...“: Es erklärt in wenigen Schritten, wie Sie einmalig einen kostenlosen Schlüssel in der Konsole des Dienstes erstellen (der Wert wird für alle Konten gemerkt).</p>`,
     },
     {
       id: 'sync', t: 'Einstellungen synchronisieren',
@@ -213,7 +220,9 @@ HELP_TEXT.de = {
     {
       id: 'extras', t: 'Weitere Funktionen',
       h: `<ul>
-<li><b>Weitere Emulatoren (Plugins):</b> <kbd>Enter</kbd> auf einer Spieldatei (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> und andere) oder auf einem DOS-Programm (<code>.exe .com</code>) startet sie im passenden Emulator: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Beim ersten Mal bietet das Programm an, den Emulator herunterzuladen. Dateien > <b>Im Emulator starten...</b> ist für ZIP-Dateien (Spielautomaten, DOS-Spiele) und für einen Ordner mit einem DOS-Spiel; Konfiguration > <b>Emulatoren...</b> installiert, aktualisiert und entfernt sie.</li>
+<li><b>Weitere Emulatoren (Plugins):</b> <kbd>Enter</kbd> auf einer Spieldatei (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> und andere) oder auf einem DOS-Programm (<code>.exe .com</code>) startet sie im passenden Emulator: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Amstrad CPC, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Beim ersten Mal bietet das Programm an, den Emulator herunterzuladen. Dateien > <b>Im Emulator starten...</b> ist für ZIP-Dateien (Spielautomaten, DOS-Spiele) und für einen Ordner mit einem DOS-Spiel; Konfiguration > <b>Emulatoren...</b> installiert, aktualisiert und entfernt sie.</li>
+<li><b>Amiga ohne eigene Kickstart-Datei:</b> Das Fenster vor dem Start bietet das System-ROM an: KickSlopStart (frei, für den Amiga 500), AROS (frei) oder eine eigene Kickstart-Datei. Läuft ein Spiel nicht, probieren Sie ein anderes.</li>
+<li><b>Telefone am USB-Kabel (Windows, Linux):</b> Entsperren Sie das Telefon, wählen Sie dort für USB „Dateiübertragung“ und öffnen Sie es in der Laufwerksliste (<kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd>). Dateien werden in beide Richtungen kopiert, umbenannt und gelöscht wie auf einem Laufwerk. Unter Linux ist GVfs nötig, das die meisten Desktops mitbringen.</li>
 <li><b>WSL als Laufwerk:</b> Die installierten Linux-Distributionen erscheinen in der Laufwerksliste als „WSL: Name“; jeder Pfad <code>\\\\wsl$\\Name\\...</code> ist ein gewöhnlicher Ordner.</li>
 <li><b>Ziehen und Ablegen:</b> Ziehen Sie Dateien aus einem Panel in eine andere Anwendung (von entfernten Laufwerken werden sie zuvor geladen). Auf die SSH-Konsole gezogene Dateien werden in deren aktuellen Ordner hochgeladen.</li>
 <li><b>Symbolleiste:</b> Die Schaltflächenreihe unter dem Menü lässt sich unter Konfiguration > Symbolleiste anzeigen ein- oder ausblenden.</li>

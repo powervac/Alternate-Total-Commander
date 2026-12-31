@@ -174,18 +174,25 @@ HELP_TEXT.pt = {
 <li><b>UGREEN:</b> ative o WebDAV em <b>Control Panel > File Service > WebDAV</b>; 5006 (HTTPS), 5005 (HTTP).</li>
 </ul>
 <p>Use HTTPS. A permissão de certificado não confiável serve para o certificado criado pelo próprio NAS: marque-a somente na sua própria rede.</p>
-<p>Os dois tipos funcionam como os painéis NAS e SSH: navegar, copiar nos dois sentidos com progresso, criar, renomear, excluir, visualizar, editar e transmitir vídeo e música com avanço e retrocesso. Observações: um servidor que não informa datas de modificação mostra datas vazias; os nomes são esperados em UTF-8; não há bloqueio de arquivos no WebDAV.</p>`,
+<p>Os dois tipos funcionam como os painéis NAS e SSH: navegar, copiar nos dois sentidos com progresso, criar, renomear, excluir, visualizar, editar e transmitir vídeo e música com avanço e retrocesso. Observações: um servidor que não informa datas de modificação mostra datas vazias; os nomes são esperados em UTF-8; não há bloqueio de arquivos no WebDAV.</p>
+<h3>Amazon S3 e serviços compatíveis</h3>
+<p><b>Rede > Amazon S3...</b> abre os buckets como pastas. Para a Amazon, deixe o endereço vazio; para outro serviço, digite o endereço dele: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO no seu próprio servidor.</p>
+<ul>
+<li>O usuário é o ID da chave de acesso, a senha é a chave secreta. A região quase sempre é descoberta sozinha.</li>
+<li><b>Bucket:</b> necessário quando a chave não pode listar todos os buckets; <code>bucket/folder</code> abre uma pasta dele.</li>
+<li>O S3 não sabe renomear: o programa copia os arquivos no servidor e exclui os antigos, o que demora em uma pasta grande. Arquivos excluídos não voltam, a menos que o bucket guarde versões antigas. O serviço pode cobrar por solicitações e tráfego.</li>
+</ul>`,
     },
     {
-      id: 'cloud', t: 'Dropbox e Google Drive',
-      h: `<p><b>Rede > Dropbox...</b> e <b>Rede > Google Drive...</b> mostram a nuvem como um disco comum. Não é preciso o aplicativo de desktop do Dropbox ou do Google.</p>
+      id: 'cloud', t: 'Dropbox, Google Drive e OneDrive',
+      h: `<p><b>Rede > Dropbox...</b>, <b>Rede > Google Drive...</b> e <b>Rede > OneDrive...</b> mostram a nuvem como um disco comum. Não é preciso o aplicativo de desktop desses serviços.</p>
 <ol>
-<li>Pressione o botão de login: o navegador abre, entre na página do Dropbox ou do Google e pressione Permitir. A senha nunca vai para este programa.</li>
+<li>Pressione o botão de login: o navegador abre, entre na página do Dropbox, do Google ou da Microsoft e pressione Permitir. A senha nunca vai para este programa.</li>
 <li>Quando o navegador disser que você entrou, volte ao programa; os arquivos aparecem no painel.</li>
 <li>“Manter conectado neste computador” guarda um token de atualização (criptografado pelo sistema operacional) para que da próxima vez baste <b>Conectar</b>. “Usar outra conta” faz o login de novo.</li>
 </ol>
-<p>Você pode navegar, copiar nos dois sentidos, criar, renomear, excluir, visualizar, editar e transmitir. Os documentos próprios do Google (Docs, Planilhas, Apresentações) são exportados ao serem copiados. O Dropbox guarda os arquivos excluídos por 30 dias; o Google Drive os move para a Lixeira.</p>
-<p class="help-warn">Dropbox e Google querem que cada programa se identifique com uma chave de aplicativo própria. As versões normais já a contêm e basta entrar. Se a janela pedir uma “App key” ou um “Client ID”, pressione “Configurações e ajuda...” nela: explica em poucos passos como criar uma chave gratuita uma vez no console do serviço (o valor é lembrado para todas as contas).</p>`,
+<p>Você pode navegar, copiar nos dois sentidos, criar, renomear, excluir, visualizar, editar e transmitir. Os documentos próprios do Google (Docs, Planilhas, Apresentações) são exportados ao serem copiados. O Dropbox guarda os arquivos excluídos por 30 dias; o Google Drive e o OneDrive os movem para a Lixeira.</p>
+<p class="help-warn">Dropbox, Google e Microsoft querem que cada programa se identifique com uma chave de aplicativo própria. As versões normais já a contêm e basta entrar. Se a janela pedir uma “App key”, um “Client ID” ou um “Application ID”, pressione “Configurações e ajuda...” nela: explica em poucos passos como criar uma chave gratuita uma vez no console do serviço (o valor é lembrado para todas as contas).</p>`,
     },
     {
       id: 'sync', t: 'Sincronização de configurações',
@@ -213,7 +220,9 @@ HELP_TEXT.pt = {
     {
       id: 'extras', t: 'Mais recursos',
       h: `<ul>
-<li><b>Outros emuladores (plugins):</b> <kbd>Enter</kbd> em um arquivo de jogo (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e outros) ou em um programa DOS (<code>.exe .com</code>) o inicia no seu emulador: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Na primeira vez o programa oferece baixar o emulador. Arquivos > <b>Executar no emulador...</b> serve para arquivos zip (fliperamas, jogos DOS) e para uma pasta com um jogo DOS; Configuração > <b>Emuladores...</b> os instala, atualiza e remove.</li>
+<li><b>Outros emuladores (plugins):</b> <kbd>Enter</kbd> em um arquivo de jogo (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> e outros) ou em um programa DOS (<code>.exe .com</code>) o inicia no seu emulador: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Amstrad CPC, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Na primeira vez o programa oferece baixar o emulador. Arquivos > <b>Executar no emulador...</b> serve para arquivos zip (fliperamas, jogos DOS) e para uma pasta com um jogo DOS; Configuração > <b>Emuladores...</b> os instala, atualiza e remove.</li>
+<li><b>Amiga sem um arquivo Kickstart próprio:</b> a janela antes do início oferece a ROM do sistema: KickSlopStart (gratuita, para o Amiga 500), AROS (gratuita) ou um arquivo Kickstart seu. Se um jogo não rodar, tente outra.</li>
+<li><b>Celulares no cabo USB (Windows, Linux):</b> desbloqueie o celular, escolha nele “Transferência de arquivos” para o USB e abra-o na lista de unidades (<kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd>). Os arquivos são copiados nos dois sentidos, renomeados e excluídos como em um disco. No Linux é preciso o GVfs, presente na maioria dos ambientes gráficos.</li>
 <li><b>WSL como disco:</b> as distribuições Linux instaladas aparecem na lista de unidades como “WSL: nome”; qualquer caminho <code>\\\\wsl$\\nome\\...</code> é uma pasta comum.</li>
 <li><b>Arrastar e soltar:</b> arraste arquivos de um painel para outro aplicativo (de discos remotos eles são baixados antes). Arquivos soltos no console SSH são enviados para a pasta atual dele.</li>
 <li><b>Barra de ferramentas:</b> a fileira de botões abaixo do menu pode ser mostrada ou ocultada em Configuração > Mostrar barra de ferramentas.</li>

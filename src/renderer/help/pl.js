@@ -174,18 +174,25 @@ HELP_TEXT.pl = {
 <li><b>UGREEN:</b> włącz WebDAV: <b>Control Panel > File Service > WebDAV</b>; 5006 (HTTPS), 5005 (HTTP).</li>
 </ul>
 <p>Używaj HTTPS. Zezwolenie na niezaufany certyfikat służy do certyfikatu utworzonego przez sam NAS: zaznaczaj je tylko we własnej sieci.</p>
-<p>Oba rodzaje działają jak panele NAS i SSH: przeglądanie, kopiowanie w obie strony z postępem, tworzenie, zmiana nazw, usuwanie, wyświetlanie, edycja oraz odtwarzanie strumieniowe wideo i muzyki z przewijaniem. Uwagi: serwer, który nie podaje dat modyfikacji, pokazuje puste daty; nazwy są oczekiwane w UTF-8; blokad plików WebDAV nie ma.</p>`,
+<p>Oba rodzaje działają jak panele NAS i SSH: przeglądanie, kopiowanie w obie strony z postępem, tworzenie, zmiana nazw, usuwanie, wyświetlanie, edycja oraz odtwarzanie strumieniowe wideo i muzyki z przewijaniem. Uwagi: serwer, który nie podaje dat modyfikacji, pokazuje puste daty; nazwy są oczekiwane w UTF-8; blokad plików WebDAV nie ma.</p>
+<h3>Amazon S3 i zgodne magazyny</h3>
+<p><b>Sieć > Amazon S3...</b> otwiera zasobniki (bucket) jako foldery. Dla Amazona zostaw adres pusty, dla innej usługi wpisz jej adres: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO na własnym serwerze.</p>
+<ul>
+<li>Użytkownik to ID klucza dostępu, hasło to klucz tajny. Region jest zwykle wykrywany sam.</li>
+<li><b>Bucket:</b> potrzebny, gdy klucz nie może wyświetlić listy wszystkich zasobników; <code>bucket/folder</code> otwiera folder w zasobniku.</li>
+<li>S3 nie potrafi zmieniać nazw: program kopiuje pliki na serwerze i usuwa stare, co przy dużym folderze trwa długo. Usuniętych plików nie da się odzyskać, chyba że zasobnik przechowuje stare wersje. Usługa może pobierać opłaty za zapytania i transfer.</li>
+</ul>`,
     },
     {
-      id: 'cloud', t: 'Dropbox i Google Drive',
-      h: `<p><b>Sieć > Dropbox...</b> i <b>Sieć > Google Drive...</b> pokazują chmurę jako zwykły dysk. Klient Dropbox ani Google na komputerze nie jest potrzebny.</p>
+      id: 'cloud', t: 'Dropbox, Google Drive i OneDrive',
+      h: `<p><b>Sieć > Dropbox...</b>, <b>Sieć > Google Drive...</b> i <b>Sieć > OneDrive...</b> pokazują chmurę jako zwykły dysk. Programy tych usług na komputerze nie są potrzebne.</p>
 <ol>
-<li>Naciśnij przycisk logowania: otworzy się przeglądarka, zaloguj się na stronie Dropbox lub Google i naciśnij „Zezwól”. Hasło nigdy nie trafia do tego programu.</li>
+<li>Naciśnij przycisk logowania: otworzy się przeglądarka, zaloguj się na stronie Dropbox, Google lub Microsoft i naciśnij „Zezwól”. Hasło nigdy nie trafia do tego programu.</li>
 <li>Gdy przeglądarka pokaże, że logowanie się udało, wróć do programu; pliki pojawią się w panelu.</li>
 <li>„Pozostań zalogowany na tym komputerze” zapisuje token odświeżania (zaszyfrowany przez system operacyjny), dzięki czemu następnym razem wystarczy <b>Połącz</b>. „Użyj innego konta” loguje od nowa.</li>
 </ol>
-<p>Można przeglądać, kopiować w obie strony, tworzyć, zmieniać nazwy, usuwać, wyświetlać, edytować i odtwarzać strumieniowo. Własne dokumenty Google (Dokumenty, Arkusze, Prezentacje) są przy kopiowaniu eksportowane. Dropbox przechowuje usunięte pliki 30 dni; Google Drive przenosi je do swojego Kosza.</p>
-<p class="help-warn">Dropbox i Google wymagają, aby każdy program przedstawiał się własnym kluczem aplikacji. Zwykłe wersje go zawierają i wystarczy się zalogować. Jeśli okno prosi o „App key” lub „Client ID”, naciśnij tam „Ustawienia i pomoc...”: w kilku krokach wyjaśnia, jak raz utworzyć bezpłatny klucz w konsoli usługi (wpisana wartość jest zapamiętywana dla wszystkich kont).</p>`,
+<p>Można przeglądać, kopiować w obie strony, tworzyć, zmieniać nazwy, usuwać, wyświetlać, edytować i odtwarzać strumieniowo. Własne dokumenty Google (Dokumenty, Arkusze, Prezentacje) są przy kopiowaniu eksportowane. Dropbox przechowuje usunięte pliki 30 dni; Google Drive i OneDrive przenoszą je do swojego Kosza.</p>
+<p class="help-warn">Dropbox, Google i Microsoft wymagają, aby każdy program przedstawiał się własnym kluczem aplikacji. Zwykłe wersje go zawierają i wystarczy się zalogować. Jeśli okno prosi o „App key”, „Client ID” lub „Application ID”, naciśnij tam „Ustawienia i pomoc...”: w kilku krokach wyjaśnia, jak raz utworzyć bezpłatny klucz w konsoli usługi (wpisana wartość jest zapamiętywana dla wszystkich kont).</p>`,
     },
     {
       id: 'sync', t: 'Synchronizacja ustawień',
@@ -213,7 +220,9 @@ HELP_TEXT.pl = {
     {
       id: 'extras', t: 'Dodatkowe możliwości',
       h: `<ul>
-<li><b>Inne emulatory (wtyczki):</b> <kbd>Enter</kbd> na pliku gry (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> i innych) lub na programie DOS (<code>.exe .com</code>) uruchamia go w jego emulatorze: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Za pierwszym razem program proponuje pobranie emulatora. Pliki > <b>Uruchom w emulatorze...</b> służy do plików zip (automaty, gry DOS) i do folderu z grą DOS; Konfiguracja > <b>Emulatory...</b> instaluje je, aktualizuje i usuwa.</li>
+<li><b>Inne emulatory (wtyczki):</b> <kbd>Enter</kbd> na pliku gry (<code>.nes .sfc .gb .gba .md .gen .sms .a26 .atr .xex .st .d64 .prg .adf .dsk .ssd .mx1 .trd .scl .tap .tzx .z80 .sna .nex</code> i innych) lub na programie DOS (<code>.exe .com</code>) uruchamia go w jego emulatorze: NES, SNES, Game Boy, Sega, Atari, Atari ST, Commodore 64, Amiga, Amstrad CPC, Apple II, BBC Micro, MSX, ZX Spectrum, ZX Spectrum Next, DOSBox. Za pierwszym razem program proponuje pobranie emulatora. Pliki > <b>Uruchom w emulatorze...</b> służy do plików zip (automaty, gry DOS) i do folderu z grą DOS; Konfiguracja > <b>Emulatory...</b> instaluje je, aktualizuje i usuwa.</li>
+<li><b>Amiga bez własnego pliku Kickstart:</b> okno przed uruchomieniem pozwala wybrać systemowy ROM: KickSlopStart (bezpłatny, dla Amigi 500), AROS (bezpłatny) albo własny plik Kickstart. Gdy gra nie działa, spróbuj innego.</li>
+<li><b>Telefony na kablu USB (Windows, Linux):</b> odblokuj telefon, wybierz na nim dla USB „Przesyłanie plików” i otwórz go na liście dysków (<kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd>). Pliki kopiuje się w obie strony, zmienia ich nazwy i usuwa jak na dysku. W Linuksie potrzebny jest GVfs, który ma większość środowisk graficznych.</li>
 <li><b>WSL jako dysk:</b> zainstalowane dystrybucje Linuksa pojawiają się na liście dysków jako „WSL: nazwa”; każda ścieżka <code>\\\\wsl$\\nazwa\\...</code> to zwykły folder.</li>
 <li><b>Przeciąganie:</b> przeciągaj pliki z panelu do innej aplikacji (z dysków zdalnych są najpierw pobierane). Pliki upuszczone na konsolę SSH są wysyłane do jej bieżącego folderu.</li>
 <li><b>Pasek narzędzi:</b> rząd przycisków pod menu można pokazać lub ukryć w Konfiguracja > Pokaż pasek narzędzi.</li>

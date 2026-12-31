@@ -1,7 +1,8 @@
 'use strict';
 // Phones, tablets and cameras on a USB cable (MTP). Same interface as the other remote clients (rem.type 'phone'), so the remote panel works unchanged.
-// Windows only so far: a small helper program of our own (phone/PhoneHelper.cs) talks to the phone through Windows Portable Devices. It does one
+// Windows: a small helper program of our own (phone/PhoneHelper.cs) talks to the phone through Windows Portable Devices. It does one
 // thing after the other, as MTP demands, reads and writes the files of this computer itself, and ends when nobody has used it for a minute.
+// Linux: phonelinux.js answers the same questions through GVfs. Not on a Mac.
 // A phone cannot give a part of a file in a useful way: for the player a file is copied to a temporary folder first.
 
 const fs = require('fs');
@@ -11,6 +12,7 @@ const { spawn } = require('child_process');
 const { Readable } = require('stream');
 
 const IDLE = 60000;
+const onLinux = () => !process.env.COMMANDER_PHONE_HELPER && (process.platform === 'linux' || !!process.env.COMMANDER_GIO);
 
 /** the helper: part of the installed program; a run from the source folder compiles it. COMMANDER_PHONE_HELPER: a script that plays a phone (tests) */
 function command() {
@@ -35,7 +37,7 @@ function stop() {
 
 function start() {
   const c = command();
-  if (!c) throw new Error('Phones on a USB cable work only on Windows so far.');
+  if (!c) throw new Error('Phones on a USB cable work only on Windows and Linux.');
   buf = '';
   const mine = spawn(c.file, c.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: c.env });
   proc = mine;
@@ -68,6 +70,7 @@ function start() {
 
 /** one question to the helper; onReq gets an object whose destroy() cancels a copy */
 function ask(q, { onData, onReq } = {}) {
+  if (onLinux()) return require('./phonelinux').ask(q, { onData, onReq });
   clearTimeout(idle);
   return new Promise((resolve, reject) => {
     if (!proc) start();
@@ -84,7 +87,7 @@ function ask(q, { onData, onReq } = {}) {
 
 /** -> [{ id, name }] the phones that are plugged in */
 async function devices() {
-  if (!process.env.COMMANDER_PHONE_HELPER && process.platform !== 'win32') return [];
+  if (!process.env.COMMANDER_PHONE_HELPER && !onLinux() && process.platform !== 'win32') return [];
   return (await ask({ op: 'devices' })).devices;
 }
 
@@ -141,7 +144,7 @@ class Phonefs {
 
   async logout() {
     this.dropCopy();
-    if (proc) await this.ask('close').catch(() => {});
+    if (proc || onLinux()) await this.ask('close').catch(() => {});
   }
 }
 

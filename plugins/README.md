@@ -89,9 +89,22 @@ While a computer reads a disk or a tape it runs as fast as this one can, then at
 
 ## Amiga without a Kickstart ROM
 
-The core then uses AROS, a free replacement. It needs about 1000 frames to start, so they run at full speed (`noBios`), and the messages of the core are
-hidden. It runs on an Amiga 600 instead of the 500 (`noBios.models`): with the 500 Flashback stays black, with the 500+ it stops after the intro of the crackers, with the 600 it starts (December 2026). AROS does not run every game: Cabal (Ocean, 1989) hangs with a black screen after its title, with every model, memory size and also with the
-core of July 2026. With a real Kickstart 1.3 the same disk goes on to its menu (December 2026).
+A Kickstart chosen by the user always goes first. Without one:
+
+- Amiga 500: KickSlopStart (`amiga/free/`, MIT), a free replacement of the Kickstart 1.3 (`noBios.roms`). To update it, replace the file, the version and the SHA-256 in
+  `amiga/free/LICENSE.txt` and try the games again.
+  When it shows no picture for 12 seconds of the Amiga while the disk stands still and no key was pressed, the page starts again with AROS on an Amiga 600
+  (`watchBlack`, `noBios.models`) and does so at once the next time (Prince of Persia of 1990 [cr Angels] needs it; December 2026, KickSlopStart 0.2.74). The same when the
+  program crashes and the computer starts anew: then the desk of KickSlopStart is there again (`noBios.desk` = its colour; Flashback after the intro of the crackers).
+  The window with the keys offers the ROMs before the start (`romChoices` in pluginkeys.js); the choice is kept for the game (`pluginRoms`), goes to `pick(m, file, rom)` and
+  reaches the page as `launch.rom`: then nothing is changed by itself. `amigaBoot(disk, true)` sets the period of the sound channels to 4 as Kickstart 1.3 leaves it
+  (KickSlopStart leaves 0: the punches of After the War were silent).
+- the other models: AROS (part of the core), which is made for the later systems. It needs about 1000 frames to start, so they run at full speed (`noBios.frames`), and the
+  messages of the core are hidden.
+
+AROS is stricter with old disks. A program in the boot block that returns with changed registers D2-D7 / A2-A6 stops it ("Software Failure"), and it leaves the masks of the
+blitter ($DFF044) empty, so that a game that does not set them copies black pictures (both: After the War by Dinamic). `ejs/amigaboot.js` gives the core a copy of the disk
+whose boot block takes care of both; the file of the user stays as it is. KickSlopStart and the real Kickstart need nothing of this.
 
 ## MSX without the BIOS of an MSX
 
@@ -101,6 +114,10 @@ chosen by the user the original BASIC is used instead.
 ## Atari ST (`atarist`)
 
 Hatari with EmuTOS, compiled here. Build, limits and our change of EmuTOS: `atarist/README.md`.
+
+## Amstrad CPC (`cpc`)
+
+Caprice32, compiled here, with the ROMs of Amstrad (allowed by them for emulators). Build, archives and limits: `cpc/README.md`.
 
 ## BBC Micro (`bbc`)
 

@@ -6,3 +6,4 @@
 plugins/** text eol=lf
 plugins/**/*.rom binary
 plugins/**/*.wasm binary
+plugins/**/*.A500 binary

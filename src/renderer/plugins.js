@@ -48,7 +48,7 @@ const pluginsUsed = new Set(); // plugins that were started: an update would clo
 async function pluginRun(p, file, keys, copy) {
   if (keys !== 'no' && !(await pluginKeys(p, file, keys === 'always'))) return;
   pluginsUsed.add(p.id);
-  const r = await api.pluginsRun({ id: p.id, file, copy: copy || false, dir: A().dir || api.home });
+  const r = await api.pluginsRun({ id: p.id, file, rom: romOf(p, file), copy: copy || false, dir: A().dir || api.home });
   if (!r || !r.error) return;
   const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
   if (!slot) { msg(p.name, r.error); return; }
@@ -200,6 +200,18 @@ async function msxOpen(name, file) {
   return true;
 }
 
+/** Enter on a zip with a game of the Amstrad CPC: the user chooses -> false = open the archive. inside = this file of the archive, which is open already */
+async function cpcOpen(name, file, copy, inside) {
+  if (!(await api.pluginsCpcArchive({ file, name: inside }))) return false;
+  await pluginsReady;
+  const p = pluginState.find((x) => x.id === 'cpc');
+  if (!p) return false;
+  const d = await dialog({ title: 'Amstrad CPC game', text: 'This archive holds a game for the Amstrad CPC.', note: name, buttons: [{ label: 'Run', value: 'run', primary: true }, ...(inside ? [] : [{ label: 'Enter the archive', value: 'enter' }]), { label: 'Cancel', value: 'no', cancel: true }] });
+  if (d.value === 'enter') return false;
+  if (d.value === 'run' && (await pluginNeed(p, name))) await pluginRun(p, file, undefined, copy);
+  return true;
+}
+
 /** Files > Run in Emulator...: every plugin that can take the file (or the folder: DOS programs) */
 async function pluginChoose() {
   if (modalCount > 0) return;
@@ -271,7 +283,7 @@ function pluginsMount(host) {
   };
   // the firmware of the emulator: every one has its own file, chosen by the user
   const biosRow = (p) => (b) => `<div class="plg-bios" data-id="${esc(p.id)}" data-bios="${esc(b.name)}"><span class="plg-bm" translate="no">${esc(b.machine)}</span><span class="plg-br" translate="no">${esc(b.rom)}</span>` +
-    `<span class="plg-bf"${b.file ? ` translate="no" title="${esc(b.file)}"` : ''}>${b.file ? '\u2713 ' + esc(b.original) : p.machines ? 'free AROS instead' : b.needed ? 'not selected: some games need it' : 'not selected'}</span>` +
+    `<span class="plg-bf"${b.file ? ` translate="no" title="${esc(b.file)}"` : ''}>${b.file ? '\u2713 ' + esc(b.original) : p.machines ? `free ${p.noBios && p.noBios.names && p.noBios.names[b.id] || 'AROS'} instead` : b.needed ? 'not selected: some games need it' : 'not selected'}</span>` +
     `<button type="button" class="plg-bsel">Select...</button><button type="button" class="plg-bclr"${b.file ? '' : ' style="visibility:hidden"'}>Clear</button></div>`;
   const biosPart = (p) => {
     const model = p.machines ? `<div class="plg-bios" data-id="${esc(p.id)}"><span class="plg-bm">Model</span><select class="plg-model"><option value="auto">Automatic (by the name of the game)</option>` +

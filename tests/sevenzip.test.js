@@ -153,3 +153,16 @@ it('a big .tgz without a tar inside: the reader stops at once, the unpacker must
   fs.writeFileSync(a, require('zlib').gzipSync(Buffer.alloc(10240)));
   await seven.unpackAll(a, path.join(d, 'out')); // an empty tar is no error
 });
+
+it('tar -czf x.tar.gz . : names with ./ before them, and the PaxHeaders of other tars', async () => {
+  const head = (name, size, type) => { const h = Buffer.alloc(512); h.write(name); h.write('0000644\0', 100); h.write('0000000\0', 108); h.write('0000000\0', 116); h.write(size.toString(8).padStart(11, '0') + '\0', 124); h.write('14700000000\0', 136); h.write('        ', 148); h.write(type, 156); h.write('ustar\x0000', 257); h.write(h.reduce((a, b) => a + b, 0).toString(8).padStart(6, '0') + '\0 ', 148); return h; };
+  const file = (name, text) => { const b = Buffer.alloc(Math.ceil(text.length / 512) * 512); b.write(text); return Buffer.concat([head(name, text.length, '0'), b]); };
+  const tar = Buffer.concat([head('./', 0, '5'), file('./a.txt', 'alpha'), head('./sub/', 0, '5'), file('./sub/b.txt', 'beta'), file('./PaxHeaders.77/a.txt', 'junk'), Buffer.alloc(1024)]);
+  const d = folder({ 'dots.tar': tar, 'dots.tar.gz': require('zlib').gzipSync(tar) });
+  for (const n of ['dots.tar', 'dots.tar.gz']) {
+    const f = path.join(d, n), out = path.join(d, 'out-' + n);
+    assert.deepStrictEqual((await seven.list(f)).map((e) => e.name + (e.dir ? '/' : '')).map((x) => x.replace(/\/+$/, '/')).sort(), ['a.txt', 'sub/', 'sub/b.txt']);
+    await seven.extract(f, ['sub/b.txt', 'a.txt'], out);
+    assert.strictEqual(fs.readFileSync(path.join(out, 'sub', 'b.txt'), 'utf8') + fs.readFileSync(path.join(out, 'a.txt'), 'utf8'), 'betaalpha');
+  }
+});

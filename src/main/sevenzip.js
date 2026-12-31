@@ -30,6 +30,7 @@ const lzh = require('./lzh');
 const isRar = (f) => /\.rar$/i.test(f);
 const SINGLE = /\.(gz|bz2|xz|lzma)$/i; // one compressed file (a tar inside is the .tar.* / .tgz case, handled by inner())
 const WRAPPED = /\.(tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i; // a tar inside a compressed file: unwrapped first
+const TAR = /\.(tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i;
 const isSevenArchive = (f) => EXT.test(f);
 
 // passwords of the archives opened in this session (memory only): archive path -> password. -p with an empty password makes 7za fail at once instead of waiting for the console.
@@ -127,10 +128,13 @@ async function list(archive) {
       const i = line.indexOf(' = ');
       if (i > 0) f[line.slice(0, i)] = line.slice(i + 3);
     }
-    if (f.Path === undefined || /(^|\/)(\._[^/]*|PaxHeader(\/.*)?)$/.test(f.Path.replace(/\\/g, '/'))) continue; // skip macOS tar junk
+    if (f.Path === undefined) continue;
+    // "tar -czf a.tar.gz ." writes every name with ./ before it
+    const name = TAR.test(archive) ? f.Path.replace(/\\/g, '/').replace(/^(\.\/+)+/, '') : f.Path.replace(/\\/g, '/');
+    if (!name || name === '.' || /(^|\/)(\._[^/]*|PaxHeaders?(\.\d+)?(\/.*)?)$/.test(name)) continue; // skip macOS tar junk
     const dir = /^D/.test(f.Attributes || '') || f.Folder === '+';
     const t = Date.parse((f.Modified || '').replace(' ', 'T'));
-    entries.push({ name: f.Path.replace(/\\/g, '/'), size: dir ? -1 : parseInt(f.Size, 10) || 0, mtime: Number.isFinite(t) ? t : 0, dir, enc: f.Encrypted === '+' });
+    entries.push({ name, size: dir ? -1 : parseInt(f.Size, 10) || 0, mtime: Number.isFinite(t) ? t : 0, dir, enc: f.Encrypted === '+' });
   }
   // a bz2 / xz / lzma file holds one file without a name: it is named like the archive without the extension
   if (!entries.length && SINGLE.test(archive)) {
@@ -184,6 +188,7 @@ async function extract(archive, paths, destDir) {
   if (isRar(archive)) return extractRar(archive, paths, destDir);
   if (lzh.isLzh(archive)) return lzh.extract(archive, paths, destDir);
   await fsp.mkdir(destDir, { recursive: true });
+  if (TAR.test(archive)) paths = paths.flatMap((x) => [x, './' + x]); // see list()
   if (WRAPPED.test(archive)) { await pipeTwo(archive, ['x', '-y', '-spd', '-si', '-ttar', '-o' + destDir, '--', ...paths]); return; }
   // a single compressed file has no inner names: it is unpacked whole
   if (SINGLE.test(archive)) { await run(['x', '-y', '-spd', pwArg(archive), '-o' + destDir, '--', archive]); return; }

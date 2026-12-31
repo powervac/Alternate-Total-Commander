@@ -291,9 +291,9 @@ async function askWritten(w, from, must) {
 
 /**
  * o: { id, file, copy, dir }, file '' = the computer without a program (only a plugin with startLabel), copy = the file is a temporary copy (from an archive or
- * a server), dir = the folder of the panel; env: { plugins, BrowserWindow, dialog, bios (pluginbios.create), tmpDir }
+ * a server), dir = the folder of the panel, rom = the free system ROM the user wants for this game (pluginbios.pick), '' = by itself; env: { plugins, BrowserWindow, dialog, bios (pluginbios.create), tmpDir }
  */
-async function open({ id, file, copy, dir }, { plugins, BrowserWindow, dialog, bios: biosFiles, tmpDir }) {
+async function open({ id, file, copy, dir, rom: wish = '' }, { plugins, BrowserWindow, dialog, bios: biosFiles, tmpDir }) {
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
@@ -313,12 +313,12 @@ async function open({ id, file, copy, dir }, { plugins, BrowserWindow, dialog, b
     newTemps.push(p.temp);
   } else if (m.siblings === true || (Array.isArray(m.siblings) && m.siblings.includes(ext))) extra = await siblings(file);
 
-  const { name: biosName, file: bios, more = [], options } = biosFiles.pick(m, file);
+  const { name: biosName, file: bios, more = [], options, rom = '' } = biosFiles.pick(m, file, wish);
   if (!bios && Array.isArray(m.biosNeeded) && m.biosNeeded.includes(ext)) return { error: 'This game needs a BIOS file, which is not part of the emulator.', bios: biosName };
 
   const map = new Map();
   const give = (f, name = path.basename(f)) => { const n = crypto.randomBytes(6).toString('hex'); map.set(n, f); return { name, url: `emu://${id}/files/${n}/${encodeURIComponent(name)}` }; };
-  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options, near: st && st.isFile() && (!copy || copy === 'folder') ? (Array.isArray(m.near) ? (m.near.includes(ext) ? await nearSame(file) : []) : m.near ? await nearZips(file) : []).map((f) => give(f)) : [] };
+  const launch = { name: path.basename(st && st.isDirectory() ? file : main), files: [main, ...extra].filter(Boolean).map((f) => give(f)), bios: bios ? give(bios, biosName).url : null, moreBios: more.map((b) => give(b.file, b.name).url), options, rom, near: st && st.isFile() && (!copy || copy === 'folder') ? (Array.isArray(m.near) ? (m.near.includes(ext) ? await nearSame(file) : []) : m.near ? await nearZips(file) : []).map((f) => give(f)) : [] };
 
   let w = windows.get(id);
   if (!w || w.isDestroyed()) {

@@ -31,7 +31,7 @@ function create({ folder, legacy = '' }) {
   function slots(m) {
     const from = read(m.id).files || {};
     const line = (name, machine, rom, needed) => { const file = find(m.id, name); return { name, machine, rom, needed, file: file || '', original: file ? from[name] || path.basename(file) : '' }; };
-    if (m.machines) return m.machines.list.map((x) => line(x.bios, x.name, x.rom, false));
+    if (m.machines) return m.machines.list.map((x) => ({ ...line(x.bios, x.name, x.rom, false), id: x.id }));
     return names(m).map((name) => {
       const [machine, rom] = LABELS[name] || [m.name, name];
       return line(name, machine, rom, Object.keys(m.bios).some((x) => [].concat(m.bios[x]).includes(name) && (m.biosNeeded || []).includes(x)));
@@ -61,8 +61,8 @@ function create({ folder, legacy = '' }) {
     if (!m.machines || (id !== 'auto' && !m.machines.list.some((x) => x.id === id))) throw new Error('Unknown model: ' + id);
     write(m.id, { ...read(m.id), machine: id });
   }
-  /** for a game: the BIOS file (null = none), the name the emulator wants, the options of the core */
-  function pick(m, game) {
+  /** for a game: the BIOS file (null = none), the name the emulator wants, the options of the core; rom = a free ROM of the plugin instead: 'aros', or the model that has one (noBios.roms) */
+  function pick(m, game, rom = '') {
     const ext = path.extname(game).slice(1).toLowerCase();
     if (!m.machines) {
       const list = [].concat((m.bios && (m.bios[ext] || m.bios['*'])) || []).map((name) => ({ name, file: find(m.id, name) }));
@@ -75,7 +75,10 @@ function create({ folder, legacy = '' }) {
       const words = path.basename(game).toLowerCase().split(/[^a-z0-9+]+/);
       id = Object.keys(m.machines.words || {}).find((x) => m.machines.words[x].some((w) => words.includes(w))) || m.machines.first;
     }
+    const free = m.noBios && ((m.noBios.roms || {})[rom] || rom === 'aros') ? rom : '';
+    if (free && free !== 'aros') id = free;
     const x = m.machines.list.find((y) => y.id === id) || m.machines.list[0];
+    if (free) return { name: x.bios, file: null, options: { [m.machines.option]: x.id }, rom: free };
     const file = find(m.id, x.bios);
     return { name: x.bios, file, options: { [m.machines.option]: x.id, ...(file && m.machines.biosOption ? { [m.machines.biosOption]: x.bios } : {}) } };
   }

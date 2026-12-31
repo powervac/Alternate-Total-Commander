@@ -105,6 +105,10 @@
         {
           "from": "build/helper/ShellMenu.exe",
           "to": "ShellMenu.exe"
+        },
+        {
+          "from": "build/helper/PhoneHelper.exe",
+          "to": "PhoneHelper.exe"
         }
       ],
       "target": [

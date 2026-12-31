@@ -15,6 +15,7 @@ const PLUGIN_KEYS = {
     : [['Arrows', 'Joystick'], ['X', 'Fire'], ['Enter', 'Reset: starts the game'], ['V', 'Select: another variant of the game'], PAD_NOTE]),
   atari8: () => [['F4', 'Start'], ['F3', 'Select'], ['F2', 'Option'], ['Arrows', 'Joystick'], ['Ctrl or Alt', 'Fire'], ['F5', 'Reset'], ['F10', 'PAL / NTSC'], 'All other keys are the keyboard of the Atari. A game pad works too.'],
   atarist: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Mouse', 'Mouse of the Atari: a click gives it to the computer, Esc brings it back'], ['Insert  Home', 'Insert and Clr/Home'], ['PageUp  End', 'Help and Undo'], ['F12', 'Reset'], ['Shift+F12', 'Colour / monochrome monitor'], 'All other keys are the keyboard of the Atari ST. A game pad works too, a second one is the other player. A program on the desktop starts with a double click.'],
+  cpc: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['F1 - F6  F10', 'Keys f1 to f6 and f0 (the number block has all of them)'], ['Delete', 'Clr'], ['F12', 'Reset'], 'All other keys are the keyboard of the Amstrad. A game pad works too.'],
   c64: () => [['Arrows', 'Joystick and cursor keys'], ['Ctrl', 'Fire'], ['Alt', 'C= (the Commodore key)'], ['Esc', 'Run/Stop'], ['Tab', 'Ctrl of the C64'], ['PageUp', 'Restore'], ['Home', 'Clr/Home'], ['F12', 'All keys of the C64 on the screen'], 'All other keys are the keyboard of the Commodore 64. Many games start with fire, some with F1 or Space.'],
   amiga: () => [['Arrows', 'Joystick'], ['Ctrl', 'Fire'], ['Alt', 'Second button'], ['Mouse', 'Mouse of the Amiga'], 'All other keys are the keyboard of the Amiga.'],
   msx: (ext) => [['Arrows', 'Direction'], ['Space', 'Fire'], ['Enter', 'Return'], ...(ext === 'cas' ? [['Ctrl+End', 'Another cassette'], ['Ctrl+Home', 'The cassette to its start']] : []), 'All other keys are the keyboard of the MSX.'],
@@ -31,6 +32,7 @@ const PLUGIN_MEDIA = {
   amiga: { disk: /^(adf|adz|dms|ipf|zip)$/ },
   atari8: { disk: /^(atr|atx|xfd)$/ },
   atarist: { disk: /./ },
+  cpc: { disk: /^(dsk|zip|)$/, tape: /^cdt$/ },
   msx: { disk: /^(dsk|bas|)$/, tape: /^cas$/ },
   apple2: { disk: /./ },
   bbc: { disk: /^(ssd|dsd|)$/, tape: /^uef$/ },
@@ -53,23 +55,57 @@ for (const [id, list] of Object.entries(PLUGIN_KEYS)) {
   };
 }
 
+/** the choice of the system ROM for an emulator that has free ones (the Amiga); the first one = by itself. id '' = by itself, 'aros', a model with a free ROM of its own, 'file' = ask for a file */
+function romChoices(p, file) {
+  const free = p.noBios && p.noBios.names, m = p.machines;
+  if (!free || !m) return [];
+  const words = String(file || '').toLowerCase().split(/[\\/]/).pop().split(/[^a-z0-9+]+/);
+  const id = p.machine && p.machine !== 'auto' ? p.machine : Object.keys(m.words || {}).find((x) => m.words[x].some((w) => words.includes(w))) || m.first;
+  const own = (p.biosFiles || []).find((b) => b.id === id && b.file), name = (x) => (m.list.find((y) => y.id === x) || {}).name || x;
+  return [
+    { id: '', model: id, text: `Automatic: ${own ? own.original + ' (your own file)' : free[id] ? free[id] + ', and AROS when the game does not run with it' : 'AROS'}` },
+    ...Object.keys(free).map((x) => ({ id: x, model: x, text: `${free[x]} (free, ${name(x)})` })),
+    { id: 'aros', model: id, text: 'AROS (free)' },
+    { id: 'file', model: id, text: 'A Kickstart file of your own...' },
+  ];
+}
+/** the choice for a game is kept under the name of its file */
+const romKey = (p, file) => p.id + '/' + String(file || '').split(/[\\/]/).pop().toLowerCase();
+const romOf = (p, file) => (romChoices(p, file).length ? store.get('pluginRoms', {})[romKey(p, file)] || '' : '');
+function romKeep(p, file, id) {
+  const all = store.get('pluginRoms', {}), key = romKey(p, file);
+  if ((all[key] || '') === id) return;
+  delete all[key];
+  if (id) all[key] = id;
+  store.set('pluginRoms', Object.fromEntries(Object.entries(all).slice(-500)));
+}
+
 /** -> true = start. always = also when the user does not want to see it (Files > Run in Emulator) */
 function pluginKeys(p, file, always) {
   const list = PLUGIN_KEYS[p.id]; // pluginKeysOff2: the window tells more than before, so it is shown again to those who had switched it off
   const off = store.get('pluginKeysOff2', []);
   if (!list || (off.includes(p.id) && !always)) return Promise.resolve(true);
   const rows = list(splitExt(file || '')[1].toLowerCase());
+  const roms = romChoices(p, file), chosen = romOf(p, file);
   return new Promise((resolve) => {
     const box = document.createElement('div');
     box.className = 'dlg plg-keys';
     box.innerHTML = `<div class="dlg-title">Keys</div><div class="dlg-body"><div class="dlg-text"><b translate="no">${esc(p.name)}</b></div><table>` +
       rows.filter(Array.isArray).map(([k, t]) => `<tr><td translate="no"><kbd>${k.split('  ').map(esc).join('</kbd> <kbd>')}</kbd></td><td>${esc(t)}</td></tr>`).join('') + '</table>' +
       rows.filter((r) => !Array.isArray(r)).map((t) => (t.tip ? `<div class="plg-tip">${esc(t.tip)}</div>` : `<div class="dlg-text">${esc(t)}</div>`)).join('') +
+      (roms.length ? `<div class="plg-tip plg-rom"><div>System ROM (if the game does not run, try another one):</div>${roms.map((x) => `<label><input type="radio" name="plgrom" value="${esc(x.id)}"> <span>${esc(x.text)}</span></label>`).join('')}</div>` : '') +
       '<label class="plg-hide"><input type="checkbox"> Do not show again for this emulator</label></div><div class="dlg-btns"><button class="primary">Start</button><button class="plg-no">Cancel</button></div>';
-    const hide = box.querySelector('input');
+    const hide = box.querySelector('.plg-hide input');
     hide.checked = off.includes(p.id);
     const close = openModal(box);
-    const done = (go) => {
+    for (const x of box.querySelectorAll('[name=plgrom]')) x.checked = x.value === chosen; // after the box has moved into its window: the move takes the mark away
+    const done = async (go) => {
+      const rom = go && roms.length ? box.querySelector('[name=plgrom]:checked').value : '';
+      if (rom === 'file') { // the file belongs to the model and goes first from now on
+        const b = (p.biosFiles || []).find((x) => x.id === roms[0].model);
+        if (!b || !(await biosChoose(p.id, b))) return; // back to the window
+      }
+      if (go && roms.length) romKeep(p, file, rom === 'file' ? '' : rom);
       if (go) store.set('pluginKeysOff2', [...off.filter((x) => x !== p.id), ...(hide.checked ? [p.id] : [])]);
       close();
       resolve(go);

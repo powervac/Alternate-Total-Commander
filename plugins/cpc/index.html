@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Amstrad CPC</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { outline: 0; background: #000; image-rendering: pixelated; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; color: #8a8; font: 12px/1.4 system-ui, sans-serif; transition: opacity 1.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="1" width="768" height="272"></canvas></div>
+<div id="msg">Loading...</div>
+<script src="state.js"></script>
+<script src="disk.js"></script>
+<script src="cap32.js"></script>
+<script>
+// Amstrad CPC 464, 664, 6128 and Plus (Caprice32 as a libretro core, GPL-2.0). core/front.c is the other side of the calls.
+const msg = document.getElementById('msg'), canvas = document.getElementById('canvas');
+let cpc = null;
+Cap32({ print: (t) => console.log(t), printErr: (t) => console.warn(t) }).then((m) => {
+  cpc = m;
+  for (const d of ['/system', '/save', '/game']) m.FS.mkdir(d);
+  window.__emuReady = true;
+}, (e) => { console.error(e); say('The emulator does not start: ' + (e && e.message ? e.message : e)); });
+
+// keys of the PC by their place -> numbers of libretro (letters and digits are their ASCII codes)
+const KEYS = {
+  Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93,
+  Backquote: 96, Delete: 127, NumpadDecimal: 266, NumpadEnter: 271, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275,
+  ArrowLeft: 276, CapsLock: 301, ShiftRight: 303, ShiftLeft: 304, ControlRight: 305, ControlLeft: 306, AltRight: 307, AltLeft: 308, IntlBackslash: 323
+};
+for (let i = 0; i < 26; i++) KEYS['Key' + String.fromCharCode(65 + i)] = 97 + i;
+for (let i = 0; i < 10; i++) { KEYS['Digit' + i] = 48 + i; KEYS['Numpad' + i] = 256 + i; }
+// f0 to f9 of the computer are its number block, as here; F1 to F6 and F10 (= f0) do the same (F7, F8, F9: state and disk)
+for (let i = 1; i <= 6; i++) KEYS['F' + i] = 256 + i;
+KEYS.F10 = 256;
+const PAD = { ArrowUp: 1 << 4, ArrowDown: 1 << 5, ArrowLeft: 1 << 6, ArrowRight: 1 << 7, ControlLeft: 1, ControlRight: 1, AltLeft: 1 << 8, AltRight: 1 << 8 }; // the joystick, together with the keys
+const down = new Set();
+/** gamepads: the first one shares the joystick with the arrows, the second one is the other player */
+function pads() {
+  const all = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean).slice(0, 2);
+  for (let i = 0; i < 2; i++) {
+    const g = all[i], on = (n) => g.buttons[n] && g.buttons[n].pressed;
+    let b = 0;
+    if (!i) for (const c of down) b |= PAD[c] || 0;
+    if (g) {
+      if (on(12) || g.axes[1] < -0.5) b |= 1 << 4;
+      if (on(13) || g.axes[1] > 0.5) b |= 1 << 5;
+      if (on(14) || g.axes[0] < -0.5) b |= 1 << 6;
+      if (on(15) || g.axes[0] > 0.5) b |= 1 << 7;
+      if (on(0) || on(3)) b |= 1;
+      if (on(1) || on(2)) b |= 1 << 8;
+    }
+    cpc._cpc_pad(i, b);
+  }
+}
+function key(e, on) {
+  if (e.code === 'F11' || e.metaKey) return;
+  e.preventDefault();
+  if (e.code === 'F12') { if (on && !e.repeat) { cpc._cpc_reset(); booting(); say('Reset', true); } return; }
+  if (on === down.has(e.code)) return;
+  if (on) down.add(e.code); else down.delete(e.code);
+  if (KEYS[e.code]) cpc._cpc_key(on ? 1 : 0, KEYS[e.code]);
+}
+function release() { for (const c of [...down]) { down.delete(c); if (KEYS[c]) cpc._cpc_key(0, KEYS[c]); } }
+
+function fit() {
+  const a = 24 / 17, k = Math.min(innerWidth / a, innerHeight);
+  canvas.style.width = Math.floor(k * a) + 'px';
+  canvas.style.height = Math.floor(k) + 'px';
+}
+/** pictures of the start that nobody has to wait for */
+let boot = 0;
+const booting = () => { boot = 100; };
+function start() {
+  const g = canvas.getContext('2d'), RATE = 44100;
+  let image = null, level = 0, silent = 0;
+  const frame = (sound) => {
+    pads();
+    cpc._cpc_run();
+    if (boot) boot--;
+    const n = cpc._cpc_samples(), from = cpc._cpc_audio() >> 1;
+    let moved = false;
+    for (let i = 0; i < n * 2; i += 16) { const v = cpc.HEAP16[from + i]; if (Math.abs(v - level) > 200) moved = true; level = v; }
+    silent = moved ? 0 : silent + 1;
+    if (sound && n) sound(n, from);
+    return n;
+  };
+  const draw = () => {
+    const w = cpc._cpc_width(), h = cpc._cpc_height(), row = cpc._cpc_pitch() >> 2;
+    if (!w || !h) return;
+    if (!image || image.width !== w || image.height !== h) { canvas.width = w; canvas.height = h; image = g.createImageData(w, h); }
+    const to = new Uint32Array(image.data.buffer), at = cpc._cpc_video() >> 2, u = cpc.HEAPU32;
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0, p = at + y * row; x < w; x++) { const c = u[p++]; to[o++] = 0xff000000 | (c & 0xff) << 16 | c & 0xff00 | c >>> 16 & 0xff; }
+    g.putImageData(image, 0, 0);
+  };
+  const audio = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
+  let at = 0, clock = performance.now();
+  const play = (n, from) => {
+    const b = audio.createBuffer(2, n, RATE), s = cpc.HEAP16;
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[from + i * 2 + c] / 32768; }
+    const q = audio.createBufferSource();
+    q.buffer = b;
+    q.connect(audio.destination);
+    if (at < audio.currentTime + 0.005) at = audio.currentTime + 0.03; // it was late: a new start
+    q.start(at);
+    at += n / RATE;
+  };
+  // while the program reads a disk the computer works as fast as it can, but not when music plays
+  // (a tape is heard itself: the core tells when a loader reads it)
+  const quick = () => boot > 0 || (cpc._cpc_loading() && (tape || silent > 15));
+  // the sound gives the speed; without a sound device the clock does
+  setInterval(() => {
+    if (quick()) { for (const end = performance.now() + 14; performance.now() < end && quick();) frame(null); clock = performance.now(); draw(); return; }
+    let drawn = false;
+    if (audio.state === 'running') { for (let i = 0; i < 4 && at < audio.currentTime + 0.06; i++) { drawn = true; if (!frame(play)) break; } clock = performance.now(); } else {
+      const now = performance.now();
+      if (now - clock > 200) clock = now - 20;
+      while (clock < now) { drawn = true; frame(null); clock += 1000 / cpc._cpc_fps(); }
+    }
+    if (drawn) draw();
+  }, 8);
+  addEventListener('keydown', () => { if (audio.state !== 'running') audio.resume(); });
+  fit();
+  addEventListener('mousedown', () => { if (audio.state !== 'running') audio.resume(); });
+}
+
+const HELP = 'Arrows: joystick and cursor keys, Ctrl: fire, Alt: second button. F7 save, F8 load, F9 next disk, F12 reset';
+let hide = 0;
+function say(text, away) { clearTimeout(hide); msg.textContent = text; msg.style.opacity = 1; if (away) hide = setTimeout(() => { msg.style.opacity = 0; }, 8000); }
+const option = (k, v) => cpc.ccall('cpc_option', null, ['string', 'string'], ['cap32_' + k, String(v)]);
+/** bytes for the time of one call */
+function lend(data, work) { const p = cpc._malloc(data.length); try { cpc.HEAPU8.set(data, p); return work(p, data.length); } finally { cpc._free(p); } }
+const call = (name, ...a) => cpc.ccall('cpc_' + name, 'number', a.map((x) => (typeof x === 'string' ? 'string' : 'number')), a);
+let tape = false, shown = null; // the disk or the cassette that is inside
+
+// The state of the computer (state.js: F7, F8): a snapshot, and the place of the tape, which a snapshot does not have
+function saveState() {
+  const n = cpc._cpc_state_size(), p = cpc._malloc(n);
+  try { return cpc._cpc_save(p, n) ? { version: 1, state: cpc.HEAPU8.slice(p, p + n), tape: cpc._cpc_tape(), playing: cpc._cpc_tape_playing(), disk: tape ? null : readDisk() } : null; } finally { cpc._free(p); }
+}
+function loadState(s) {
+  if (s.version !== 1 || s.state.length !== cpc._cpc_state_size()) throw new Error('it is from another version');
+  release();
+  boot = 0;
+  if (s.disk) insert(s.disk); // with what was written on it at that time
+  if (!lend(s.state, (p, n) => cpc._cpc_restore(p, n))) throw new Error('it is damaged');
+  if (tape) cpc._cpc_tape_to(s.tape, s.playing);
+}
+/** the disk in the drive as a file; the opened one stays as it is while nothing is written */
+function readDisk() {
+  if (!shown || tape) return null;
+  if (!cpc._cpc_altered()) return shown.data;
+  if (!call('write', '/save/written.dsk')) return null;
+  return Uint8Array.from(cpc.FS.readFile('/save/written.dsk'));
+}
+function insert(data) {
+  const file = '/game/inside.' + (tape ? 'cdt' : 'dsk');
+  cpc.FS.writeFile(file, data);
+  if (!(tape ? call('put_tape', file) : call('put', 0, file))) throw new Error(tape ? 'it is not a cassette of the CPC' : 'it is not a disk of the CPC');
+  shown = { data };
+}
+
+window.openInEmulator = async function (launch) {
+  try {
+    const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('the file cannot be read'); return new Uint8Array(await r.arrayBuffer()); };
+    let game = launch.files[0] ? { name: launch.files[0].name, data: await get(launch.files[0].url) } : null, near = launch.near || [], made = false;
+    if (game && cpcExt(game.name) === 'zip') {
+      const r = cpcChoose(await cpcUnzip(game.data), game.name);
+      if (!r) throw new Error('there is no game of the Amstrad CPC in this archive');
+      ({ game, near } = r);
+      made = true;
+    }
+    const ext = game ? cpcExt(game.name) : '', disk = ext === 'dsk';
+    tape = ext === 'cdt';
+    // words in the name of a game choose the model: [464] or (464) ...; a cartridge needs a Plus
+    const model = ext === 'cpr' ? '6128+' : (/[[( ](464|664)[\]) .]/.exec(launch.name) || ['', '6128'])[1];
+    for (const [k, v] of Object.entries({ model, ram: 128, autorun: 'enabled', tape_fastload: 'maximum', floppy_sound: 'disabled', combokey: 'disabled', retrojoy0: 'joystick_port1', retrojoy1: 'joystick_port2', statusbar: 'disabled', scr_crop: 'disabled', scr_intensity: 8, gfx_colors: '24bit', ...launch.options })) option(k, v);
+    // the core knows some games by words in the name of the file, spaces and strange letters are no help
+    const file = game ? '/game/' + (/\[(cpm|576k|128k|64k)\]/i.exec(game.name) || [''])[0] + 'inside.' + ext : '';
+    if (game) { cpc.FS.writeFile(file, game.data); if (disk || tape) shown = { data: game.data }; }
+    if (!call('start', file, 0)) throw new Error('the emulator does not take this file');
+    if (disk && !cpc._cpc_has_disk()) throw new Error('this is not a disk of the Amstrad CPC');
+    // the second disk of a set lies in the drive B
+    near = near.filter((f) => cpcExt(f.name) === ext);
+    const second = disk && near.find((f) => f.name === diskSet(game.name, near.map((n) => n.name))[1]);
+    if (second) try { cpc.FS.writeFile('/game/second.dsk', second.data || (await get(second.url))); call('put', 1, '/game/second.dsk'); } catch (e) { console.warn(second.name, e); }
+    addEventListener('resize', fit);
+    addEventListener('keydown', (e) => key(e, true));
+    addEventListener('keyup', (e) => key(e, false));
+    addEventListener('blur', release);
+    booting();
+    start();
+    emuStates({ id: game ? emuStates.sum(game.data) : 'basic', save: saveState, load: loadState,
+      ...(ext === 'sna' || ext === 'cpr' ? {} : { disks: { ext: tape ? ['cdt'] : ['dsk'], name: game ? game.name : '', data: game && game.data, made, near, where: tape ? 'recorder' : 'drive', read: () => readDisk(), put: (d) => insert(d.now || d.data),
+        unpack: async (name, d) => { const r = cpcChoose(await cpcUnzip(d), name); return r && cpcExt(r.game.name) === (tape ? 'cdt' : 'dsk') ? [r.game, ...r.near] : null; } } }) });
+    canvas.focus();
+    window.__emuStarted = true;
+    say(HELP, true);
+  } catch (e) {
+    console.error(e);
+    say('The game cannot be started: ' + (e && e.message ? e.message : e));
+  }
+};
+/** see plugins/README.md: the disks that a program has written to */
+window.emuChanges = () => (window.__emuStarted && !tape ? emuStates.changes() : []);
+</script>
+</body>
+</html>

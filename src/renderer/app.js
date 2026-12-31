@@ -633,7 +633,7 @@ class Panel {
     let res;
     try { res = await api.nasList({ id: conn.id, path: rpath }); } finally { busy(); }
     if (res.error) {
-      if ((conn.type === 'dropbox' || conn.type === 'gdrive') && /sign in again|no longer valid/i.test(res.error)) {
+      if (['dropbox', 'gdrive', 'onedrive'].includes(conn.type) && /sign in again|no longer valid/i.test(res.error)) {
         // the saved cloud login was revoked or has too few rights: forget it and offer the one-button sign-in again
         liveConns.delete(conn.id);
         api.nasDisconnect({ id: conn.id });
@@ -1018,7 +1018,7 @@ class Panel {
       if (await pluginOpen(it.name, () => api.nasTemp({ id: this.rem.id, path: full }))) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer(); // our own viewer
       const t = await api.nasTemp({ id: this.rem.id, path: full });
-      if (t.error) return msg('NAS', t.error);
+      if (t.error) return msg(remTitle(this.rem.type), t.error);
       const err = await api.open(t.file);
       if (err) msg('Error', err);
       return;
@@ -1029,6 +1029,7 @@ class Panel {
       if (isAudioFile(it.name)) return playerStart(this, it);
       if (isArc(it.name)) return openInnerArchive(this, it);
       if (await pluginOpen(it.name, () => api.zipTemp({ archive: file, inner, name: it.name }))) return;
+      if (isZip(file) && (await cpcOpen(P.basename(file), file, true, (inner ? inner + '/' : '') + it.name))) return; // a file of a game of the Amstrad
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
       const err = await api.zipOpen({ archive: file, inner, name: it.name });
       if (err) msg('Error', err);
@@ -1049,6 +1050,7 @@ class Panel {
     if (it.isDir) return this.load(full);
     if (isZip(it.name) && (await arcadeOpen(it.name, full))) return; // the game of an arcade machine: MAME or the archive?
     if (isArc(it.name) && (await msxOpen(it.name, full))) return; // a game of the MSX: the emulator or the archive?
+    if (isZip(it.name) && (await cpcOpen(it.name, full))) return; // a game of the Amstrad CPC, likewise
     if (isArc(it.name)) return this.loadArc(full, '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
     if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins
@@ -1098,11 +1100,11 @@ class Panel {
 }
 
 // kinds of remote panels (panel.rem.type) and of saved connection records (record.type)
-const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', dropbox: 'Dropbox', gdrive: 'Google Drive' };
+const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', s3: 'Amazon S3', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive', phone: 'Phone' };
 const remTitle = (t) => REM_TITLE[t] || 'NAS';
-const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', dropbox: '❖', gdrive: '▲' };
-const RECORD_REM = { nas: 'nas', ssh: 'sftp', ftp: 'ftp', webdav: 'webdav', dropbox: 'dropbox', gdrive: 'gdrive' }; // saved record kind -> panel type
-const REC_ICON = { nas: '☁', ssh: '⌨', ftp: '⇅', webdav: '◎', dropbox: '❖', gdrive: '▲' };
+const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', phone: '▯' };
+const RECORD_REM = { nas: 'nas', ssh: 'sftp', ftp: 'ftp', webdav: 'webdav', s3: 's3', dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive' }; // saved record kind -> panel type
+const REC_ICON = { nas: '☁', ssh: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆' };
 
 /** how a Synology connection goes (shown above its panel) */
 const nasRoutes = new Map();
@@ -1131,11 +1133,24 @@ function switchDrive(p, d) {
   return p.load(target);
 }
 
+/** phones and cameras on a USB cable (MTP), found when the drive list opens: [{ id, name }] */
+let phones = [];
+async function openPhone(p, ph) {
+  p.focus();
+  const id = 'phone:' + ph.id;
+  const busy = remBusyOn({ id, name: ph.name, type: 'phone' });
+  let r;
+  try { r = await api.phoneConnect({ id, device: ph.id }); } finally { busy(); }
+  if (r.error) return msg(ph.name, r.error);
+  return p.loadRem({ id, name: ph.name, type: 'phone' }, r.home || '/');
+}
+
 /** the icons of Computer, My Documents and Network Neighborhood in the drive list */
 function menuIcon(kind) {
   const screen = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".8" fill="#35a7e8" stroke="#3b4650"/>`;
   const body =
     kind === 'computer' ? screen(1.5, 2.5, 13, 9) + '<path d="M6 13.5h4M8 11.5v2" stroke="#3b4650" fill="none"/>'
+    : kind === 'phone' ? '<rect x="4.500" y="1" width="7" height="14" rx="1.400" fill="#3b4650"/><rect x="5.500" y="2.500" width="5" height="9.500" fill="#35a7e8"/><circle cx="8" cy="13.400" r=".7" fill="#d9dde3"/>'
     : kind === 'network' ? screen(1.5, 1.5, 9, 6.5) + screen(5.5, 6.5, 9, 6.5) + '<path d="M8 14.5h4M10 13v1.500" stroke="#3b4650" fill="none"/>'
     : '<rect x="3.500" y="2.500" width="10" height="12" rx="1" fill="#e9eef5" stroke="#5c6b7c"/><rect x="6" y="1" width="5" height="3" rx=".8" fill="#9aa8b8" stroke="#5c6b7c"/><path d="M5.500 7h6M5.500 9.500h6M5.500 12h4" stroke="#3d8bd9"/>';
   return `<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${body}</svg>`;
@@ -1202,6 +1217,7 @@ function openDrivePicker(p) {
       const el = rows[rows.length - 1].el;
       el.innerHTML = `${driveIcon(d)}<span class="dl">${esc(d.label)}</span><span class="dn">${esc(name)}</span>`;
     }
+    for (const ph of shows('main', 'all') ? phones : []) sign('', '', ph.name, { phone: ph }, menuIcon('phone'));
     const sep = () => { const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s); };
     const docs = places.find((x) => /^documents$/i.test(x.label));
     if (view === 'main') sign('', '+', 'Computer (drive overview)', { sub: 'computer' }, menuIcon('computer'));
@@ -1235,10 +1251,11 @@ function openDrivePicker(p) {
       sign('', '+', 'Synology NAS...', { connect: true }, '<span class="di"></span>'); // nothing saved yet (the other kinds: menu Net)
     }
     const cur = driveFor(p.realDir());
-    let i = keepPath ? rows.findIndex((x) => x.drive && x.drive.path === keepPath) : rows.findIndex((x) => x.drive === cur);
+    let i = keepPath ? rows.findIndex((x) => (x.drive ? x.drive.path : x.phone && x.phone.id) === keepPath) : rows.findIndex((x) => (p.rem && p.rem.type === 'phone' ? x.phone && 'phone:' + x.phone.id === p.rem.id : x.drive === cur));
     mark(i < 0 ? 0 : i);
   }
 
+  const chosen = () => { const x = rows[sel]; return x && x.drive ? x.drive.path : x && x.phone ? x.phone.id : null; };
   const close = () => {
     isOpen = false;
     document.removeEventListener('keydown', onKey, true);
@@ -1259,6 +1276,7 @@ function openDrivePicker(p) {
     close();
     p.focus();
     if (x.drive) switchDrive(p, x.drive);
+    else if (x.phone) openPhone(p, x.phone);
     else if (x.place) p.load(x.place.path);
     else if (x.live) openLive(p, x.live);
     else if (x.fav) favOpen(p, x.fav);
@@ -1295,10 +1313,17 @@ function openDrivePicker(p) {
   // drives can appear later (a network drive mapped while the program is running): re-read them now
   Promise.all([api.drives(), api.places()]).then(([list, pl]) => {
     if (!isOpen) return;
-    const keep = rows[sel] && rows[sel].drive ? rows[sel].drive.path : null;
+    const keep = chosen();
     drives = list;
     places = pl;
     build(keep);
+  });
+  // a phone answers in its own time: the disks do not wait for it
+  api.phoneList().then((r) => {
+    const found = r.devices || [];
+    if (JSON.stringify(found) === JSON.stringify(phones)) return;
+    phones = found;
+    if (isOpen && (view === 'main' || view === 'all')) build(chosen());
   });
 }
 
@@ -1338,6 +1363,7 @@ async function openInnerArchive(p, it) {
   if (t.error) return msg('Archive', t.error);
   if (isZip(name) && (await arcadeOpen(name, t.file))) return;
   if (await msxOpen(name, t.file)) return;
+  if (isZip(name) && (await cpcOpen(name, t.file, true))) return;
   return p.loadArc(t.file, '', { remote: { outer, path: where } });
 }
 
@@ -1555,7 +1581,7 @@ async function renameRemote() {
   if (r.value !== 'ok' || !nn || nn === it.name) return;
   if (/[\\/]/.test(nn)) return msg('Rename', 'The name must not contain slashes.');
   const res = await api.nasRename({ id: p.rem.id, path: remJoin(p.rem.path, it.name), name: nn });
-  if (res.error) return msg('NAS', res.error);
+  if (res.error) return msg(remTitle(p.rem.type), res.error);
   await p.loadRem(p.rem, p.rem.path, { push: false, focusName: nn });
 }
 
@@ -1566,7 +1592,7 @@ async function mkdirRemote() {
   const name = r.input && r.input.trim();
   if (r.value !== 'ok' || !name) return;
   const res = await api.nasMkdir({ id: p.rem.id, parent: p.rem.path, name });
-  if (res.error) return msg('NAS', res.error);
+  if (res.error) return msg(remTitle(p.rem.type), res.error);
   await p.loadRem(p.rem, p.rem.path, { push: false, focusName: name.split('/')[0] });
 }
 
@@ -1580,14 +1606,15 @@ async function deleteRemote() {
     title: 'Delete',
     text:
       p.rem.type === 'dropbox' ? `Delete ${what} from Dropbox?\nIt goes to Dropbox's deleted files (kept for 30 days).`
+      : p.rem.type === 'onedrive' ? `Move ${what} to the OneDrive recycle bin?`
       : p.rem.type === 'gdrive' ? `Move ${what} to the Google Drive Trash?`
-      : `Delete ${what} from the ${['sftp', 'ftp', 'webdav'].includes(p.rem.type) ? 'server' : 'NAS'}?\nThis cannot be undone.`,
+      : `Delete ${what} from the ${p.rem.type === 'phone' ? 'phone' : ['sftp', 'ftp', 'webdav', 's3'].includes(p.rem.type) ? 'server' : 'NAS'}?\nThis cannot be undone.`,
     buttons: [{ label: 'Yes', value: 'yes', primary: true }, { label: 'No', value: 'no', cancel: true }],
   });
   if (r.value !== 'yes') return;
   const res = await api.nasDelete({ id: p.rem.id, paths: items.map((i) => remJoin(p.rem.path, i.name)) });
   await Promise.all(panels.map((x) => x.refresh()));
-  if (res.error) await msg('NAS', res.error);
+  if (res.error) await msg(remTitle(p.rem.type), res.error);
 }
 
 /** stop a feature that cannot work with a NAS / archive panel */
@@ -2158,6 +2185,8 @@ const MENUS = [
     { l: 'Server File Database...', f: () => openCatalog() },
     { l: 'Dropbox...', f: () => openConnections(undefined, 'dropbox') },
     { l: 'Google Drive...', f: () => openConnections(undefined, 'gdrive') },
+    { l: 'OneDrive...', f: () => openConnections(undefined, 'onedrive') },
+    { l: 'Amazon S3...', f: () => openConnections(undefined, 's3') },
     { l: 'SSH: Console / File List', k: M + '+O', f: () => sshToggleConsole(A()) },
     { l: 'Open in PuTTY', f: () => openInPutty() },
     { l: 'Disconnect (NAS / SSH)', f: () => nasDisconnect() },

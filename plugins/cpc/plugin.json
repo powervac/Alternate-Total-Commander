@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "share": ["state.js"],
+  "id": "cpc",
+  "name": "Amstrad CPC",
+  "title": "Amstrad CPC",
+  "startLabel": "Start BASIC",
+  "ext": ["cdt", "dsk", "sna", "cpr"],
+  "menuExt": ["zip"],
+  "magic": { "dsk": ["4d56202d20435043", "455854454e444544"], "sna": ["4d56202d20534e41"] },
+  "near": ["dsk", "cdt"],
+  "license": "GPL-2.0 (Caprice32), parts for non-commercial use only; ROMs (c) Amstrad and Locomotive Software",
+  "source": "https://github.com/libretro/libretro-cap32"
+}

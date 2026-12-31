@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.3.1",
+  "version": "1.3.2",
   "share": ["state.js"],
   "id": "next",
   "name": "ZX Spectrum, Byte, ZX Spectrum Next",

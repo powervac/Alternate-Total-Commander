@@ -58,6 +58,14 @@ test('Amiga: every model has its Kickstart; the model is set or comes from the n
   assert.throws(() => b.setMachine(m, 'C64'), /Unknown model/);
 });
 
+test('Amiga 500 without a Kickstart: the free one of the plugin is there and is the file that its licence text names', () => {
+  const m = read('amiga'), dir = path.join(__dirname, '..', 'plugins', 'amiga'), rom = fs.readFileSync(path.join(dir, m.noBios.roms.A500));
+  assert.strictEqual(path.basename(m.noBios.roms.A500), m.machines.list.find((x) => x.id === 'A500').bios); // the core looks for this name
+  assert.deepStrictEqual([rom.length, rom.toString('latin1', 0x18, 0x1c)], [262144, 'KSS!']);
+  const text = fs.readFileSync(path.join(dir, 'free', 'LICENSE.txt'), 'utf8');
+  assert.ok(text.includes(require('crypto').createHash('sha256').update(rom).digest('hex')) && /MIT License/.test(text));
+});
+
 test('MSX disks need two files: they are asked for one after the other', (t) => {
   const { rom, make } = setup(t);
   const m = read('msx'), b = make();
@@ -69,4 +77,12 @@ test('MSX disks need two files: they are asked for one after the other', (t) => 
   const p = b.pick(m, 'a.dsk');
   assert.deepStrictEqual([p.name, !!p.file, p.more.map((x) => x.name)], ['msx.rom', true, ['msxdisk.rom']]);
   assert.strictEqual(b.pick(m, 'a.mx1').name, '');
+});
+
+test('Amiga: a free system ROM that the user wants for a game goes before the file of the user', (t) => {
+  const { rom, make } = setup(t), m = read('amiga'), b = make();
+  b.set(m, 'kick34005.A500', rom); b.set(m, 'kick40068.A1200', rom);
+  const get = (g, want) => { const p = b.pick(m, g, want); return [p.options.puae_model, !!p.file, p.rom || '']; };
+  assert.deepStrictEqual([get('a.adf', ''), get('a.adf', 'A500'), get('a.adf', 'aros')], [['A500', true, ''], ['A500', false, 'A500'], ['A500', false, 'aros']]);
+  assert.deepStrictEqual([get('b (AGA).adf', 'A500'), get('b (AGA).adf', 'aros'), get('b (AGA).adf', 'nonsense')], [['A500', false, 'A500'], ['A1200', false, 'aros'], ['A1200', true, '']]);
 });

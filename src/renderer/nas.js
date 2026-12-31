@@ -11,7 +11,7 @@ function nasLoad() {
 }
 const nasSave = (list) => store.set('nas', list);
 const nasNewId = () => 'nas-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-/** record kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 'dropbox' | 'gdrive' (records saved before the clouds existed have no type: NAS) */
+/** record kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 's3' | 'dropbox' | 'gdrive' | 'onedrive' (records saved before the clouds existed have no type: NAS) */
 const connType = (c) => (c && RECORD_REM[c.type] ? c.type : 'nas');
 
 function nasDefaultName(url) {
@@ -54,6 +54,12 @@ const CLOUD_HELP = {
     '2. Permissions tab: tick files.metadata.read, files.metadata.write, files.content.read, files.content.write and press Submit.\n' +
     '3. Settings tab: under "Redirect URIs" add   http://127.0.0.1:53682   and press Add. Copy the "App key" into the field above.\n' +
     'Then press "Sign in with Dropbox": your browser opens, you press Allow, and you are back here.',
+  onedrive:
+    'This program needs its own Microsoft "Application ID" once (free, 5 minutes). Anyone who gets a build that already contains it sees only the button.\n' +
+    '1. In the Microsoft Entra admin center open App registrations > New registration. Supported account types: "Accounts in any organizational directory and personal Microsoft accounts".\n' +
+    '2. Redirect URI: choose "Public client/native (mobile & desktop)" and enter http://localhost\n' +
+    '3. After Register copy the "Application (client) ID" into the field above. No secret is needed.\n' +
+    'Then press "Sign in with Microsoft": your browser opens, you press Accept, and you are back here.',
   gdrive:
     'This program needs its own Google "Client ID" once (free, 5 minutes). Anyone who gets a build that already contains it sees only the button.\n' +
     '1. In the Google Cloud Console create a project and enable the "Google Drive API" (APIs & Services > Library).\n' +
@@ -63,6 +69,7 @@ const CLOUD_HELP = {
 };
 const CLOUD_LINKS = {
   dropbox: ['Open the Dropbox App Console', 'https://www.dropbox.com/developers/apps'],
+  onedrive: ['Open the Microsoft Entra admin center', 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade'],
   gdrive: ['Open the Google Cloud Console', 'https://console.cloud.google.com/apis/credentials'],
 };
 const KIND_TITLE = {
@@ -70,9 +77,12 @@ const KIND_TITLE = {
   ssh: 'SSH server (console + files)',
   ftp: 'FTP / FTPS server',
   webdav: 'WebDAV server',
+  s3: 'Amazon S3 and compatible (B2, Wasabi, R2, MinIO ...)',
   dropbox: 'Dropbox',
   gdrive: 'Google Drive',
+  onedrive: 'OneDrive',
 };
+const CLOUD_NAME = { dropbox: 'Dropbox', gdrive: 'Google', onedrive: 'Microsoft' };
 
 // NAS makes that are reached through WebDAV: a window of its own with a hint. The records are ordinary WebDAV connections with a "vendor" mark.
 const DAV_VENDORS = {
@@ -92,10 +102,20 @@ const DAV_VENDORS = {
 async function remoteConnect(kind, conn, secret, extra = {}) {
   if (kind === 'ftp') return api.ftpConnect({ id: conn.id, host: conn.url, user: conn.user, pass: secret, security: conn.security || 'explicit', insecure: conn.insecure, keep: +conn.keep || 0, cmds: (conn.cmds || '').split(';') });
   if (kind === 'webdav') return api.davConnect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, insecure: conn.insecure });
+  if (kind === 's3') return api.s3Connect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, region: conn.region, bucket: conn.remoteDir, insecure: conn.insecure });
   if (kind === 'ssh') return api.sshConnect({ id: conn.id, host: conn.url.replace(/^ssh:\/\//i, ''), port: conn.port, user: conn.user, pass: conn.keyPath ? '' : secret, keyPath: conn.keyPath, passphrase: conn.keyPath ? secret : '' });
   if (kind === 'nas') return api.nasConnect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, otp: extra.otp || '', insecure: conn.insecure });
   // the clouds: the saved refresh token (and for Google the client secret)
   if (kind === 'dropbox') return api.cloudConnect({ id: conn.id, kind, appKey: conn.appKey, refreshToken: secret });
+  if (kind === 'onedrive') {
+    const res = await api.cloudConnect({ id: conn.id, kind, appKey: conn.appKey, refreshToken: secret });
+    // Microsoft gives a new token at every login and lets the old one expire: the saved one is replaced
+    if (res && res.refreshToken && res.refreshToken !== secret && conn.pw) {
+      const pw = (await api.nasCrypt({ text: res.refreshToken })).text, all = nasLoad(), rec = all.find((c) => c.id === conn.id);
+      if (pw && rec && rec.pw) { rec.pw = pw; nasSave(all); }
+    }
+    return res;
+  }
   const dec = async (enc) => (enc ? (await api.nasCrypt({ text: enc, decrypt: true })).text || '' : '');
   const wide = (store.get('cloudApp', {}) || {}).gdrive || {};
   const shipped = ((await api.cloudDefaults()) || {}).google || {};
@@ -103,7 +123,7 @@ async function remoteConnect(kind, conn, secret, extra = {}) {
 }
 
 /**
- * kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 'dropbox' | 'gdrive'. selectId (optional): a saved connection to select; its kind wins.
+ * kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 's3' | 'dropbox' | 'gdrive' | 'onedrive'. selectId (optional): a saved connection to select; its kind wins.
  * vendor (optional, WebDAV only): 'qnap' | 'ugreen'.
  */
 async function openConnections(selectId, kind, vendor) {
@@ -118,10 +138,11 @@ async function openConnections(selectId, kind, vendor) {
   const mine = (c) => connType(c) === kind && (kind !== 'webdav' || (DAV_VENDORS[c.vendor] ? c.vendor : '') === vendor);
   const ssh = kind === 'ssh';
   const ftp = kind === 'ftp';
-  const plain = ftp || kind === 'webdav'; // FTP / FTPS and WebDAV: a host or address, a login, a folder to start in
-  const cloud = kind === 'dropbox' || kind === 'gdrive';
+  const s3 = kind === 's3';
+  const plain = ftp || s3 || kind === 'webdav'; // FTP / FTPS and WebDAV: a host or address, a login, a folder to start in
+  const cloud = !!CLOUD_NAME[kind];
   // app keys of the cloud services: shipped defaults (oauth-defaults.json) or what the user entered once (shared by all accounts of the kind)
-  const shipped = cloud ? ((await api.cloudDefaults()) || {})[kind === 'gdrive' ? 'google' : 'dropbox'] || {} : {};
+  const shipped = cloud ? ((await api.cloudDefaults()) || {})[kind === 'gdrive' ? 'google' : kind] || {} : {};
   const appWide = () => (store.get('cloudApp', {}) || {})[kind] || {};
   if (modalCount > 0) return;
   let list = all.filter(mine); // what this window shows
@@ -134,11 +155,12 @@ async function openConnections(selectId, kind, vendor) {
   // the "G" mark of Google's own sign-in buttons; Dropbox gets its open-box mark in its blue
   const G_MARK = '<svg class="g-logo" viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
   const DBX_MARK = '<svg class="dbx-logo" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M6 2.5 0 6.33l6 3.84 6-3.84zm12 0-6 3.83 6 3.84 6-3.84zM0 14l6 3.83 6-3.83-6-3.83zm18-3.83L12 14l6 3.83L24 14zM6 19.17l6 3.83 6-3.83-6-3.84z"/></svg>';
-  const signInLabel = kind === 'gdrive' ? `${G_MARK}<span>Sign in with Google</span>` : `${DBX_MARK}<span>Sign in with Dropbox</span>`;
+  const MS_MARK = '<svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>';
+  const signInLabel = kind === 'onedrive' ? `${MS_MARK}<span>Sign in with Microsoft</span>` : kind === 'gdrive' ? `${G_MARK}<span>Sign in with Google</span>` : `${DBX_MARK}<span>Sign in with Dropbox</span>`;
   // the top of the simple cloud view: a picture, what the window is for, one line about the sign-in
   const HERO_ICON = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg>';
   const hero = cloud
-    ? '<div class="nas-row n-hero-row" data-k="dropbox gdrive"><div class="n-hero">' +
+    ? '<div class="nas-row n-hero-row" data-k="dropbox gdrive onedrive"><div class="n-hero">' +
       `<div class="n-hero-icon ${kind === 'gdrive' ? 'n-hero-g' : 'n-hero-d'}">${HERO_ICON}</div>` +
       `<div class="n-hero-title">${esc(KIND_TITLE[kind])}</div>` +
       '<div class="n-hero-sub">Your files open in a panel like an ordinary disk: copy, view, rename and delete.</div></div></div>'
@@ -148,29 +170,30 @@ async function openConnections(selectId, kind, vendor) {
     '<div class="dlg-body"><div class="nas-wrap"><div class="nas-list"></div>' +
     '<div class="nas-form">' + hero +
     (make ? row('webdav', `<span></span><div class="n-note">${esc(make.hint)}</div>`) : '') +
-    row('nas ssh ftp webdav dropbox gdrive', '<label>Name:</label><input class="n-name" spellcheck="false">') +
-    row('nas ssh ftp webdav', `<label>${ssh || ftp ? 'Host:' : 'Address:'}</label><input class="n-url" spellcheck="false" placeholder="${ftp ? 'ftp.example.com  or  ftp.example.com:2121' : ssh ? 'server name or IP address' : plain ? 'https://cloud.example.com/remote.php/dav/files/me/' : 'https://id.region.quickconnect.to  or  nas.local:5001'}">`) +
+    row('nas ssh ftp webdav s3 dropbox gdrive onedrive', '<label>Name:</label><input class="n-name" spellcheck="false">') +
+    row('nas ssh ftp webdav s3', `<label>${ssh || ftp ? 'Host:' : 'Address:'}</label><input class="n-url" spellcheck="false" placeholder="${ftp ? 'ftp.example.com  or  ftp.example.com:2121' : ssh ? 'server name or IP address' : s3 ? 'empty = Amazon; others: https://s3.eu-central-003.backblazeb2.com' : plain ? 'https://cloud.example.com/remote.php/dav/files/me/' : 'https://id.region.quickconnect.to  or  nas.local:5001'}">`) +
     row('ftp', '<label>Security:</label><select class="n-sec"><option value="explicit">FTP over TLS (explicit, recommended)</option><option value="implicit">FTP over TLS (implicit, port 990)</option><option value="none">Plain FTP (not encrypted)</option></select>') +
     row('ssh', '<label>Port:</label><input class="n-port" spellcheck="false" placeholder="22">') +
     row('ssh', '<label>Open as:</label><select class="n-openas"><option value="files">Disk (file list) - Ctrl+O shows the console</option><option value="console">Console - Ctrl+O shows the file list</option></select>') +
-    row('nas ssh ftp webdav', '<label>User:</label><input class="n-user" spellcheck="false" autocomplete="off">') +
+    row('nas ssh ftp webdav s3', `<label>${s3 ? 'Access key ID:' : 'User:'}</label><input class="n-user" spellcheck="false" autocomplete="off">`) +
     row('ftp', '<span></span><button class="n-anon n-link" type="button">Anonymous login (e-mail address as password)</button>') +
     row('ssh', '<label>Key file:</label><span class="n-keyrow"><input class="n-key" spellcheck="false" placeholder="optional: private key (OpenSSH / PEM)"><button class="n-browse" type="button">Browse...</button></span>') +
-    row('nas ssh ftp webdav', '<label class="n-pass-label">Password:</label><input class="n-pass" type="password" autocomplete="off">') +
-    row('ftp', '<label>Remote folder:</label><input class="n-rdir" spellcheck="false" placeholder="optional: the folder to open first, e.g. /public_html">') +
-    row('ftp webdav', '<label>Local folder:</label><input class="n-ldir" spellcheck="false" placeholder="optional: the other panel goes to this folder">') +
+    row('nas ssh ftp webdav s3', `<label class="n-pass-label">${s3 ? 'Secret key:' : 'Password:'}</label><input class="n-pass" type="password" autocomplete="off">`) +
+    row('s3', '<label>Region:</label><input class="n-region" spellcheck="false" placeholder="optional, e.g. eu-central-1">') +
+    row('ftp s3', `<label>${s3 ? 'Bucket:' : 'Remote folder:'}</label><input class="n-rdir" spellcheck="false" placeholder="${s3 ? 'optional: needed when the key may not list all buckets' : 'optional: the folder to open first, e.g. /public_html'}">`) +
+    row('ftp webdav s3', '<label>Local folder:</label><input class="n-ldir" spellcheck="false" placeholder="optional: the other panel goes to this folder">') +
     row('ftp', '<label>Keep alive:</label><input class="n-keep" spellcheck="false" placeholder="seconds between NOOP commands, empty = off">') +
     row('ftp', '<label>After login:</label><input class="n-cmds" spellcheck="false" placeholder="optional FTP commands, separated by ;">') +
     row('nas', '<label>2-step code:</label><input class="n-otp" spellcheck="false" autocomplete="off" placeholder="only if 2-step verification is on">') +
-    row('nas ftp webdav', '<span></span><label class="n-chk"><input type="checkbox" class="n-insecure"> Allow an untrusted certificate (self-signed)</label>') +
-    row('dropbox', '<label>App key:</label><input class="n-appkey" spellcheck="false" autocomplete="off">') +
+    row('nas ftp webdav s3', '<span></span><label class="n-chk"><input type="checkbox" class="n-insecure"> Allow an untrusted certificate (self-signed)</label>') +
+    row('dropbox onedrive', `<label>${kind === 'onedrive' ? 'Application ID:' : 'App key:'}</label><input class="n-appkey" spellcheck="false" autocomplete="off">`) +
     row('gdrive', '<label>Client ID:</label><input class="n-clientid" spellcheck="false" autocomplete="off">') +
     row('gdrive', '<label>Client secret:</label><input class="n-secret" type="password" autocomplete="off">') +
-    row('dropbox gdrive', `<span></span><button class="n-signin n-bigbtn ${kind === 'gdrive' ? 'n-google' : 'n-dropbox'}" type="button">${signInLabel}</button>`) +
-    row('dropbox gdrive', `<span></span><div class="n-note">Sign-in happens in your browser; your password stays with ${kind === 'gdrive' ? 'Google' : 'Dropbox'}.</div>`) +
-    row('dropbox gdrive', '<span></span><button class="n-switch n-link" type="button">Use a different account</button>') +
-    row('nas ssh ftp webdav dropbox gdrive', '<span></span><label class="n-chk"><input type="checkbox" class="n-auto"> Connect when the program starts and keep connected</label>') +
-    row('nas ssh ftp webdav dropbox gdrive', `<span></span><label class="n-chk"><input type="checkbox" class="n-remember"> ${cloud ? 'Stay signed in on this computer (saved, encrypted by the system)' : 'Remember the password (encrypted by the system)'}</label>`) +
+    row('dropbox gdrive onedrive', `<span></span><button class="n-signin n-bigbtn ${kind === 'gdrive' ? 'n-google' : kind === 'onedrive' ? 'n-google n-ms' : 'n-dropbox'}" type="button">${signInLabel}</button>`) +
+    row('dropbox gdrive onedrive', `<span></span><div class="n-note">Sign-in happens in your browser; your password stays with ${CLOUD_NAME[kind]}.</div>`) +
+    row('dropbox gdrive onedrive', '<span></span><button class="n-switch n-link" type="button">Use a different account</button>') +
+    row('nas ssh ftp webdav s3 dropbox gdrive onedrive', '<span></span><label class="n-chk"><input type="checkbox" class="n-auto"> Connect when the program starts and keep connected</label>') +
+    row('nas ssh ftp webdav s3 dropbox gdrive onedrive', `<span></span><label class="n-chk"><input type="checkbox" class="n-remember"> ${cloud ? 'Stay signed in on this computer (saved, encrypted by the system)' : 'Remember the password (encrypted by the system)'}</label>`) +
     '</div></div>' +
     (cloud ? `<div class="nas-help"><button class="n-adv" type="button">Settings and setup help...</button><div class="n-helpbody"><button class="n-link" type="button">${CLOUD_LINKS[kind][0]}</button><div class="n-help-text"></div></div></div>` : '') +
     '<div class="nas-status"></div></div>' +
@@ -183,6 +206,7 @@ async function openConnections(selectId, kind, vendor) {
   if (make) $url.placeholder = make.address;
   const $key = q('.n-key'), $pass = q('.n-pass'), $otp = q('.n-otp'), $insecure = q('.n-insecure'), $remember = q('.n-remember');
   const $sec = q('.n-sec'), $rdir = q('.n-rdir'), $ldir = q('.n-ldir'), $keep = q('.n-keep'), $cmds = q('.n-cmds');
+  const $region = q('.n-region');
   const $appkey = q('.n-appkey'), $clientid = q('.n-clientid'), $secret = q('.n-secret');
   const buttons = box.querySelectorAll('.dlg-btns button');
   let closeModal;
@@ -203,7 +227,7 @@ async function openConnections(selectId, kind, vendor) {
   const applyPassLabel = () => { if (ssh) q('.n-pass-label').textContent = $key.value.trim() ? 'Key passphrase:' : 'Password:'; };
 
   // ---- cloud windows: the simple view is only the sign-in button
-  const keysKnown = () => (kind === 'dropbox' ? !!$appkey.value.trim() : !!$clientid.value.trim());
+  const keysKnown = () => (kind !== 'gdrive' ? !!$appkey.value.trim() : !!$clientid.value.trim());
   const hideRow = (el, on) => { if (el) el.closest('.nas-row').hidden = on; };
   function applyCloudUi() {
     if (!cloud) return;
@@ -282,6 +306,7 @@ async function openConnections(selectId, kind, vendor) {
     if ($insecure) $insecure.checked = !!c.insecure;
     if ($sec) $sec.value = c.security || 'explicit';
     if ($rdir) $rdir.value = c.remoteDir || '';
+    $region.value = c.region || '';
     if ($ldir) $ldir.value = c.localDir || '';
     if ($keep) $keep.value = c.keep || '';
     if ($cmds) $cmds.value = c.cmds || '';
@@ -311,6 +336,7 @@ async function openConnections(selectId, kind, vendor) {
       insecure: $insecure ? $insecure.checked : false,
       security: $sec ? $sec.value : '',
       remoteDir: $rdir ? $rdir.value.trim() : '',
+      ...(s3 ? { region: $region.value.trim() } : {}),
       localDir: $ldir ? $ldir.value.trim() : '',
       keep: $keep ? $keep.value.trim() : '',
       cmds: $cmds ? $cmds.value.trim() : '',
@@ -340,7 +366,7 @@ async function openConnections(selectId, kind, vendor) {
     if (cloud) {
       // the app key is shared by all accounts of this service: asked once, remembered
       const aw = store.get('cloudApp', {}) || {};
-      aw[kind] = kind === 'dropbox' ? { appKey: conn.appKey } : { clientId: conn.clientId, sec: conn.sec };
+      aw[kind] = kind !== 'gdrive' ? { appKey: conn.appKey } : { clientId: conn.clientId, sec: conn.sec };
       store.set('cloudApp', aw);
     }
     const i = list.findIndex((c) => c.id === conn.id);
@@ -352,7 +378,7 @@ async function openConnections(selectId, kind, vendor) {
 
   async function save() {
     const conn = formConn();
-    if (!(conn.url || conn.appKey || conn.clientId)) return setStatus(ssh || ftp ? 'Enter the host name or address.' : kind === 'webdav' ? 'Enter the address of the WebDAV server.' : kind === 'nas' ? 'Enter the address of the NAS.' : 'Enter the app key / client ID first.', true);
+    if (s3 ? !conn.user : !(conn.url || conn.appKey || conn.clientId)) return setStatus(s3 ? 'Enter the access key ID and the secret key.' : ssh || ftp ? 'Enter the host name or address.' : kind === 'webdav' ? 'Enter the address of the WebDAV server.' : kind === 'nas' ? 'Enter the address of the NAS.' : 'Enter the app key / client ID first.', true);
     await persist(conn, ssh || plain || kind === 'nas' ? $pass.value : '');
     fill();
     setStatus('Saved.');
@@ -366,6 +392,7 @@ async function openConnections(selectId, kind, vendor) {
     setStatus(
       kind === 'gdrive'
         ? 'One-time step: Google needs this program\'s "Client ID". Follow the short guide below, paste the Client ID and secret above, then press the button again.'
+        : kind === 'onedrive' ? 'One-time step: Microsoft needs this program\'s "Application ID". Follow the short guide below, paste the ID above, then press the button again.'
         : 'One-time step: Dropbox needs this program\'s "App key". Follow the short guide below, paste the key above, then press the button again.',
       true
     );
@@ -375,11 +402,11 @@ async function openConnections(selectId, kind, vendor) {
   /** what main needs to connect: a saved login, or a fresh browser sign-in (one click) */
   async function cloudCredentials(conn, forceSignIn, switchAccount) {
     const saved = forceSignIn ? '' : await decrypt(cur && cur.pw);
-    if (kind === 'dropbox') {
+    if (kind !== 'gdrive') {
       if (!conn.appKey) return needKeys();
       if (saved) return { appKey: conn.appKey, refreshToken: saved };
-      setStatus('Your browser is opening: sign in to Dropbox and press Allow ...');
-      const r = await api.cloudDropboxSignIn({ appKey: conn.appKey, switchAccount });
+      setStatus(kind === 'onedrive' ? 'Your browser is opening: sign in to Microsoft and press Accept ...' : 'Your browser is opening: sign in to Dropbox and press Allow ...');
+      const r = await (kind === 'onedrive' ? api.cloudOnedriveSignIn : api.cloudDropboxSignIn)({ appKey: conn.appKey, switchAccount });
       if (r.error) { setStatus(r.error, true); return null; }
       return { appKey: conn.appKey, refreshToken: r.refreshToken };
     }
@@ -407,7 +434,8 @@ async function openConnections(selectId, kind, vendor) {
         res = await api.cloudConnect({ id: conn.id, kind, ...creds });
         if (!res.error) secret = res.refreshToken;
       } else {
-        if (!conn.url) return setStatus(ssh || ftp ? 'Enter the host name or address.' : plain ? 'Enter the address of the WebDAV server.' : 'Enter the address of the NAS.', true);
+        if (s3 && !(conn.user && ($pass.value || (cur && cur.pw)))) return setStatus('Enter the access key ID and the secret key.', true);
+        if (!conn.url && !s3) return setStatus(ssh || ftp ? 'Enter the host name or address.' : plain ? 'Enter the address of the WebDAV server.' : 'Enter the address of the NAS.', true);
         if (!conn.user && !plain) { $user.focus(); return setStatus('Enter the user name.', true); } // FTP and WebDAV may be anonymous
         let pass = $pass.value;
         if (!pass && cur && cur.pw) pass = await decrypt(cur.pw);
@@ -446,7 +474,7 @@ async function openConnections(selectId, kind, vendor) {
     closed = true;
     closeModal();
     const type = RECORD_REM[kind];
-    liveConns.set(conn.id, { id: conn.id, name: conn.name, type, home: ssh || ftp ? res.home || '/' : '/', openAs: conn.openAs, who: cloud ? res.account || conn.account || '' : conn.user || '' });
+    liveConns.set(conn.id, { id: conn.id, name: conn.name, type, home: ssh || ftp || s3 ? res.home || '/' : '/', openAs: conn.openAs, who: cloud ? res.account || conn.account || '' : conn.user || '' });
     const p = A();
     p.focus();
     const want = nasPendingPath && nasPendingPath.id === conn.id ? nasPendingPath.path : null;

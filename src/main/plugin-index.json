@@ -2,7 +2,7 @@
  {
   "id": "amiga",
   "name": "Commodore Amiga",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "ext": [
    "adf",
    "adz",
@@ -17,13 +17,13 @@
    "hdz"
   ],
   "format": 1,
-  "license": "GPL-2.0 (PUAE, with the free AROS ROM)",
+  "license": "GPL-2.0 (PUAE, with the free AROS ROM), MIT (KickSlopStart)",
   "source": "https://github.com/EmulatorJS/libretro-uae"
  },
  {
   "id": "apple2",
   "name": "Apple II",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "ext": [
    "nib",
    "woz",
@@ -74,7 +74,7 @@
  {
   "id": "atari8",
   "name": "Atari 800 / XL / XE",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "ext": [
    "atr",
    "xex",
@@ -101,7 +101,7 @@
  {
   "id": "atarist",
   "name": "Atari ST / STE",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "ext": [
    "st",
    "msa",
@@ -116,7 +116,7 @@
  {
   "id": "bbc",
   "name": "BBC Micro",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "ext": [
    "ssd",
    "dsd",
@@ -150,6 +150,32 @@
   "format": 1,
   "license": "GPL-2.0 (VICE)",
   "source": "https://github.com/EmulatorJS/vice-libretro"
+ },
+ {
+  "id": "cpc",
+  "name": "Amstrad CPC",
+  "version": "1.0.0",
+  "ext": [
+   "cdt",
+   "dsk",
+   "sna",
+   "cpr"
+  ],
+  "menuExt": [
+   "zip"
+  ],
+  "magic": {
+   "dsk": [
+    "4d56202d20435043",
+    "455854454e444544"
+   ],
+   "sna": [
+    "4d56202d20534e41"
+   ]
+  },
+  "format": 1,
+  "license": "GPL-2.0 (Caprice32), parts for non-commercial use only; ROMs (c) Amstrad and Locomotive Software",
+  "source": "https://github.com/libretro/libretro-cap32"
  },
  {
   "id": "dos",
@@ -205,7 +231,7 @@
  {
   "id": "ejs",
   "name": "EmulatorJS",
-  "version": "1.1.3",
+  "version": "1.1.5",
   "format": 1,
   "hidden": true,
   "license": "GPL-3.0",
@@ -279,7 +305,7 @@
  {
   "id": "next",
   "name": "ZX Spectrum, Byte, ZX Spectrum Next",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "ext": [
    "trd",
    "scl",

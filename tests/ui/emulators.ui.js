@@ -48,7 +48,7 @@ test.before(async () => {
   srv = http.createServer(async (q, r) => { if (hold && /zip/.test(q.url)) await hold; const b = files.get(q.url.split('?')[0]); r.writeHead(b ? 200 : 404, b ? { 'content-length': b.length } : {}); r.end(b); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   await put('ejs');
-  for (const id of ['nes', 'amiga', 'mame', 'sega', 'atari8', 'apple2', 'dos', 'next']) await put(id);
+  for (const id of ['nes', 'amiga', 'mame', 'sega', 'atari8', 'apple2', 'dos', 'next', 'cpc']) await put(id);
   await put('msx', {}, WRITES);
   await put('dosbox', { native: { [process.platform + '-' + process.arch]: { exe: 'app/a.exe' } } });
   c = await Commander.start({ env: { COMMANDER_PLUGINS_URL: `http://127.0.0.1:${srv.address().port}/catalog.json` } });
@@ -166,7 +166,7 @@ test('the site is gone in the middle: a message, nothing starts', async () => {
 });
 
 test('the contents of a file tell the computer: Atari or MSX, Apple II or nothing, .md, .rom, .bas, .com, DOS', async () => {
-  for (const id of ['msx', 'atari8', 'apple2', 'sega', 'dos', 'dosbox', 'mame', 'amiga', 'nes']) assert.strictEqual((await c.call('pluginsInstall', { id })).error, undefined, id);
+  for (const id of ['msx', 'atari8', 'apple2', 'sega', 'dos', 'dosbox', 'mame', 'amiga', 'nes', 'cpc']) assert.strictEqual((await c.call('pluginsInstall', { id })).error, undefined, id);
   await c.win.evaluate(async () => { await pluginsLoad(true); store.set('pluginKeysOff2', pluginState.map((p) => p.id)); });
   const rom = Buffer.alloc(0x2000); rom.write('AB'); rom.writeUInt16LE(0x4010, 2);
   const sega = Buffer.alloc(0x200); sega.write('SEGA', 0x100);
@@ -246,13 +246,51 @@ test('an arcade game and an archive with games of the MSX: run or enter', async 
   await until('in the archive', async () => (await c.names(0)).includes('One.cas'));
 });
 
+test('an archive with the files of a disk of the Amstrad CPC: run, enter, or run from inside', async () => {
+  const d = Buffer.alloc(200, 65); d.fill(0, 0, 128); d.write('AFTER      ', 1); d[18] = 22; d.writeUInt16LE(d.subarray(0, 67).reduce((n, x) => n + x, 0), 67);
+  await c.files({ 'After.zip': await zip({ AFTER: d, 'file_id.diz': 'text' }), 'outer.zip': await zip({ 'Inner.zip': await zip({ AFTER: d }) }) });
+  await c.to('After.zip');
+  let q = await c.opens('Enter'); assert.match(await q.locator('.dlg').textContent(), /holds a game for the Amstrad CPC/); await c.closes(q, 'Escape');
+  q = await c.opens('Enter'); await c.closes(q, 'Enter');
+  assert.strictEqual((await launched()).name, 'After.zip'); await closeEmu();
+  q = await c.opens('Enter'); await c.closes(q, () => q.locator('.dlg-btns button').nth(1).click());
+  await until('in the archive', async () => (await c.names(0)).includes('AFTER'));
+  await c.to('AFTER'); q = await c.opens('Enter'); assert.strictEqual(await q.locator('.dlg-btns button').count(), 2); await c.closes(q, 'Enter');
+  assert.strictEqual((await launched()).name, 'After.zip'); await closeEmu();
+  await c.win.evaluate((l) => panels[0].load(l), c.left); await c.to('outer.zip'); await c.keys('Enter');
+  await until('in the outer one', async () => (await c.names(0)).includes('Inner.zip'));
+  await c.to('Inner.zip'); q = await c.opens('Enter'); await c.closes(q, 'Enter');
+  assert.strictEqual((await launched()).name, 'Inner.zip'); await closeEmu();
+  await c.win.evaluate((l) => panels[0].load(l), c.left);
+});
+
+test('the Amiga: the window before the start lets choose the system ROM, and the game keeps it', async () => {
+  const dir = c.dir({ 'kick13.rom': 'k' });
+  await c.win.evaluate(async () => { await pluginsLoad(true); store.set('pluginKeysOff2', pluginState.map((p) => p.id).filter((x) => x !== 'amiga')); store.set('pluginRoms', {}); });
+  await c.files({ 'war.adf': 'a', 'other.adf': 'b' });
+  const start = async (id) => { await c.keys('Enter'); const q = await c.sees(/System ROM/); const was = await q.locator('[name=plgrom]:checked').getAttribute('value'); if (process.env.ROM_SHOT && !id) await q.screenshot({ path: process.env.ROM_SHOT }); if (id !== undefined) await q.locator(`[name=plgrom][value="${id}"]`).check(); await c.closes(q, 'Enter'); return was; };
+  const got = async () => { const l = await launched(); await closeEmu(); return [l.rom, !!l.bios, l.options.puae_model]; };
+  await c.to('war.adf');
+  assert.strictEqual(await start(''), ''); assert.deepStrictEqual(await got(), ['', false, 'A500']);
+  assert.strictEqual(await start('aros'), ''); assert.deepStrictEqual(await got(), ['aros', false, 'A500']);
+  assert.strictEqual(await start('A500'), 'aros'); assert.deepStrictEqual(await got(), ['A500', false, 'A500']);
+  await c.to('other.adf'); assert.strictEqual(await start(), ''); assert.deepStrictEqual(await got(), ['', false, 'A500']); // only for the one game
+  await answers({ canceled: true, filePaths: [] }, { canceled: false, filePaths: [path.join(dir, 'kick13.rom')] });
+  await c.keys('Enter'); const q = await c.sees(/System ROM/); await q.locator('[name=plgrom][value="file"]').check(); await q.locator('.primary').click();
+  await until('asked', async () => (await asked()).length === 1); assert.ok(await q.locator('[name=plgrom]').first().isVisible()); // no file: the window stays
+  await c.closes(q, 'Enter'); assert.deepStrictEqual(await got(), ['', true, 'A500']);
+  await c.keys('Enter'); const e = await c.sees(/System ROM/); assert.match(await e.locator('.plg-rom').textContent(), /Automatic: kick13\.rom \(your own file\)/); await c.closes(e, 'Escape');
+  await c.call('pluginsBios', { id: 'amiga', name: 'kick34005.A500', file: '' });
+  await c.win.evaluate(async () => { store.set('pluginRoms', {}); await pluginsLoad(false); store.set('pluginKeysOff2', pluginState.map((p) => p.id)); });
+});
+
 test('BIOS files: chosen on the page, asked for when a game needs one; the model of the Amiga', async () => {
   const dir = c.dir({ 'kick.rom': 'k', 'empty.rom': '' }), yes = (n) => ({ canceled: false, filePaths: [path.join(dir, n)] });
   await answers(yes('kick.rom'), { canceled: true, filePaths: [] }, yes('empty.rom'));
   const d = await page();
   const slot = d.locator('.plg-bios[data-id="amiga"][data-bios]').first();
   await slot.locator('.plg-bsel').click(); await until('chosen', async () => /✓ kick\.rom/.test(await slot.textContent()));
-  await slot.locator('.plg-bclr').click(); await until('cleared', async () => /AROS/.test(await slot.textContent()));
+  await slot.locator('.plg-bclr').click(); await until('cleared', async () => /free KickSlopStart instead/.test(await slot.textContent()));
   await slot.locator('.plg-bsel').click(); await until('asked twice', async () => (await asked()).length === 2);
   await message(await c.opens(() => slot.locator('.plg-bsel').click()), /not a BIOS file/);
   await d.locator('.plg-model').selectOption('A1200');

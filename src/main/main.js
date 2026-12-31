@@ -1473,6 +1473,7 @@ ipcMain.handle('view:read', async (_e, { file, max }) => {
 
 app.on('quit', () => {
   try { transcode.killAll(); } catch {}
+  try { phone.stop(); } catch {}
 });
 
 // ---------------------------------------------------------------- Synology NAS (File Station API)
@@ -1845,6 +1846,28 @@ ipcMain.handle('dav:connect', nasWrap(async (_e, { id, url, user, pass, insecure
   return { ok: true, home: c.home, base: c.base };
 }));
 
+const { S3fs } = require('./s3client');
+ipcMain.handle('s3:connect', nasWrap(async (_e, { id, url, user, pass, region, bucket, insecure }) => {
+  const c = new S3fs();
+  await c.connect({ url, user, pass, region, bucket, insecure });
+  const old = nasSessions.get(id);
+  if (old) old.logout();
+  nasSessions.set(id, c);
+  return { ok: true, home: c.home, base: c.base };
+}));
+
+// phones on a USB cable: the same calls again. The connection opens itself again when the phone was unplugged and plugged in
+const phone = require('./phone');
+ipcMain.handle('phone:list', nasWrap(async () => ({ devices: await phone.devices() })));
+ipcMain.handle('phone:connect', nasWrap(async (_e, { id, device }) => {
+  const old = nasSessions.get(id);
+  if (old) return { ok: true, home: old.home };
+  const c = new phone.Phonefs();
+  await c.connect({ device });
+  nasSessions.set(id, c);
+  return { ok: true, home: c.home };
+}));
+
 ipcMain.handle('ssh:shell', nasWrap(async (e, { id, cols, rows }) => {
   const c = nasGet(id);
   if (c.type !== 'sftp') throw new Error('This connection has no console.');
@@ -1874,7 +1897,7 @@ ipcMain.handle('dialog:openFile', async (_e, { title, defaultPath, folder }) => 
 
 // ---------------------------------------------------------------- Dropbox / Google Drive (OAuth in the system browser)
 
-const { Dropbox, GDrive } = require('./cloud');
+const { Dropbox, GDrive, OneDrive } = require('./cloud');
 const openBrowser = (url) => {
   if (process.env.COMMANDER_NO_BROWSER) console.log('[oauth] open this address:', url); // tests: no real browser
   else shell.openExternal(url);
@@ -1882,6 +1905,9 @@ const openBrowser = (url) => {
 
 /** Dropbox: sign in through the browser (the answer comes back to a local loopback address); returns the refresh token */
 ipcMain.handle('cloud:dropboxSignIn', nasWrap(async (_e, { appKey, switchAccount }) => Dropbox.signIn({ appKey, openUrl: openBrowser, switchAccount })));
+
+/** OneDrive: likewise */
+ipcMain.handle('cloud:onedriveSignIn', nasWrap(async (_e, { appKey, switchAccount }) => OneDrive.signIn({ appKey, openUrl: openBrowser, switchAccount })));
 
 /** Google: sign in through the browser (the answer comes back to a local loopback address); returns the refresh token */
 ipcMain.handle('cloud:googleSignIn', nasWrap(async (_e, { clientId, clientSecret, switchAccount }) => {
@@ -1895,7 +1921,7 @@ ipcMain.handle('cloud:googleSignIn', nasWrap(async (_e, { clientId, clientSecret
 // App keys of Google / Dropbox for the one-button sign-in: from oauth-defaults.json when the build has them, else from the copy cached in the
 // user's profile, else downloaded ONCE from the download site (so that a build without the keys, e.g. the Mac one, still works at once).
 const KEYS_URL = process.env.COMMANDER_KEYS_URL || 'https://altcom.cc/cfg-f43948e43a892dd3.json';
-const hasKeys = (j) => !!(j && ((j.google && j.google.clientId) || (j.dropbox && j.dropbox.appKey)));
+const hasKeys = (j) => !!(j && ((j.google && j.google.clientId) || (j.dropbox && j.dropbox.appKey) || (j.onedrive && j.onedrive.appKey)));
 const readKeys = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 ipcMain.handle('cloud:defaults', async () => {
   const local = process.env.COMMANDER_NO_DEFAULTS ? null : readKeys(path.join(__dirname, 'oauth-defaults.json'));
@@ -1921,7 +1947,7 @@ ipcMain.handle('cloud:cancelSignIn', () => { GDrive.cancelSignIn(); });
 
 /** connect: kind 'dropbox' {appKey, refreshToken | code+verifier}  or  'gdrive' {clientId, clientSecret, refreshToken} */
 ipcMain.handle('cloud:connect', nasWrap(async (_e, { id, kind, ...creds }) => {
-  const c = kind === 'dropbox' ? new Dropbox() : new GDrive();
+  const c = kind === 'dropbox' ? new Dropbox() : kind === 'onedrive' ? new OneDrive() : new GDrive();
   const r = await c.connect(creds);
   const old = nasSessions.get(id);
   if (old) old.logout();
@@ -2572,6 +2598,7 @@ ipcMain.handle('plugins:isSegaRom', async (_e, { file }) => { try { return await
 ipcMain.handle('plugins:isMsxBasic', async (_e, { file }) => { try { return await pluginrun.isMsxBasic(file); } catch { return false; } });
 ipcMain.handle('plugins:byContent', async (_e, { list, file }) => { try { return await pluginrun.byContent(list, file); } catch { return list.map((x) => x.id); } });
 ipcMain.handle('plugins:isArcade', async (_e, { file }) => { try { return await require('./arcade').isArcade(file); } catch { return false; } });
+ipcMain.handle('plugins:cpcArchive', (_e, { file, name }) => require('./cpcarchive').isCpcArchive(file, name));
 ipcMain.handle('plugins:isDos', async (_e, { file }) => { try { return (await pluginrun.isDosProgram(file)) && { go32: await pluginrun.isGo32(file) }; } catch { return false; } });
 ipcMain.handle('plugins:bios', pluginCall((_e, { id, name, file }) => { bios().set(pluginOf(id), String(name), file || ''); return { ok: true }; }));
 ipcMain.handle('plugins:machine', pluginCall((_e, { id, machine }) => { bios().setMachine(pluginOf(id), String(machine)); return { ok: true }; }));

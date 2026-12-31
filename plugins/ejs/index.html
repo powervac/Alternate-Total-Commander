@@ -7,12 +7,14 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #wrap { position: fixed; inset: 0; }
   #sorry { position: fixed; inset: 0; z-index: 99999; background: #000; color: #ccc; font: 17px/1.6 sans-serif; display: flex; align-items: center; justify-content: center; text-align: center; white-space: pre-line; padding: 24px; }
+  #rom { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; padding: 8px 14px; border-radius: 8px; background: rgba(20, 24, 32, .88); color: #dfe5ee; font: 14px/1.4 sans-serif; text-align: center; white-space: pre-line; pointer-events: none; }
   #boot { position: fixed; inset: auto 0 45%; text-align: center; color: #bbb; font: 18px sans-serif; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="wrap"><div id="game"></div></div>
 <script src="state.js"></script>
+<script src="amigaboot.js"></script>
 <script>
 // Host page of the plugins that run on EmulatorJS (GPL-3.0). It is served for every plugin that "requires" ejs; the core and the settings
 // come from that plugin: plugin.json { ejs: { "<extension>": "<EmulatorJS system or core>", "*": "..." }, threads, keepZip, newerCore, noBios }.
@@ -207,6 +209,45 @@ function manyDisks(emu, plugin, launch) {
   };
 }
 
+/** Two free ROMs (noBios.roms and noBios.options of plugin.json): when the first one shows nothing, no disk turns and nobody presses a key, give up() starts the other.
+ *  The same when the desk of the ROM (its colour: noBios.desk) is back after pictures of the program and the white screen of a start: the program has crashed and the computer started anew (Flashback).
+ *  A picture is looked at only when the canvas has one (alpha): an empty canvas is no proof of a black screen */
+function watchBlack({ head: at }, giveUp, desk) {
+  const emu = window.EJS_emulator, gm = emu.gameManager, small = document.createElement('canvas');
+  small.width = small.height = 48;
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  let head = -1, moved = 0, seen = 0, looks = 0, last = 0, own = 0, white = 0, start = 0, used = false;
+  const late = Date.now() + 240000, isDesk = (x) => desk && Math.abs((x & 255) - desk[0]) < 9 && Math.abs((x >> 8 & 255) - desk[1]) < 9 && Math.abs((x >> 16 & 255) - desk[2]) < 9;
+  const use = () => { used = true; };
+  for (const e of ['keydown', 'mousedown']) window.addEventListener(e, use, { capture: true, once: true });
+  const next = () => setTimeout(() => requestAnimationFrame(look), 100); // asked for from a timer it runs after the core has drawn: before that the canvas is empty
+  const look = () => {
+    const now = gm.getFrameNum(), is = emu.Module.HEAPU8[at];
+    if (Date.now() > late) return;
+    if (now > 12000) return next(); // at first the counter shows anything
+    if (now < last) { head = -1; moved = seen = looks = own = white = start = 0; }
+    last = now;
+    if (is !== head) { head = is; moved = now; }
+    ctx.clearRect(0, 0, 48, 48);
+    ctx.drawImage(emu.canvas, 0, 0, 48, 48);
+    const d = new Uint32Array(ctx.getImageData(0, 0, 48, 48).data.buffer);
+    const p = d.filter((x) => x >>> 24 === 255); // without the empty edges beside the picture
+    if (p.length > 1000) { looks++; if (p.some((x) => x !== p[0])) { seen = now; looks = 0; } const share = p.filter(isDesk).length / p.length; if (p.every((x) => (x & 0xf0f0f0) === 0xf0f0f0)) { if (++white > 2) start = now; } else white = 0; if (share > 0.5) { if (own > 20 && start && now - start < 900) return giveUp(); } else if (share < 0.02 && seen === now) own++; }
+    if (!used && now > 1200 && now < 4000 && now - seen > 600 && now - moved > 400 && looks > 20) return giveUp();
+    next();
+  };
+  next();
+}
+
+/** which free ROM runs, and what to do when a game does not like it (some seconds, below the picture) */
+function romNote(name, first) {
+  const box = document.createElement('div');
+  box.id = 'rom';
+  box.textContent = (first ? `The game did not run with ${first}: started again with ${name}.` : `System ROM: ${name} (free).`) + '\nThe game does not run? Choose another one before the start (Files > Run in Emulator...), or your own Kickstart file: Configuration > Emulators > Commodore Amiga > Select...';
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 9000);
+}
+
 window.openInEmulator = async function (launch, again) {
   const plugin = await (await fetch('/plugin.json')).json();
   const file = launch.files[0];
@@ -218,6 +259,13 @@ window.openInEmulator = async function (launch, again) {
   window.EJS_core = plugin.cores ? plugin.cores[attempt.core] : plugin.ejs[ext] || plugin.ejs['*'];
   window.EJS_gameName = file.name.replace(/\.[^.]*$/, ''); // saved games are found by this name
   window.EJS_gameUrl = file.url;
+  const other = 'otherRom ' + file.name; // the game that showed nothing with the free ROM starts with the other one from then on
+  const rom = !launch.bios && plugin.noBios && launch.rom !== 'aros' && (launch.rom || !localStorage.getItem(other)) && (plugin.noBios.roms || {})[(launch.options || {})[(plugin.machines || {}).option]];
+  const asked = JSON.stringify({ ...attempt, launch });
+  if (rom) { // a free ROM that comes with the plugin takes the place of the one of the user
+    launch.bios = new URL('/' + rom, location.href).href;
+    launch.options = { ...launch.options, ...(plugin.machines.biosOption ? { [plugin.machines.biosOption]: rom.split('/').pop() } : {}) };
+  }
   if (launch.bios) window.EJS_biosUrl = launch.bios;
   window.EJS_threads = !!plugin.threads;
   window.EJS_startOnLoaded = true;
@@ -249,6 +297,9 @@ window.openInEmulator = async function (launch, again) {
     if (plugin.keyboard) homeComputer(plugin.altIs);
     if (free && free.frames) fastStart(free.frames, () => { if (plugin.drive) quickLoading(plugin.drive, 0); });
     else if (plugin.drive) quickLoading(plugin.drive, 180);
+    const names = (plugin.noBios || {}).names || {}, was = names[String((plugin.machines || {}).first)];
+    if (rom) romNote(Object.values(names)[0]); else if (free && plugin.noBios.names) romNote('AROS', again && !launch.rom && localStorage.getItem(other) ? was : '');
+    if (rom && !launch.rom && plugin.drive) watchBlack(plugin.drive, () => { localStorage.setItem(other, '1'); sessionStorage.setItem('again', asked); location.reload(); }, plugin.noBios.desk);
     // the memory of the cartridge (battery saves) is written often: the window may be closed at any time
     setInterval(function () { try { window.EJS_emulator.gameManager.saveSaveFiles(); } catch (e) { /* not possible right now */ } }, 15000);
   };
@@ -273,6 +324,15 @@ window.openInEmulator = async function (launch, again) {
       if (plugin.disks) manyDisks(e, plugin, launch);
       if (plugin.cores) watchStart(e, plugin.cores, attempt, extra);
       if (plugin.newerCore) { e.checkCoreCompatibility = function () {}; volumeOf(e); }
+      if ((free || rom) && plugin.id === 'amiga') { // amigaboot.js: the free ROM is stricter with the disk that starts than the real one
+        const unpackDisk = e.checkCompression;
+        e.checkCompression = async function (data, text, onFile) {
+          if (text !== this.localization('Decompress Game Data')) return unpackDisk.call(this, data, text, onFile);
+          const r = await unpackDisk.call(this, data, text, onFile && ((name, d) => onFile(name, amigaBoot(d, !!rom))));
+          for (const k of Object.keys(r || {})) if (r[k] instanceof Uint8Array) r[k] = amigaBoot(r[k], !!rom);
+          return r;
+        };
+      }
       if (!plugin.keepZip) return;
       // EmulatorJS unpacks every zip and starts one file of it; DOSBox Pure needs the whole zip: it becomes drive C:
       const unpack = e.checkCompression;

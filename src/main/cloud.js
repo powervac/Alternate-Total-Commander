@@ -24,12 +24,12 @@ const GGL = {
 };
 
 // ------------------------------------------------------------------ http helpers
-function request(urlStr, { method = 'GET', headers = {}, body = null, timeout = 30000, onReq } = {}) {
+function request(urlStr, { method = 'GET', headers = {}, body = null, timeout = 30000, onReq, insecure } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
     const lib = u.protocol === 'https:' ? https : http;
     const req = lib.request(
-      { protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method, headers, timeout, agent: false },
+      { protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method, headers, timeout, agent: false, ...(insecure ? { rejectUnauthorized: false } : {}) },
       resolve
     );
     req.on('timeout', () => req.destroy(new Error('Connection timed out')));
@@ -585,7 +585,7 @@ Dropbox.cancelSignIn = cancelSignIn;
  */
 /** The page the browser shows after the sign-in (served once by the loopback server). Self-contained: no outside fonts, pictures or scripts. */
 function signInPage(ok, what) {
-  const service = what === 'Google' ? 'Google Drive' : what === 'Dropbox' ? 'Dropbox' : 'the cloud drive';
+  const service = what === 'Google' ? 'Google Drive' : what === 'Dropbox' || what === 'OneDrive' ? what : 'the cloud drive';
   const title = ok ? `Signed in to ${service}` : 'Sign-in was not completed';
   const text = ok
     ? `Alternate Commander can now open your ${service} files. You can close this tab and go back to the program.`
@@ -620,14 +620,14 @@ p { margin: 0; color: var(--muted); }
 </body></html>`;
 }
 
-async function loopbackCode({ port, openUrl, buildUrl, what }) {
+async function loopbackCode({ port, host = '127.0.0.1', openUrl, buildUrl, what }) {
   const state = b64u(crypto.randomBytes(12));
   const server = http.createServer();
   await new Promise((res, rej) => {
     server.once('error', (e) => rej(e.code === 'EADDRINUSE' ? new Error(`${what}: the sign-in port ${port} is busy (is another sign-in running?).`) : e));
     server.listen(port, '127.0.0.1', res);
   });
-  const redirect = `http://127.0.0.1:${server.address().port}`;
+  const redirect = `http://${host}:${server.address().port}`;
   let mine = null;
   try {
     const code = await new Promise((resolve, reject) => {
@@ -663,4 +663,199 @@ function googleMessage(r) {
   return 'Google Drive: ' + (m || `HTTP ${r.status}`);
 }
 
-module.exports = { Dropbox, GDrive };
+// ================================================================== OneDrive (Microsoft Graph)
+const MS = {
+  api: process.env.COMMANDER_ONEDRIVE_API || 'https://graph.microsoft.com/v1.0',
+  auth: process.env.COMMANDER_ONEDRIVE_AUTH || 'https://login.microsoftonline.com/common/oauth2/v2.0',
+};
+const MS_SCOPE = 'Files.ReadWrite.All User.Read offline_access';
+
+class OneDrive {
+  constructor() {
+    this.type = 'onedrive';
+    this.base = 'OneDrive';
+    this.access = '';
+    this.expires = 0;
+    this.refreshToken = '';
+    this.appKey = '';
+  }
+
+  /** one-button sign-in. The app is registered as "Mobile and desktop application" with the redirect http://localhost (any port) */
+  static async signIn({ appKey, openUrl, switchAccount }) {
+    if (!appKey) throw new Error('This program has no Microsoft app key yet.');
+    const { verifier, challenge } = pkce();
+    const { code, redirect } = await loopbackCode({
+      port: +process.env.COMMANDER_OAUTH_PORT || 0,
+      host: 'localhost',
+      openUrl,
+      what: 'OneDrive',
+      buildUrl: (redirectUri, state) =>
+        `${MS.auth}/authorize?` + form({ client_id: appKey, response_type: 'code', redirect_uri: redirectUri, response_mode: 'query', scope: MS_SCOPE, code_challenge: challenge, code_challenge_method: 'S256', state, ...(switchAccount ? { prompt: 'select_account' } : {}) }),
+    });
+    const o = new OneDrive();
+    o.appKey = appKey;
+    await o.tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier });
+    if (!o.refreshToken) throw new Error('Microsoft did not return a refresh token.');
+    return { refreshToken: o.refreshToken };
+  }
+
+  async tokenRequest(params) {
+    const r = await jsonReq(`${MS.auth}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: this.appKey, scope: MS_SCOPE, ...params }) });
+    if (r.status !== 200 || !r.data || !r.data.access_token) {
+      if (r.data && r.data.error === 'invalid_grant') throw ioError('OneDrive: the sign-in is no longer valid. Sign in again.', 400);
+      const why = r.data && (r.data.error_description || r.data.error);
+      throw new Error('OneDrive sign-in failed' + (why ? ': ' + String(why).split(/\r?\n/)[0] : ` (HTTP ${r.status})`));
+    }
+    this.access = r.data.access_token;
+    this.expires = Date.now() + ((r.data.expires_in || 3600) - 60) * 1000;
+    if (r.data.refresh_token) this.refreshToken = r.data.refresh_token; // a new one every time
+  }
+
+  async connect({ appKey, refreshToken }) {
+    if (!appKey) throw new Error('Enter the application ID of your Microsoft app.');
+    if (!refreshToken) throw new Error('Sign in first.');
+    this.appKey = appKey;
+    this.refreshToken = refreshToken;
+    await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    const me = await this.api('GET', '/me?$select=displayName,mail,userPrincipalName');
+    await this.api('GET', '/me/drive?$select=id'); // an account of a company may have no OneDrive
+    return { refreshToken: this.refreshToken, account: me.mail || me.userPrincipalName || me.displayName || '' };
+  }
+
+  async token() {
+    if (!this.access || Date.now() > this.expires) await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: this.refreshToken });
+    return this.access;
+  }
+
+  async authed(fn) {
+    try {
+      return await fn(await this.token());
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      this.access = '';
+      return fn(await this.token());
+    }
+  }
+
+  async api(method, url, json) {
+    return this.authed(async (t) => {
+      const headers = { Authorization: `Bearer ${t}` };
+      let body;
+      if (json !== undefined) { body = JSON.stringify(json); headers['Content-Type'] = 'application/json'; }
+      const r = await jsonReq(/^https?:/.test(url) ? url : MS.api + url, { method, headers, body });
+      if (r.status >= 200 && r.status < 300) return r.data || {};
+      throw ioError(graphMessage(r), r.status);
+    });
+  }
+
+  /** the address of a file or folder: /me/drive/root:/a/b: + what */
+  at(p, what = '') {
+    const segs = String(p || '/').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    return segs ? `/me/drive/root:/${segs}${what ? ':' + what : ''}` : '/me/drive/root' + what;
+  }
+
+  async list(folder) {
+    const out = [];
+    for (let url = this.at(folder, '/children') + '?$top=1000&$select=name,size,folder,package,remoteItem,lastModifiedDateTime,fileSystemInfo'; url;) {
+      const r = await this.api('GET', url);
+      for (const f of r.value || []) {
+        const isDir = !!(f.folder || (f.remoteItem && f.remoteItem.folder));
+        out.push({ name: f.name, isDir, size: isDir ? -1 : f.size || 0, mtime: Date.parse((f.fileSystemInfo && f.fileSystemInfo.lastModifiedDateTime) || f.lastModifiedDateTime || '') || 0 });
+      }
+      url = r['@odata.nextLink'] || '';
+    }
+    return out;
+  }
+
+  async mkdir(parent, name) {
+    let at = parent || '/';
+    for (const seg of String(name).split('/').filter(Boolean)) {
+      try { await this.api('POST', this.at(at, '/children'), { name: seg, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }); } catch (e) { if (e.status !== 409) throw e; }
+      at = posix.join(at, seg);
+    }
+  }
+
+  async rename(p, newName) {
+    await this.api('PATCH', this.at(p), { name: newName });
+  }
+
+  /** into the recycle bin of OneDrive */
+  async remove(paths) {
+    for (const p of paths) await this.api('DELETE', this.at(p));
+  }
+
+  /** the contents lie at a temporary address; the login must not go there */
+  async open(remotePath, { range, onReq } = {}) {
+    const r = await this.authed(async (t) => {
+      const res = await request(MS.api + this.at(remotePath, '/content'), { headers: { Authorization: `Bearer ${t}`, ...(range ? { Range: range } : {}) }, timeout: 60000, onReq });
+      if (res.statusCode >= 400) throw ioError(graphMessage({ status: res.statusCode, data: tryJson(await readAll(res)) }), res.statusCode);
+      return res;
+    });
+    if (r.statusCode < 300) return r;
+    r.resume();
+    const res = await request(r.headers.location, { headers: range ? { Range: range } : {}, timeout: 60000, onReq });
+    if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); throw ioError(`OneDrive: HTTP ${res.statusCode}`, res.statusCode); }
+    return res;
+  }
+
+  async download(remotePath, dest, { onData, onReq } = {}) {
+    await saveTo(await this.open(remotePath, { onReq }), dest, onData);
+  }
+
+  async upload(localFile, destFolder, name, overwrite, { onData, onReq } = {}) {
+    const target = posix.join(destFolder || '/', name), st = await fs.promises.stat(localFile), how = overwrite ? 'replace' : 'fail';
+    if (!st.size) { // an upload session cannot take an empty file
+      const t = await this.token();
+      const res = await request(`${MS.api}${this.at(target, '/content')}?@microsoft.graph.conflictBehavior=${how}`, { method: 'PUT', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/octet-stream', 'Content-Length': 0 }, onReq });
+      const b = await readAll(res);
+      if (res.statusCode >= 300) throw ioError(graphMessage({ status: res.statusCode, data: tryJson(b) }), res.statusCode);
+      return;
+    }
+    const s = await this.api('POST', this.at(target, '/createUploadSession'), { item: { '@microsoft.graph.conflictBehavior': how, fileSystemInfo: { lastModifiedDateTime: st.mtime.toISOString() } } });
+    const CHUNK = 10 * 1024 * 1024; // a multiple of 320 KiB, as the service wants
+    const fh = await fs.promises.open(localFile, 'r');
+    try {
+      for (let at = 0; at < st.size; at += CHUNK) {
+        const buf = Buffer.alloc(Math.min(CHUNK, st.size - at));
+        if ((await fh.read(buf, 0, buf.length, at)).bytesRead !== buf.length) throw new Error('The file changed while it was read.');
+        const res = await request(s.uploadUrl, { method: 'PUT', headers: { 'Content-Length': buf.length, 'Content-Range': `bytes ${at}-${at + buf.length - 1}/${st.size}` }, body: buf, timeout: 600000, onReq }); // without the login
+        const b = await readAll(res);
+        if (res.statusCode >= 300) throw ioError(graphMessage({ status: res.statusCode, data: tryJson(b) }), res.statusCode);
+        if (onData) onData(buf.length);
+      }
+    } catch (e) {
+      await request(s.uploadUrl, { method: 'DELETE' }).then((r) => r.resume(), () => {});
+      throw e;
+    } finally {
+      await fh.close();
+    }
+  }
+
+  openDownload(remotePath, range) { return this.open(remotePath, { range }); }
+
+  /** the preview that OneDrive has of the file -> Buffer, or null */
+  async thumbnail(remotePath) {
+    try {
+      const r = await this.api('GET', this.at(remotePath, '/thumbnails/0/medium'));
+      if (!r.url) return null;
+      const res = await request(r.url, { timeout: 30000 });
+      if (res.statusCode !== 200) { res.resume(); return null; }
+      return await readAll(res, 8 * 1024 * 1024);
+    } catch (e) { if (e.status === 404 || e.status === 400 || e.status === 406) return null; throw e; }
+  }
+
+  async logout() { this.access = ''; }
+}
+
+function graphMessage(r) {
+  const e = (r.data && r.data.error) || {}, m = e.message || (r.data && r.data.raw) || '';
+  if (r.status === 401) return 'OneDrive: the sign-in is no longer valid. Sign in again.';
+  if (r.status === 404) return 'Not found in OneDrive';
+  if (r.status === 409) return 'Already exists in OneDrive';
+  if (r.status === 429) return 'OneDrive: too many requests, try again in a moment.';
+  if (r.status === 507 || e.code === 'quotaLimitReached') return 'Your OneDrive is full';
+  if (r.status === 403) return 'OneDrive: no permission. ' + m;
+  return 'OneDrive: ' + (m || `HTTP ${r.status}`);
+}
+
+module.exports = { Dropbox, GDrive, OneDrive, request, readAll, saveTo, ioError };

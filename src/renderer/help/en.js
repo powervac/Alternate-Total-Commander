@@ -174,18 +174,25 @@ HELP_TEXT.en = {
 <li><b>UGREEN:</b> turn on WebDAV in <b>Control Panel > File Service > WebDAV</b>; 5006 (HTTPS), 5005 (HTTP).</li>
 </ul>
 <p>Use HTTPS. "Allow an untrusted certificate" is for the certificate that the NAS made itself: tick it only in your own network.</p>
-<p>Both kinds work like the NAS and SSH panels: browse, copy both ways with progress, create, rename, delete, view, edit, and stream video and music with seeking. Notes: a server that gives no modification dates shows empty dates; names are expected in UTF-8; there are no file locks for WebDAV.</p>`,
+<p>Both kinds work like the NAS and SSH panels: browse, copy both ways with progress, create, rename, delete, view, edit, and stream video and music with seeking. Notes: a server that gives no modification dates shows empty dates; names are expected in UTF-8; there are no file locks for WebDAV.</p>
+<h3>Amazon S3 and compatible storage</h3>
+<p><b>Net > Amazon S3...</b> opens the buckets as folders. Leave the address empty for Amazon; for another service enter its address: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO on your own server.</p>
+<ul>
+<li>The user is the access key ID, the password is the secret key. The region is found by itself in most cases.</li>
+<li><b>Bucket:</b> needed when the key may not list all buckets; <code>bucket/folder</code> opens a folder of it.</li>
+<li>S3 cannot rename: the program copies the files on the server and deletes the old ones, which takes a while for a big folder. Deleted files are gone unless the bucket keeps old versions. The service may charge for requests and traffic.</li>
+</ul>`,
     },
     {
-      id: 'cloud', t: 'Dropbox and Google Drive',
-      h: `<p><b>Net > Dropbox...</b> and <b>Net > Google Drive...</b> show the cloud as an ordinary disk. No desktop client of Dropbox or Google is needed.</p>
+      id: 'cloud', t: 'Dropbox, Google Drive and OneDrive',
+      h: `<p><b>Net > Dropbox...</b>, <b>Net > Google Drive...</b> and <b>Net > OneDrive...</b> show the cloud as an ordinary disk. No desktop client of these services is needed.</p>
 <ol>
-<li>Press the sign-in button: your browser opens and you sign in on the page of Dropbox or Google and press Allow. The password never goes to this program.</li>
+<li>Press the sign-in button: your browser opens and you sign in on the page of Dropbox, Google or Microsoft and press Allow. The password never goes to this program.</li>
 <li>When the browser says that you are signed in, go back to the program; the files appear in the panel.</li>
 <li>"Stay signed in on this computer" keeps a refresh token (encrypted by the operating system) so that next time <b>Connect</b> is enough. "Use a different account" signs in again.</li>
 </ol>
-<p>You can browse, copy both ways, create, rename, delete, view, edit and stream. Google's own documents (Docs, Sheets, Slides) are exported when you copy them. Dropbox keeps deleted files for 30 days; Google Drive moves them to its Trash.</p>
-<p class="help-warn">Dropbox and Google want every program to identify itself with its own app key. Normal builds contain it and you just sign in. If the window asks for an "App key" or a "Client ID", press "Settings and setup help..." there: it explains in a few steps how to create a free key once in the console of the service (the same field is remembered for all accounts).</p>`,
+<p>You can browse, copy both ways, create, rename, delete, view, edit and stream. Google's own documents (Docs, Sheets, Slides) are exported when you copy them. Dropbox keeps deleted files for 30 days; Google Drive and OneDrive move them to their recycle bin.</p>
+<p class="help-warn">Dropbox, Google and Microsoft want every program to identify itself with its own app key. Normal builds contain it and you just sign in. If the window asks for an "App key", a "Client ID" or an "Application ID", press "Settings and setup help..." there: it explains in a few steps how to create a free key once in the console of the service (the same field is remembered for all accounts).</p>`,
     },
     {
       id: 'sync', t: 'Settings sync',

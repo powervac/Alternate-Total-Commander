@@ -34,7 +34,7 @@ Everything is also on the website: **https://altcom.cc**
 - **Find Files** (Alt+F7) in its own window: masks, regular expressions, text inside files and archives, "Feed to listbox".
 - **Viewer and editor:** text with encoding detection, hex, images, PDF, video, audio, Office documents; editor with find/replace.
 - **Everyday tools:** compare and synchronize folders, multi-rename, split and combine large files (with .crc like Total Commander), checksums, thumbnails, music player, queue for copy/move jobs.
-- **Retro games with Enter:** 16 emulators of home computers, consoles, arcade machines and DOS, downloaded when they are needed ([list](#emulators)).
+- **Retro games with Enter:** 17 emulators of home computers, consoles, arcade machines and DOS, downloaded when they are needed ([list](#emulators)).
 - **Settings sync** through Dropbox, Google Drive or a folder (connections, favourites, language and view settings).
 - **Built-in help** (About > Help or F1) with a table of contents and search, written in all nine languages: every feature, the keyboard shortcuts (generated from the current key settings), the connection types and troubleshooting.
 - **Drive and favorites bar** (Show menu): buttons for the disks and your own folders with short labels such as UD or NM; **Dark mode:** On, Off or System.
@@ -63,6 +63,7 @@ Enter on a disk, cassette or cartridge file starts it. When its emulator is not 
 | System | Files |
 |---|---|
 | Commodore 64 | d64, d71, d81, g64, t64, prg, p00, crt |
+| Amstrad CPC | dsk, cdt, sna, cpr, zip |
 | Commodore Amiga | adf, adz, dms, ipf, hdf |
 | Atari ST / STE | st, msa, stx, dim |
 | Atari 800 / XL / XE | atr, atx, xfd, xex, com, cas |
@@ -80,7 +81,7 @@ Enter on a disk, cassette or cartridge file starts it. When its emulator is not 
 - **F7** saves the state and **F8** loads it, in every emulator except DOSBox Staging.
 - **F9**, or a file dragged from a panel onto the window, changes the disk or cassette of a home computer while it runs.
 - Disks and cassettes load at full speed where the emulator allows it. The keys are shown before a game starts.
-- Atari ST, Atari 800, MSX, Apple II and Amiga run with free system ROMs; you can choose original ROM files of your own for more games. The BBC Micro and Famicom disks (.fds) need them.
+- Atari ST, Atari 800, MSX, Apple II and Amiga run with free system ROMs (the Amiga 500 with KickSlopStart, the later models with AROS); you can choose original ROM files of your own for more games. The BBC Micro and Famicom disks (.fds) need them.
 - Games and original ROM files are not included.
 
 ## More features
@@ -113,7 +114,8 @@ Enter on a disk, cassette or cartridge file starts it. When its emulator is not 
 - **Archives:** pack and unpack zip; open a zip like a folder and edit it in place (add, delete, rename, new folder). A zip on a NAS / SSH server opens as a read-only folder (it is downloaded to a temporary copy; files can be copied out of it).
 - **Synology NAS** (File Station API, works through **QuickConnect**): browse, copy both ways, create, rename, delete, view/edit, stream video and music.
 - **FTP, FTPS and WebDAV** as remote disks (Net menu > FTP / FTPS server... / WebDAV server...), in the same panels as the NAS and SSH: browse, copy both ways with progress, create, rename, delete, view/edit, stream video and music. FTP supports explicit and implicit TLS, passive mode, anonymous login, a start folder, keep-alive and commands after the login; WebDAV (Nextcloud, ownCloud, Synology, Apache, nginx, IIS...) uses Basic or Digest login. Sessions of WinSCP with the FTP or WebDAV protocol can be imported.
-- **Dropbox and Google Drive** as remote disks (Net menu > Dropbox... / Google Drive..., also in the Alt+F1 / Alt+F2 list): browse, copy both ways, create, rename, delete, view/edit, stream video and music. They use the official APIs with OAuth sign-in in your browser, so **no desktop client is needed**. You create your own free API app once (see "Cloud drives" below).
+- **Amazon S3** and compatible storage (Backblaze B2, Wasabi, Cloudflare R2, MinIO and others) as a remote disk: Net menu > Amazon S3...
+- **Dropbox, Google Drive and OneDrive** as remote disks (Net menu > Dropbox... / Google Drive... / OneDrive..., also in the Alt+F1 / Alt+F2 list): browse, copy both ways, create, rename, delete, view/edit, stream video and music. They use the official APIs with OAuth sign-in in your browser, so **no desktop client is needed**. You create your own free API app once (see "Cloud drives" below).
 - **SSH servers** (password or key file): the panel shows an interactive **console** (xterm.js); files copied (F5) or dropped into the console are uploaded to the console's current folder. Ctrl+O switches to an SFTP file list.
 - **Viewer (F3):** text with automatic encoding detection (UTF-8/16, Windows-1251, CP866...), hex, images, PDF, video and audio. Formats Chromium cannot play (HEVC, AVI, WMV, AC3 sound, APE, WavPack, ALAC, AIFF...) are converted on the fly by a bundled **ffmpeg**.
 - **Editor (F4):** keeps encoding, BOM and line endings; find/replace; works on files inside zip archives and on a NAS / SSH server.

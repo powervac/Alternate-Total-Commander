@@ -33,3 +33,13 @@ test('without a drive it does not promise one', () => {
     assert.ok(!has(id, ext, 'F9'), id);
   }
 });
+
+test('the Amiga offers its free system ROMs and a file of the user', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/amiga/plugin.json'), 'utf8')), all = (more, file) => JSON.parse(JSON.stringify(vm.runInContext('romChoices', ctx)({ ...m, machine: 'auto', biosFiles: [], ...more }, file)));
+  assert.deepStrictEqual(all({}, 'C:\\g\\After the War.adf').map((x) => [x.id, x.model]), [['', 'A500'], ['A500', 'A500'], ['aros', 'A500'], ['file', 'A500']]);
+  assert.match(all({}, 'x.adf')[0].text, /Automatic: KickSlopStart, and AROS when/);
+  assert.deepStrictEqual([all({}, 'Banshee (AGA).adf')[0].model, all({}, 'Banshee (AGA).adf')[0].text], ['A1200', 'Automatic: AROS']);
+  assert.strictEqual(all({ machine: 'A600' }, 'x.adf')[0].model, 'A600');
+  assert.match(all({ biosFiles: [{ id: 'A500', file: 'k', original: 'kick13.rom' }] }, 'x.adf')[0].text, /kick13\.rom \(your own file\)/);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(vm.runInContext('romChoices', ctx)({ id: 'nes' }, 'x.nes'))), []);
+});

@@ -6,8 +6,8 @@
 //   load   gets this object back
 //   disks  a computer with a drive (or a recorder): other disks go into it while it runs. F9 takes the next one of the game (they lie beside the opened one and
 //          their names differ only in the number or letter), and a file that is dropped onto the window goes in, too, also one in a .zip:
-//          { ext, name, data, near: [{ name, url | data }], put(disk), out(disk), read(), where }. name, data = the opened file; put = into the drive,
-//          out = before it is taken out; disk = { name, data } and what the page adds to it. With read() (-> the file as it is now, null = cannot be one)
+//          { ext, name, data, near: [{ name, url | data }], put(disk), out(disk), read(), where, unpack(name, zip), made }. name, data = the opened file; put = into the drive,
+//          made = the opened file is an archive, a written disk cannot take its place; out = before it is taken out; disk = { name, data } and what the page adds to it. With read() (-> the file as it is now, null = cannot be one)
 //          emuStates.changes() is what window.emuChanges needs: every disk that was written to
 //   busy   -> a text while saving has to wait (a disk is being read), '' = go
 // A computer that has the keys F7 and F8 itself gets them with Alt.
@@ -129,8 +129,7 @@ window.emuStates = (() => {
     try {
       for (const f of files) {
         const data = new Uint8Array(await f.arrayBuffer());
-        if (extOf(f.name) !== 'zip') list.push({ name: f.name, data });
-        else for (const z of await unzip(data, (n) => k.ext.includes(extOf(n)))) list.push(z);
+        list.push(...(extOf(f.name) !== 'zip' ? [{ name: f.name, data }] : await disksIn(f.name, data, 3)));
       }
     } catch (e) { say('The file cannot be used: ' + words(e)); return; }
     const good = list.filter((d) => k.ext.includes(extOf(d.name))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -140,6 +139,14 @@ window.emuStates = (() => {
     const mine = good.map((d) => rack.find((r) => r.name === d.name && r.data && same(r.data, d.data)) || d);
     if (mine[0] === rack[at]) say(mine[0].name + ' is in the ' + (k.where || 'drive') + ' already'); else await turn(mine[0]);
     if (rack[at] === mine[0]) for (const d of mine) if (!rack.includes(d)) rack.push(d); // the others wait for F9
+  }
+  /** the disks of a .zip, also those in archives inside it (each disk of a game is often packed for itself). disks.unpack: the page makes a disk of what is in it */
+  async function disksIn(name, data, deep) {
+    const k = own.disks, out = [];
+    for (const z of await unzip(data, (n) => k.ext.includes(extOf(n)) || (deep > 1 && extOf(n) === 'zip'))) {
+      if (extOf(z.name) === 'zip') out.push(...(await disksIn(z.name, z.data, deep - 1))); else out.push(z);
+    }
+    return out.length || !k.unpack ? out : (await k.unpack(name, data)) || [];
   }
   /** the files of a .zip that are wanted -> [{ name, data }] */
   async function unzip(d, wanted) {
@@ -228,7 +235,7 @@ window.emuStates = (() => {
       if (!d.first) continue;
       const now = i === at ? await own.disks.read() : d.now;
       if (i === at && !now) throw new Error('The disk cannot be saved as a file.');
-      if (now && !same(now, d.first)) out.push({ name: d.name, data: now, replaces: !!d.own });
+      if (now && !same(now, d.first)) out.push({ name: d.name, data: now, replaces: !!d.own && !own.disks.made });
     }
     return out;
   };

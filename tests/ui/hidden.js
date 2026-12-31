@@ -127,7 +127,7 @@ function wrap(e) {
     });
   });
   Object.defineProperty(Hidden, 'name', { value: 'BrowserWindow' }); // BrowserWindow.getAllWindows() goes by this name
-  return new Proxy(e, { get: (t, k) => (k === 'BrowserWindow' ? Hidden : t[k]) });
+  return new Proxy(e, { get: (t, k) => (k === 'BrowserWindow' ? Hidden : k === 'net' && process.env.COMMANDER_TEST_NO_NET ? { fetch: (...a) => (global.systemNet || global.fetch)(...a) } : t[k]) });
 }
 
 Module._load = function (id, ...rest) {

@@ -2702,6 +2702,22 @@ ipcMain.handle('plugins:machine', pluginCall((_e, { id, machine }) => { bios().s
 // The download site (altcom.cc) both have latest.json: the newer one wins, the files are tried
 // in the order of the "urls" list of the entry (mirror first, then the main site).
 const UPDATE_URLS = process.env.COMMANDER_UPDATE_URL ? [process.env.COMMANDER_UPDATE_URL] : ['https://altcom.cc/latest.json'];
+/**
+ * Asks the site: when the first try does not get through, the second one goes the way of the system (its proxy, VPN and certificates, which Node.js
+ * does not know), then once more after a moment. ms: each try has this time for its answer and for read(answer).
+ */
+async function siteFetch(url, o, ms, read = (r) => r) {
+  let last;
+  for (const [i, way] of [fetch, (...a) => require('electron').net.fetch(...a), fetch].entries()) {
+    if (i === 2) await new Promise((r) => setTimeout(r, 1000));
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try { return await read(await way(url, { ...o, cache: 'no-store', signal: ctl.signal })); } catch (e) { last = e; dlog('update', `${url}: try ${i + 1} failed: ${netReason(e)}`); } finally { clearTimeout(t); }
+  }
+  throw last;
+}
+/** "fetch failed" says nothing: the reason is behind it */
+const netReason = (e) => (e && e.cause && (e.cause.message || e.cause.code)) || (e && e.message) || String(e);
 const verNum = (v) => String(v || '0').split('.').map((x) => parseInt(x, 10) || 0);
 const isNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 
@@ -2713,19 +2729,15 @@ ipcMain.handle('update:check', async () => {
   try {
     dlog('update', `check: ${UPDATE_URLS.join(', ')} | own version ${app.getVersion()} | ${process.platform}`);
     const one = async (url) => {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 10000);
-      try {
-        const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { signal: ctl.signal, headers: { 'User-Agent': 'Commander-updater' } });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return await r.json();
-      } finally { clearTimeout(t); }
+      const r = await siteFetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { headers: { 'User-Agent': 'Commander-updater' } }, 8000, async (x) => (x.ok ? { info: await x.json() } : { status: x.status }));
+      if (!r.info) throw new Error(`HTTP ${r.status}`);
+      return r.info;
     };
     const results = await Promise.allSettled(UPDATE_URLS.map(one));
     results.forEach((x, i) => dlog('update', `${UPDATE_URLS[i]} -> ` + (x.status === 'fulfilled' ? `version ${x.value && x.value.version}` : 'FAILED ' + (x.reason && x.reason.message))));
     const infos = results.filter((x) => x.status === 'fulfilled' && x.value && x.value.version).map((x) => x.value);
     if (!infos.length) {
-      const why = results.map((x) => (x.reason && x.reason.name === 'AbortError' ? 'no answer' : x.reason && x.reason.message) || '').find(Boolean);
+      const why = results.map((x) => (x.reason && x.reason.name === 'AbortError' ? 'no answer' : x.reason && netReason(x.reason)) || '').find(Boolean);
       return { error: why === 'no answer' || !why ? 'The update server did not answer' : why, current: app.getVersion() };
     }
     // every platform has its own version in latest.json (a Windows-only release does not make the Mac programs ask for an update)
@@ -2763,10 +2775,7 @@ ipcMain.handle('update:install', async (e, { info }) => {
         let ws = null;
         try {
           dlog('update', 'downloading ' + u);
-          const ctl = new AbortController();
-          const timer = setTimeout(() => ctl.abort(), 20000); // the answer must start within 20 seconds; the body may take as long as it takes
-          let r;
-          try { r = await fetch(u, { headers: { 'User-Agent': 'Commander-updater' }, signal: ctl.signal }); } finally { clearTimeout(timer); }
+          const r = await siteFetch(u, { headers: { 'User-Agent': 'Commander-updater' } }, 20000); // the answer must start within 20 seconds; the body may take as long as it takes
           if (!r.ok) { lastErr = `Download failed: HTTP ${r.status}`; dlog('update', `${u}: HTTP ${r.status}`); continue; }
           const total = +r.headers.get('content-length') || w.size || 0;
           const hash = require('crypto').createHash('sha256');
@@ -2784,7 +2793,7 @@ ipcMain.handle('update:install', async (e, { info }) => {
           got = true;
           break;
         } catch (err) { if (ws && !ws.closed) await new Promise((res) => { ws.once('close', res); ws.destroy(); }); // else the next address cannot write the file
-          lastErr = err.name === 'AbortError' ? 'The download server did not answer' : err.message; dlog('update', `${u}: ERROR ${err.stack || err}`); }
+          lastErr = err.name === 'AbortError' ? 'The download server did not answer' : netReason(err); dlog('update', `${u}: ERROR ${err.stack || err}`); }
       }
       if (!got) return { error: lastErr };
       // silent install over the current one; the new version starts itself

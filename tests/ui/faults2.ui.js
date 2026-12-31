@@ -33,6 +33,19 @@ test('files that change in the middle: comparing folders, saving, dates', async 
   const r = await main((_e, [l, rr]) => { T.swap(T.fs.promises, 'stat', (real, f, ...a) => (/[\\/]b$/.test(f) ? Promise.reject(new Error('gone')) : real(f, ...a))); return T.ask('sync:compare', { id: 4, left: l, right: rr, subdirs: true }); }, [p('l'), p('r')]); assert.deepStrictEqual(r.rows.map((x) => x.rel), ['a']);
 });
 
+test('the update server: the first way is closed, the way of the system is open; a short break; the reason is told', async () => {
+  const go = (h) => main((_e, how) => {
+    const was = global.net, bad = () => { throw Object.assign(new TypeError('fetch failed'), { cause: new Error('getaddrinfo ENOTFOUND altcom.cc') }); }, good = { ok: true, json: async () => ({ version: '99.1' }) };
+    let n = 0;
+    global.net = async () => (++n === 2 && how === 'break' ? good : bad());
+    global.systemNet = async () => (how === 'system' ? good : bad());
+    return T.ask('update:check').finally(() => { global.net = was; global.systemNet = null; }).then((r) => [r, n]);
+  }, h);
+  const [sys, one] = await go('system'); assert.deepStrictEqual([sys.newer, one], [true, 1]);
+  const [brk, two] = await go('break'); assert.deepStrictEqual([brk.newer, two], [true, 2]);
+  assert.strictEqual((await go('closed'))[0].error, 'getaddrinfo ENOTFOUND altcom.cc');
+});
+
 test('the update server: no answer, two answers', async () => {
   const check = (how) => main((_e, h) => { const was = global.net; global.net = async (u) => { T.url = u; if (h === 'abort') throw Object.assign(new Error('x'), { name: 'AbortError' }); if (h === 'text') return { ok: true, json: async () => ({ version: '99.1' }) }; throw new Error('no net'); }; return T.ask('update:check').finally(() => { global.net = was; }).then((r) => [r, T.url]); }, how);
   assert.match((await check('abort'))[0].error, /did not answer/); const [r, url] = await check(''); assert.match(r.error, /no net/); assert.match(url, /\?a=1&t=/); assert.strictEqual((await check('text'))[0].newer, true);

@@ -67,7 +67,16 @@ function run(cmd, a, opts = {}) {
   return { code: r.status, out: (r.stdout || '').trim() };
 }
 const ssh = (cmd, o) => run('ssh', ['-i', KEY, '-p', PORT, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', HOST, cmd], { capture: true, ...o });
-const scp = (local, remote) => run('scp', ['-i', KEY, '-P', PORT, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', local, `${HOST}:${remote}`]);
+/** a file to the server; a connection that breaks is tried again */
+function scp(local, remote) {
+  for (let i = 1; ; i++) {
+    const r = run('scp', ['-i', KEY, '-P', PORT, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', local, `${HOST}:${remote}`], { soft: true });
+    if (r.code === 0) return;
+    if (i === 5) die(`${path.basename(local)} could not be sent to the server.`);
+    log(`The connection to the server broke, try ${i + 1} of 5 in 20 seconds ...`);
+    spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 20000)']);
+  }
+}
 const sha256 = (f) => new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej); });
 const ask = (q) => new Promise((res) => { if (flags.has('--yes')) return res(true); const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(q + ' [y/N] ', (a) => { rl.close(); res(/^y/i.test(a)); }); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

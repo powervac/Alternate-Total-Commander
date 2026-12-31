@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.969",
+    "date": "2026-12-31",
+    "items": [
+      "Release script: an upload that breaks off is tried again"
+    ]
+  },
+  {
     "version": "0.1.968",
     "date": "2026-12-31",
     "items": [

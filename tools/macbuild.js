@@ -47,8 +47,8 @@ async function check(s, run = program) {
   return /^Darwin$/m.test(r.out) ? '' : 'this is not a Mac';
 }
 
-/** builds a commit that is on GitHub -> { files } or { error }; never throws */
-async function build(s, { repo, commit, version, out, keys }, run = program) {
+/** builds a commit that is on GitHub -> { files } or { error }; never throws. started() is called when the Mac works: from then on this program may be busy */
+async function build(s, { repo, commit, version, out, keys, started = () => {} }, run = program) {
   try {
     if (!/^https:\/\/[\w./-]+$/.test(repo) || !/^[\w./-]+$/.test(commit)) return { error: 'a strange address of the repository or of the commit' };
     fs.rmSync(out, { recursive: true, force: true });
@@ -59,7 +59,9 @@ async function build(s, { repo, commit, version, out, keys }, run = program) {
     }
     const show = path.join(out, 'build.log');
     // caffeinate: the Mac does not fall asleep meanwhile
-    const r = await run('ssh', [...options(s, '-p'), s.host, `caffeinate -is bash -s -- '${repo}' '${commit}' '${s.dir}'`], { input: path.join(__dirname, 'build-mac.sh'), show, limit: LIMIT });
+    const work = run('ssh', [...options(s, '-p'), s.host, `caffeinate -is bash -s -- '${repo}' '${commit}' '${s.dir}'`], { input: path.join(__dirname, 'build-mac.sh'), show, limit: LIMIT });
+    started();
+    const r = await work;
     if (r.code !== 0) return { error: `the build on the Mac failed (all of it: ${show}):\n` + r.out.split('\n').slice(-8).join('\n') };
     const names = [`Commander-${version}-arm64.dmg`, `Commander-${version}.dmg`];
     for (const n of names) {

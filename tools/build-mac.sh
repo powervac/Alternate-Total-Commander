@@ -12,6 +12,7 @@ ffmpeg_for() { # the ffmpeg in the package has to be the one of the processor th
 
 main() {
   repo="$1"; commit="$2"; dir="$HOME/$3"; keys="$HOME/.$3-keys.json"
+  trap 'rm -f "$keys"' EXIT # the app keys do not stay on the Mac, also when something fails
   export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" # (ssh does not read the settings of the Terminal)
   if ! command -v node >/dev/null && [ -s "$HOME/.nvm/nvm.sh" ]; then set +eu; . "$HOME/.nvm/nvm.sh"; set -eu; fi
   for x in git node npm npx clang lipo; do command -v "$x" >/dev/null || { echo "$x is missing on the Mac"; exit 1; }; done
@@ -29,6 +30,7 @@ main() {
   git fetch --quiet --tags origin
   git checkout --quiet --force --detach "$(git rev-parse --verify --quiet "origin/$commit" || echo "$commit")"
   git clean -ffdxq
+  trap 'rm -f "$keys" "$dir/src/main/oauth-defaults.json"' EXIT
   if [ -f "$keys" ]; then mv "$keys" src/main/oauth-defaults.json; else echo "no app keys: Google and Dropbox will ask for them"; fi
 
   npm ci

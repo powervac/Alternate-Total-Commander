@@ -69,6 +69,7 @@ test('both files are built from the commit, each with its own ffmpeg and with th
   assert.strictEqual(r.error, undefined, r.error);
   assert.deepStrictEqual(r.files.map((f) => [path.basename(f), fs.readFileSync(f, 'utf8').trim()]), [['Commander-1.2.3-arm64.dmg', 'arm64 KEYS'], ['Commander-1.2.3.dmg', 'x64 KEYS']]);
   assert.ok(!fs.existsSync(path.join(m.home, '.atc-build-keys.json')), 'the keys do not stay in the home folder');
+  assert.ok(!fs.existsSync(path.join(m.home, 'atc-build', 'src', 'main', 'oauth-defaults.json')), 'nor in the folder of the build');
   fs.writeFileSync(path.join(m.home, 'atc-build', 'version'), 'changed by hand');
   fs.writeFileSync(path.join(m.repo, 'version'), '1.2.4'); m.git('commit', '-q', '-am', 'two');
   const two = await mac.build(SETTINGS, m.job({ version: '1.2.4' }), m.run);
@@ -84,7 +85,9 @@ test('what can go wrong: a foreign folder, an old Node.js, a wrong ffmpeg, anoth
   await fails(/exists and was not made by this script/);
   assert.ok(fs.existsSync(path.join(mine, 'photo')), 'nothing of the user is deleted');
   fs.rmSync(mine, { recursive: true });
-  m.env = { FAKE_NODE: '16' }; await fails(/Node\.js 20 or newer/);
+  const keys = path.join(m.dir, 'keys.json'); fs.writeFileSync(keys, 'KEYS');
+  m.env = { FAKE_NODE: '16' }; await fails(/Node\.js 20 or newer/, { keys });
+  assert.ok(!fs.existsSync(path.join(m.home, '.atc-build-keys.json')), 'the keys are gone also after an error');
   m.env = { FAKE_LIPO: 'x86_64' }; await fails(/ffmpeg is not for arm64/);
   m.env = {};
   await fails(/Commander-9\.9\.9-arm64\.dmg did not come/, { version: '9.9.9' });
@@ -93,4 +96,17 @@ test('what can go wrong: a foreign folder, an old Node.js, a wrong ffmpeg, anoth
   await fails(/strange address/, { commit: "x'; rm -rf ~" });
   await fails(/strange address/, { repo: 'ssh://x' });
   assert.strictEqual(m.asked.length, before, 'nothing was started');
+});
+
+test('the Mac works before the release goes on with the Windows build, also when the app keys are sent first', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'macbuild-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const keys = path.join(dir, 'keys.json'); fs.writeFileSync(keys, 'KEYS');
+  const seen = [];
+  let end;
+  const run = (file) => { seen.push(file); return file === 'ssh' ? new Promise((r) => { end = r; }) : Promise.resolve({ code: 0, out: '' }); };
+  let done;
+  await new Promise((started) => { done = mac.build(SETTINGS, { repo: REPO, commit: 'main', version: '1', out: path.join(dir, 'out'), keys, started }, run); });
+  assert.deepStrictEqual(seen, ['scp', 'ssh'], 'the build runs and is not finished yet');
+  end({ code: 1, out: 'broken' });
+  assert.match((await done).error, /broken/);
 });

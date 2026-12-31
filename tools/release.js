@@ -183,7 +183,11 @@ async function built(id) {
     if (wrong) log('Not on the own Mac: ' + wrong);
     if (s && !wrong) {
       log(`macOS build on the own Mac (${s.host}) ...`);
-      if (!DRY) ownMac = macbuild.build(s, { repo: macbuild.address(), commit: run('git', ['rev-parse', 'HEAD'], { capture: true }).out, version, out: MAC_TMP, keys: path.join(ROOT, 'src', 'main', 'oauth-defaults.json') });
+      // the Windows build stops everything else in this program: it begins when the app keys are sent and the Mac works (or has failed)
+      if (!DRY) await new Promise((started) => {
+        ownMac = macbuild.build(s, { repo: macbuild.address(), commit: run('git', ['rev-parse', 'HEAD'], { capture: true }).out, version, out: MAC_TMP, keys: path.join(ROOT, 'src', 'main', 'oauth-defaults.json'), started });
+        ownMac.then(started);
+      });
     } else await macOnGithub();
   }
   // Linux build on GitHub (in the background, like the Mac one)

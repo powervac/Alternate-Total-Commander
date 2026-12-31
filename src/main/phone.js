@@ -2,7 +2,8 @@
 // Phones, tablets and cameras on a USB cable (MTP). Same interface as the other remote clients (rem.type 'phone'), so the remote panel works unchanged.
 // Windows: a small helper program of our own (phone/PhoneHelper.cs) talks to the phone through Windows Portable Devices. It does one
 // thing after the other, as MTP demands, reads and writes the files of this computer itself, and ends when nobody has used it for a minute.
-// Linux: phonelinux.js answers the same questions through GVfs. Not on a Mac.
+// Mac: the same kind of helper in C (phone/PhoneHelper.c), which speaks MTP itself: macOS has nothing for it.
+// Linux: phonelinux.js answers the same questions through GVfs.
 // A phone cannot give a part of a file in a useful way: for the player a file is copied to a temporary folder first.
 
 const fs = require('fs');
@@ -18,8 +19,9 @@ const onLinux = () => !process.env.COMMANDER_PHONE_HELPER && (process.platform =
 function command() {
   const fake = process.env.COMMANDER_PHONE_HELPER;
   if (fake) return { file: process.execPath, args: [fake], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } };
-  if (process.platform !== 'win32') return null;
-  return { file: __dirname.includes('app.asar') ? path.join(process.resourcesPath, 'PhoneHelper.exe') : require('../../tools/make-shellmenu').build('phone'), args: [] };
+  const mac = process.platform === 'darwin';
+  if (!mac && process.platform !== 'win32') return null;
+  return { file: __dirname.includes('app.asar') ? path.join(process.resourcesPath, mac ? 'PhoneHelper' : 'PhoneHelper.exe') : require('../../tools/make-shellmenu').build(mac ? 'phonemac' : 'phone'), args: [] };
 }
 
 let proc = null;
@@ -37,7 +39,7 @@ function stop() {
 
 function start() {
   const c = command();
-  if (!c) throw new Error('Phones on a USB cable work only on Windows and Linux.');
+  if (!c) throw new Error('Phones on a USB cable work only on Windows, macOS and Linux.');
   buf = '';
   const mine = spawn(c.file, c.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: c.env });
   proc = mine;
@@ -87,7 +89,7 @@ function ask(q, { onData, onReq } = {}) {
 
 /** -> [{ id, name }] the phones that are plugged in */
 async function devices() {
-  if (!process.env.COMMANDER_PHONE_HELPER && !onLinux() && process.platform !== 'win32') return [];
+  if (!process.env.COMMANDER_PHONE_HELPER && !onLinux() && !['win32', 'darwin'].includes(process.platform)) return [];
   return (await ask({ op: 'devices' })).devices;
 }
 

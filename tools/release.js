@@ -69,6 +69,20 @@ const sha256 = (f) => new Promise((res, rej) => { const h = crypto.createHash('s
 const ask = (q) => new Promise((res) => { if (flags.has('--yes')) return res(true); const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(q + ' [y/N] ', (a) => { rl.close(); res(/^y/i.test(a)); }); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** waits for a build on GitHub; a connection that breaks meanwhile is no reason to stop */
+async function built(id) {
+  if (DRY) return;
+  for (let lost = 0; ;) {
+    const r = run('gh', ['run', 'view', String(id), '--json', 'status,conclusion'], { capture: true, soft: true });
+    let j = null;
+    try { j = JSON.parse(r.out); } catch { /* no answer */ }
+    if (!j && ++lost > 40) die('GitHub does not answer about the build ' + id + '.');
+    if (j) lost = 0;
+    if (j && j.status === 'completed') { if (j.conclusion !== 'success') die(`The build ${id} on GitHub ended with: ${j.conclusion}.`); return; }
+    await sleep(15000);
+  }
+}
+
 (async () => {
   const missing = Object.entries({ host: HOST, port: PORT, key: KEY, dir: SITE }).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) die(`Server settings are missing: ${missing.join(', ')}. Copy tools/release.local.example.json to tools/release.local.json and fill it in, or set RELEASE_HOST / RELEASE_PORT / RELEASE_KEY / RELEASE_DIR.`);
@@ -88,7 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   else if (!version || version === 'patch') version = bumpPatch();
   else {
     const diffAsked = version.split('.').map(Number).reduce((r, n, i) => r || n - cur[i], 0);
-    if (diffAsked <= 0) { log(`${version} is not newer than ${pkg.version}: the next version is used.`); version = bumpPatch(); }
+    if (diffAsked === 0 && flags.has('--no-build') && flags.has('--no-push')) { /* the same release goes on with the files that are built already */ } else if (diffAsked <= 0) { log(`${version} is not newer than ${pkg.version}: the next version is used.`); version = bumpPatch(); }
   }
   if (!notes) {
     // no text given: the notes come from the commits since the last release
@@ -190,7 +204,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const dir = path.join(OUT, 'mac');
     if (!flags.has('--no-build')) {
       log('Waiting for the macOS build ...');
-      run('gh', ['run', 'watch', String(macRun), '--exit-status'], { soft: false });
+      await built(macRun);
       fs.mkdirSync(dir, { recursive: true });
       run('gh', ['run', 'download', String(macRun), '-D', dir]);
     }
@@ -209,7 +223,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const dir = path.join(OUT, 'linux');
     if (!flags.has('--no-build')) {
       log('Waiting for the Linux build ...');
-      run('gh', ['run', 'watch', String(linuxRun), '--exit-status'], { soft: false });
+      await built(linuxRun);
       fs.mkdirSync(dir, { recursive: true });
       run('gh', ['run', 'download', String(linuxRun), '-D', dir]);
     }

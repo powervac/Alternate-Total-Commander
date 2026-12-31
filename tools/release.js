@@ -12,6 +12,7 @@
 //   npm run release -- 0.1.7 "notes" --no-mac   (Windows only: the Mac files on the site stay as they are; same: --win-only)
 //   npm run release -- 0.1.7 "notes" --no-win   (macOS only: the Windows file stays as it is; same: --mac-only; --both = both)
 //   npm run release -- 0.1.7 "notes" --dry-run  (show the steps, change nothing)
+//   npm run release -- --all --mac-github       (the Mac files are built on GitHub, also when an own Mac is set: see tools/macbuild.js)
 //   other flags: --no-github-release (no release page on GitHub), --no-push (do not commit / push), --no-build (use the files of the last build in dist-release), 
 //
 // Everything is uploaded straight to the web root of https://altcom.cc (the only download site, a small VPS) over ssh: .part files first, a checksum
@@ -30,6 +31,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const readline = require('readline');
+const macbuild = require('./macbuild');
 
 const ROOT = path.resolve(__dirname, '..');
 const LOCAL_FILE = path.join(__dirname, 'release.local.json');
@@ -45,6 +47,7 @@ const KEY = home(setting('RELEASE_KEY', 'key'));
 const SITE = setting('RELEASE_DIR', 'dir');
 const URL_BASE = (setting('RELEASE_URL', 'url') || 'https://altcom.cc').replace(/\/+$/, '');
 const OUT = path.join(ROOT, 'dist-release');
+const MAC_TMP = path.join(ROOT, 'dist-release-mac'); // (OUT is emptied while the Mac works)
 const WIN = process.platform === 'win32';
 
 const args = process.argv.slice(2);
@@ -158,8 +161,8 @@ async function built(id) {
     if (dirty || DRY) run('git', ['commit', '-m', `Version ${version}: ${notes}`.slice(0, 200)]);
     run('git', ['push']);
   }
-  // ------------------------------------------------------------ 2. macOS build on GitHub (in the background)
-  if (withMac && !flags.has('--no-build')) {
+  // ------------------------------------------------------------ 2. macOS build in the background: on the own Mac (tools/macbuild.js) when it is set and answers, else on GitHub
+  const macOnGithub = async () => {
     const before = Date.now() - 15000;
     run('gh', ['workflow', 'run', 'build-mac.yml']);
     if (!DRY) {
@@ -172,6 +175,16 @@ async function built(id) {
       if (!macRun) die('The macOS build did not start on GitHub.');
       log('macOS build started on GitHub: run ' + macRun);
     }
+  };
+  let ownMac = null;
+  if (withMac && !flags.has('--no-build')) {
+    const s = flags.has('--mac-github') ? null : macbuild.settings(local);
+    const wrong = s && !DRY ? await macbuild.check(s) : '';
+    if (wrong) log('Not on the own Mac: ' + wrong);
+    if (s && !wrong) {
+      log(`macOS build on the own Mac (${s.host}) ...`);
+      if (!DRY) ownMac = macbuild.build(s, { repo: macbuild.address(), commit: run('git', ['rev-parse', 'HEAD'], { capture: true }).out, version, out: MAC_TMP, keys: path.join(ROOT, 'src', 'main', 'oauth-defaults.json') });
+    } else await macOnGithub();
   }
   // Linux build on GitHub (in the background, like the Mac one)
   let linuxRun = null;
@@ -204,9 +217,17 @@ async function built(id) {
     const dir = path.join(OUT, 'mac');
     if (!flags.has('--no-build')) {
       log('Waiting for the macOS build ...');
-      await built(macRun);
-      fs.mkdirSync(dir, { recursive: true });
-      run('gh', ['run', 'download', String(macRun), '-D', dir]);
+      const own = ownMac && await ownMac;
+      if (own && own.error) { log('Now on GitHub, because ' + own.error); await macOnGithub(); }
+      if (own && own.files) {
+        fs.mkdirSync(dir, { recursive: true });
+        for (const f of own.files) fs.copyFileSync(f, path.join(dir, path.basename(f)));
+        fs.rmSync(MAC_TMP, { recursive: true, force: true });
+      } else if (!DRY && macRun) {
+        await built(macRun);
+        fs.mkdirSync(dir, { recursive: true });
+        run('gh', ['run', 'download', String(macRun), '-D', dir]);
+      }
     }
     if (!DRY) {
       const found = [];

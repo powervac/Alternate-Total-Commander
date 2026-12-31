@@ -9,6 +9,7 @@ scratch/
 *.tmp
 oauth-defaults.json
 dist-release/
+dist-release-mac/
 dist-plugins/
 *.nupkg
 PROJECT_NOTES.md

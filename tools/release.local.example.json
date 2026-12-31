@@ -4,5 +4,8 @@
   "key": "~/.ssh/deploy_key",
   "dir": "/var/www/site",
   "legacyHost": "",
-  "legacyKey": ""
+  "legacyKey": "",
+  "macHost": "",
+  "macPort": "22",
+  "macKey": ""
 }

@@ -88,12 +88,12 @@ test('a locked phone, an unplugged phone, a helper that stops', async () => {
   assert.strictEqual((await c.list('/')).length, 1, 'a new helper is started');
 });
 
-test('the real helper of Windows starts, lists devices and explains a phone that is not there', { skip: process.platform !== 'win32' }, async () => {
+test('the real helper of Windows or macOS starts, lists devices and explains a phone that is not there', { skip: !['win32', 'darwin'].includes(process.platform) }, async () => {
   phone.stop();
   delete process.env.COMMANDER_PHONE_HELPER;
   try {
     assert.ok(Array.isArray(await phone.devices()));
     const x = new phone.Phonefs();
-    await assert.rejects(x.connect({ device: '\\\\?\\usb#nothing' }), (e) => e.code === 'EGONE' && /File transfer/.test(e.message));
+    await assert.rejects(x.connect({ device: process.platform === 'darwin' ? 'usb:0000:0000:nothing' : '\\\\?\\usb#nothing' }), (e) => e.code === 'EGONE' && /File transfer/.test(e.message));
   } finally { phone.stop(); process.env.COMMANDER_PHONE_HELPER = path.join(__dirname, 'helpers', 'fakephone.js'); }
 });

@@ -66,6 +66,12 @@
         "package.json",
         "!node_modules/7zip-bin/{linux,win}/**"
       ],
+      "extraResources": [
+        {
+          "from": "build/helper/PhoneHelper",
+          "to": "PhoneHelper"
+        }
+      ],
       "category": "public.app-category.utilities",
       "icon": "build/icon.png",
       "target": [

@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.964",
+    "date": "2026-12-31",
+    "items": [
+      "Files on servers and in archives have the icons of their types",
+      "WebDAV: the address of the server is enough, the program finds the folder"
+    ]
+  },
+  {
     "version": "0.1.963",
     "date": "2026-12-31",
     "items": [

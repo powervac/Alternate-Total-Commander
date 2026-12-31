@@ -48,6 +48,7 @@ const I18N_ROWS = [
   ['Dark mode: System', 'Тёмная тема: как в системе', 'Темна тема: як у системі', 'Цёмная тэма: як у сістэме', 'Tryb ciemny: jak w systemie', 'Modo escuro: do sistema', 'Modo oscuro: del sistema', 'Dunkelmodus: wie das System'],
   ['On', 'Вкл.', 'Увімк.', 'Укл.', 'Włączony', 'Ligado', 'Activado', 'Ein'],
   ['Off', 'Выкл.', 'Вимк.', 'Выкл.', 'Wyłączony', 'Desligado', 'Desactivado', 'Aus'],
+  ['New Year decorations: a garland and fireworks (December 20 - January 10)', 'Новогоднее украшение: гирлянда и салют (20 декабря - 10 января)', 'Новорічна прикраса: гірлянда і салют (20 грудня - 10 січня)', 'Навагодняе ўпрыгожанне: гірлянда і салют (20 снежня - 10 студзеня)', 'Ozdoby noworoczne: girlanda i fajerwerki (20 grudnia - 10 stycznia)', 'Enfeites de Ano Novo: luzes e fogos de artifício (20 de dezembro - 10 de janeiro)', 'Adornos de Año Nuevo: guirnalda y fuegos artificiales (20 de diciembre - 10 de enero)', 'Neujahrsschmuck: Lichterkette und Feuerwerk (20. Dezember - 10. Januar)'],
   // ---- drive / favorites bar
   ['Drive / Favorites Bar', 'Панель дисков и избранного', 'Панель дисків і обраного', 'Панэль дыскаў і абранага', 'Pasek dysków i ulubionych', 'Barra de discos e favoritos', 'Barra de unidades y favoritos', 'Laufwerks- und Favoritenleiste'],
   ['Add favorite...', 'Добавить в избранное...', 'Додати в обране...', 'Дадаць у абранае...', 'Dodaj do ulubionych...', 'Adicionar favorito...', 'Añadir favorito...', 'Favorit hinzufügen...'],

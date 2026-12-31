@@ -1,0 +1,11 @@
+/* New Year (newyear.js): the garland under the toolbar and the firework over the window */
+#garland { flex: none; position: relative; height: 22px; overflow: hidden; cursor: pointer; }
+#garland i { position: absolute; inset: 0; background-repeat: repeat-x; pointer-events: none; }
+#garland .ny-light { animation: ny-blink 3s ease-in-out infinite; }
+#garland .ny-1 { animation-delay: -.6s; }
+#garland .ny-2 { animation-delay: -1.2s; }
+#garland .ny-3 { animation-delay: -1.8s; }
+#garland .ny-4 { animation-delay: -2.4s; }
+@keyframes ny-blink { 0%, 45%, 100% { opacity: 1; } 65%, 80% { opacity: .1; } }
+#firework { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 80; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #garland .ny-light { animation: none; } }

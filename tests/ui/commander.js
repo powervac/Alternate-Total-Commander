@@ -67,6 +67,7 @@ class Commander {
       COMMANDER_PLUGINS_URL: NOWHERE,
       COMMANDER_KEYS_URL: NOWHERE,
       COMMANDER_NO_BROWSER: '1',
+      COMMANDER_TODAY: '2026-06-01T12:00', // no garland, whatever the day of the test is
       COMMANDER_TC_INI: path.join(this.home, 'no.ini'),
       COMMANDER_KNOWN_HOSTS: path.join(this.home, 'known_hosts.json'),
       ...(this.options.platform ? { COMMANDER_TEST_PLATFORM: this.options.platform } : {}),

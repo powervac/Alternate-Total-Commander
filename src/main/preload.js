@@ -6,6 +6,7 @@ const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
+  today: process.env.COMMANDER_TODAY, // the clock of the New Year decorations in tests
   home: os.homedir(),
   path: {
     sep: path.sep,

@@ -436,7 +436,7 @@ ipcMain.handle('fs:list', async (_e, dir) => {
     ).filter(Boolean);
     return { dir: path.resolve(dir), items };
   } catch (err) {
-    return { error: err.message };
+    return { error: err.errno === FVE_LOCKED ? 'The disk is locked by BitLocker. Choose it in the drive list to unlock it.' : err.message };
   }
 });
 
@@ -531,18 +531,23 @@ function netUseMap() {
   });
 }
 
-// volume names of the disks (the "New Volume" part of the drive list), read with PowerShell and cached
+// volume names of the disks (the "New Volume" part of the drive list) and what BitLocker does with them, read with PowerShell and cached
 let volLabels = new Map();
+let volLocks = new Map(); // letter -> System.Volume.BitLockerProtection: 1 on, 2 off, 3 / 4 on the way, 5 paused, 6 locked
 let volAt = 0;
 let volBusy = null;
 function refreshVolumes() {
   if (volBusy) return volBusy;
   volBusy = new Promise((resolve) => {
-    require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_LogicalDisk | ForEach-Object { $_.DeviceID + "|" + $_.VolumeName }'], { timeout: 8000, windowsHide: true, encoding: 'utf8' }, (err, out) => {
+    require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=(New-Object -ComObject Shell.Application).NameSpace(17); Get-CimInstance Win32_LogicalDisk | ForEach-Object { $b=""; if ($_.DriveType -eq 2 -or $_.DriveType -eq 3) { try { $b=$s.ParseName($_.DeviceID + "\\").ExtendedProperty("System.Volume.BitLockerProtection") } catch {} }; $_.DeviceID + "|" + $b + "|" + $_.VolumeName }'], { timeout: 8000, windowsHide: true, encoding: 'utf8' }, (err, out) => {
       if (!err) {
-        const m = new Map();
-        for (const line of String(out).split(/\r?\n/)) { const i = line.indexOf('|'); if (i > 0) m.set(line[0].toUpperCase(), line.slice(i + 1).trim()); }
+        const m = new Map(), locks = new Map();
+        for (const line of String(out).split(/\r?\n/)) {
+          const x = /^([A-Za-z]):\|(\d*)\|(.*)$/.exec(line);
+          if (x) { m.set(x[1].toUpperCase(), x[3].trim()); locks.set(x[1].toUpperCase(), +x[2]); }
+        }
         volLabels = m;
+        volLocks = locks;
       }
       volAt = Date.now();
       volBusy = null;
@@ -552,20 +557,26 @@ function refreshVolumes() {
   return volBusy;
 }
 
+const FVE_LOCKED = -2144272384; // 0x80310000: the disk is locked by BitLocker
+/** does a disk open? -> { ok } or { ok: false, gone, locked }; a dead network drive can hang for a long time: each one has 2 seconds */
+const probeDrive = (root) => Promise.race([
+  fsp.access(root).then(() => ({ ok: true }), (e) => ({ ok: false, gone: e.code === 'ENOENT', locked: e.errno === FVE_LOCKED })),
+  new Promise((r) => setTimeout(() => r({ ok: false }), 2000)),
+]);
+
 ipcMain.handle('drives:list', async () => {
   if (isWin) {
     if (Date.now() - volAt > 60000) await Promise.race([refreshVolumes(), new Promise((r) => setTimeout(r, 2500))]);
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
     const net = await netUseMap();
-    // a dead network drive can make access() hang for a long time: give each drive 2 seconds
-    const probe = (root) => Promise.race([fsp.access(root).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 2000))]);
     const found = await Promise.all(
       letters.map(async (l) => {
         const root = l + ':\\';
         const unc = net.get(l) || '';
-        const ok = await probe(root);
-        if (!ok && !unc) return null; // not there at all
-        return { path: root, label: l.toLowerCase(), net: unc, off: !ok, vol: volLabels.get(l) || '' };
+        const { ok, gone, locked } = await probeDrive(root);
+        if (!ok && !unc && !locked && (gone || !volLabels.has(l))) return null; // not there at all; a disk that only does not open is shown
+        const lock = locked ? 'locked' : ok && [1, 3, 4, 5].includes(volLocks.get(l)) ? 'open' : '';
+        return { path: root, label: l.toLowerCase(), net: unc, off: !ok, vol: volLabels.get(l) || '', ...(lock ? { lock } : {}) };
       })
     );
     return found.filter(Boolean);
@@ -575,6 +586,29 @@ ipcMain.handle('drives:list', async () => {
     out.push(...(await volumes.macVolumes(fsp))); // nothing is asked from the volumes themselves: one that does not answer must not hang the list
   } catch {}
   return out;
+});
+
+/** a disk that BitLocker has locked: Windows asks for the password in its own window (the program never sees it) -> { ok } when it is open then */
+const unlocking = new Set();
+ipcMain.handle('drive:unlock', async (_e, root) => {
+  if (!isWin || !/^[A-Z]:\\$/i.test(root)) return { error: 'This is not a disk.' };
+  const open = async () => (await probeDrive(root)).ok;
+  if (await open()) return { ok: true };
+  if (unlocking.has(root)) return { ok: false }; // the window of Windows is there already
+  unlocking.add(root);
+  try {
+    const t0 = Date.now();
+    let ended = 0, failed = null;
+    require('child_process').execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'bdeunlock.exe'), [root], {}, (err) => { ended = Date.now(); if (err && err.code === 'ENOENT') failed = err; });
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (await open()) return { ok: true };
+      if (failed) return { error: 'Windows has no window to unlock this disk.' };
+      const now = Date.now();
+      if (ended && now - ended > (ended - t0 < 3000 ? 120000 : 3000)) return { ok: false }; // closed without a password (a program that ends at once has given its work to another one)
+      if (now - t0 > 600000) return { ok: false };
+    }
+  } finally { unlocking.delete(root); }
 });
 
 /** o.arc: an archive that no program of the system has claimed gets the icon of a zip instead of an empty page */

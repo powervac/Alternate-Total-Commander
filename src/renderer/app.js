@@ -1135,10 +1135,23 @@ function driveFor(dir) {
 // ------------------------------------------------------------------ drive picker
 /** Switch panel to a drive. If the other panel is already on that drive, open the same folder. */
 function switchDrive(p, d) {
+  if (d.lock === 'locked') return unlockDrive(p, d);
   const o = panels[1 - p.idx];
   const target = driveFor(o.realDir()) === d ? o.realDir() : p.lastDirOnDrive.get(d.path) || d.path;
   p.focus();
   return p.load(target);
+}
+
+/** a disk that is locked by BitLocker: Windows asks for the password, then the panel shows the disk (when the user did not go elsewhere meanwhile) */
+async function unlockDrive(p, d) {
+  p.focus();
+  const at = JSON.stringify(p.snap());
+  const r = await api.driveUnlock(d.path);
+  if (r.error) return msg('BitLocker', r.error);
+  if (!r.ok) return;
+  drives = await api.drives();
+  if (typeof favRenderAll === 'function') favRenderAll();
+  if (JSON.stringify(p.snap()) === at && modalCount === 0) return p.load(d.path);
 }
 
 /** phones and cameras on a USB cable (MTP), found when the drive list opens: [{ id, name }] */
@@ -1171,7 +1184,10 @@ function driveIcon(d) {
   const cable = net ? '<path d="M8 11.5v2.3M4.5 13.8h7" stroke="#2e9e44" stroke-width="1.3" fill="none"/>' : '';
   // the system disk carries the Windows squares, as in Total Commander
   const flag = d && !net && d.label === 'c' ? '<path d="M2 .8h3.2V4H2zM5.9.8h3.2V4H5.9zM2 4.7h3.2v.9H2zM5.9 4.7h3.2v.9H5.9z" fill="#1b8fe6"/>' : '';
-  return '<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' + body + flag + cable + '</svg>';
+  // BitLocker: a closed yellow padlock = locked, an open grey one = unlocked
+  const shut = d && d.lock === 'locked';
+  const lock = d && d.lock ? `<path d="${shut ? 'M9.600 4.600V3.100a2 2 0 0 1 4 0v1.500' : 'M9.600 4.600V2.600a2 2 0 0 1 3.900-.6'}" fill="none" stroke="${shut ? '#a87400' : '#6b7480'}" stroke-width="1.200"/><rect x="8.400" y="4.300" width="6.400" height="4.900" rx=".8" fill="${shut ? '#ffc42e' : '#c3cad3'}" stroke="${shut ? '#a87400' : '#6b7480'}" stroke-width=".8"/>` : '';
+  return '<svg class="di" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' + body + flag + cable + lock + '</svg>';
 }
 
 function openDrivePicker(p) {
@@ -1220,7 +1236,7 @@ function openDrivePicker(p) {
       // like Total Commander: the letter, then the name of the volume (or the network share)
       let name = win ? d.vol || d.net || '' : d.path;
       if (win && d.vol && d.net) name = d.vol + '   ' + d.net;
-      if (d.off) name += (name ? '   ' : '') + '(not connected)';
+      if (d.off) name += (name ? '   ' : '') + tr(d.lock === 'locked' ? '(locked by BitLocker)' : d.net ? '(not connected)' : '(not ready)');
       add(d.off ? 'off' : '', '', { drive: d });
       const el = rows[rows.length - 1].el;
       el.innerHTML = `${driveIcon(d)}<span class="dl">${esc(d.label)}</span><span class="dn">${esc(name)}</span>`;

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   space: inv('fs:space'),
   stat: inv('fs:stat'),
   drives: inv('drives:list'),
+  driveUnlock: inv('drive:unlock'),
   places: inv('places:list'),
   icon: inv('icon:get'),
   conflicts: inv('op:conflicts'),

@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.967",
+    "date": "2026-12-31",
+    "items": [
+      "The check for updates tries again after a short break of the network and also works through the proxy, VPN and certificates of the system",
+      "When it fails, the reason is shown"
+    ]
+  },
+  {
     "version": "0.1.966",
     "date": "2026-12-31",
     "items": [

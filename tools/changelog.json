@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.965",
+    "date": "2026-12-31",
+    "items": [
+      "Archives on servers open at once, without a complete download",
+      "File names keep their place in small windows",
+      "The texts fit the buttons in every window, the About window is translated"
+    ]
+  },
+  {
     "version": "0.1.964",
     "date": "2026-12-31",
     "items": [

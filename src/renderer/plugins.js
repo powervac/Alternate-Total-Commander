@@ -127,6 +127,7 @@ async function pluginOpen(name, getFile, local) {
   if (ext && !all.length) all = takes('newExt');
   if (all.some((x) => pluginLooks(x, ext))) { // computers with the same extension: the start of the file tells
     got = local ? { file: local } : await getFile();
+    if (got.cancelled) return true;
     if (got.error) { msg(name, got.error); return true; }
     const sized = all.every((x) => x.sizes && x.sizes[ext]);
     all = await pluginsFit(all, got.file);
@@ -150,6 +151,7 @@ async function pluginOpen(name, getFile, local) {
     const msx = pluginState.find((x) => !x.hidden && (x.menuExt.includes(ext) || (x.newMenuExt || []).includes(ext)));
     if (msx && !local) {
       got = await getFile();
+      if (got.cancelled) return true;
       if (got.error) { msg(name, got.error); return true; }
     }
     if (msx && (await api.pluginsIsMsxRom({ file: local || got.file }))) p = msx;
@@ -159,6 +161,7 @@ async function pluginOpen(name, getFile, local) {
     const sega = pluginState.find((x) => x.id === 'sega');
     if (sega && !local) {
       got = await getFile();
+      if (got.cancelled) return true;
       if (got.error) { msg(name, got.error); return true; }
     }
     if (sega && (await api.pluginsIsSegaRom({ file: local || got.file }))) p = sega;
@@ -166,6 +169,7 @@ async function pluginOpen(name, getFile, local) {
   if (!p) return false;
   if (!(await pluginNeed(p, name))) return true;
   const t = got || (await getFile());
+  if (t.cancelled) return true;
   if (t.error) msg(p.name, t.error);
   else await pluginRun(p, t.file, undefined, !local);
   return true;

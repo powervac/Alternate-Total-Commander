@@ -598,6 +598,23 @@ describe('FTP streaming read (openDownload)', () => {
     assert.ok(await until(() => s.conns.size === 1, 5000), 'the extra connection must close; open: ' + s.conns.size);
   });
 
+  it('FTP-P12 a folder is read while big files are transferred, and its connection is closed again', async () => {
+    s.put('big12.bin', Buffer.alloc(900_000_000, 4));
+    const c = await connect(s), to = path.join(os.tmpdir(), 'ftp-p12-' + process.pid);
+    let over = false;
+    const jobs = Promise.all([c.download('/big12.bin', to + 'a'), c.download('/big12.bin', to + 'b')]).then(() => { over = true; });
+    try {
+      await new Promise((r) => setTimeout(r, 350));
+      assert.ok((await c.list('/')).some((x) => x.name === 'big12.bin'));
+      assert.equal(over, false, 'the list did not wait for the transfers');
+      // no second login allowed: the list waits, as before
+      const open = c._open; c._open = async () => { throw new Error('421 too many users'); };
+      const late = c.list('/'); c._open = open;
+      assert.ok((await late).length);
+    } finally { await jobs; for (const x of 'ab') fs.rmSync(to + x, { force: true }); }
+    assert.equal(c.transfers, 0);
+  });
+
   it('FTP-P9 a large range from the middle of a big file is exact', async () => {
     const big = crypto.randomBytes(2_000_000);
     s.put('big9.bin', big);

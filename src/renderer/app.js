@@ -1023,9 +1023,13 @@ class Panel {
       if (it.isDir) return this.loadRem(this.rem, full);
       if (isArc(it.name)) return openRemoteArchive(this, it); // a zip on the NAS / SSH server opens like a folder
       if (isAudioFile(it.name)) return playerStart(this, it);
-      if (await pluginOpen(it.name, () => api.nasTemp({ id: this.rem.id, path: full }))) return;
+      let got = null;
+      const fetched = () => (got = got || remTemp(this.rem.id, full, it.size));
+      if (await pluginOpen(it.name, fetched)) return;
+      if (got && (await got).cancelled) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer(); // our own viewer
-      const t = await api.nasTemp({ id: this.rem.id, path: full });
+      const t = await fetched();
+      if (t.cancelled) return;
       if (t.error) return msg(remTitle(this.rem.type), t.error);
       const err = await api.open(t.file);
       if (err) msg('Error', err);
@@ -1671,12 +1675,15 @@ function needLocal(feature, ...ps) {
 
 // ---------------------------------------------------------------- a list of files found on a server (Server File Database > Feed to listbox)
 const baseOf = (p) => p.slice(p.lastIndexOf('/') + 1);
+/** a temporary copy of a file on a server, with the progress window: a big file can take minutes, and can be cancelled */
+const remTemp = (id, path, size) => withProgress('Downloading', (jobId) => api.nasTemp({ id, path, size, jobId }));
 async function openServerFound(panel, it) {
   const { conn, path } = it.srv;
   if (it.isDir) return panel.loadRem(conn, path);
   const name = baseOf(path);
   if (isDocFile(name) || opensInViewer(name)) return openViewer();
-  const t = await api.nasTemp({ id: conn.id, path });
+  const t = await remTemp(conn.id, path, it.size);
+  if (t.cancelled) return;
   if (t.error) return msg('Server File Database', t.error);
   const err = await api.open(t.file);
   if (err) msg('Error', err);

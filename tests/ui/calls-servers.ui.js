@@ -201,6 +201,15 @@ test('a player that goes away leaves no FTP connection open, and the refusal of 
   try {
     assert.match((await c.call('mediaPrepare', { kind: 'url', value: url })).error, /did not give the file: .*(530|login|password)/i);
   } finally { ftp.users = users; }
+  // a file that is opened: progress, and the end of it when the user cancels
+  fs.writeFileSync(path.join(ftp.root, 'big.xyz'), Buffer.alloc(400e6));
+  const r3 = await c.win.evaluate(async () => {
+    let seen = 0; api.onProgress((p) => { if (p.id === 77 && p.done && !seen++) api.cancelOp(77); });
+    const t = api.nasTemp({ id: 'ftpv', path: '/big.xyz', size: 400e6, jobId: 77 });
+    return { r: await t, seen };
+  });
+  assert.deepStrictEqual([r3.r, r3.seen > 0], [{ cancelled: true }, true]);
+  assert.ok((await names('ftpv', '/')).includes('big.xyz'), 'the connection works on');
   await c.call('nasDisconnect', { id: 'ftpv' });
 });
 

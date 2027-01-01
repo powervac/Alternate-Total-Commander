@@ -101,6 +101,15 @@ function openViewer(panelArg, force) {
   let vv = null; // virtual list state
   let blobUrl = null;
   let loadToken = 0;
+  let fetching = 0; // the number of the running download of a file from a server
+  /** the next file or the end of the viewer: nobody waits for that download any more */
+  const stopFetch = () => { if (fetching) api.cancelOp(fetching); fetching = 0; };
+  async function remCopy(id, path) {
+    const jobId = (fetching = Date.now() + Math.floor(Math.random() * 1000));
+    const t = await api.nasTemp({ id, path, jobId });
+    if (fetching === jobId) fetching = 0;
+    return t;
+  }
   let lastFind = '';
   let mediaSrc = '';
   let mediaRemPath = ''; // remote path while streaming from the NAS (for "open externally")
@@ -438,7 +447,7 @@ function openViewer(panelArg, force) {
     } else {
       let path;
       if (panel.list && f.srv) {
-      const t = await api.nasTemp({ id: f.srv.conn.id, path: f.srv.path });
+      const t = await remCopy(f.srv.conn.id, f.srv.path);
       if (token !== loadToken) return;
       if (t.error) return message(t.error);
       path = t.file;
@@ -476,6 +485,7 @@ function openViewer(panelArg, force) {
 
   async function loadFile() {
     const token = ++loadToken;
+    stopFetch();
     const f = files[idx];
     $name.textContent = f.name + `   (${idx + 1}/${files.length})`;
     $info.textContent = 'loading...';
@@ -486,7 +496,7 @@ function openViewer(panelArg, force) {
     if (V_VIDEO[ext()] || V_AUDIO[ext()]) return loadMedia(token, f);
     let path;
     if (panel.list && f.srv) {
-      const t = await api.nasTemp({ id: f.srv.conn.id, path: f.srv.path });
+      const t = await remCopy(f.srv.conn.id, f.srv.path);
       if (token !== loadToken) return;
       if (t.error) return message(t.error);
       path = t.file;
@@ -496,7 +506,7 @@ function openViewer(panelArg, force) {
       if (t.error) return message(t.error);
       path = t.file;
     } else if (panel.rem) {
-      const t = await api.nasTemp({ id: panel.rem.id, path: remJoin(panel.rem.path, f.name) });
+      const t = await remCopy(panel.rem.id, remJoin(panel.rem.path, f.name));
       if (token !== loadToken) return;
       if (t.error) return message(t.error);
       path = t.file;
@@ -560,6 +570,7 @@ function openViewer(panelArg, force) {
 
   // ---------------------------------------------------------------- keys
   function close() {
+    stopFetch();
     document.removeEventListener('keydown', onKey, true);
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     stopMedia();
@@ -620,7 +631,8 @@ function openViewer(panelArg, force) {
     if (!file && mediaRemPath && panel.rem) {
       // streamed from the NAS: download it first, then hand it over
       $pos.textContent = 'Downloading from the NAS...';
-      const t = await api.nasTemp({ id: panel.rem.id, path: mediaRemPath });
+      const t = await remCopy(panel.rem.id, mediaRemPath);
+      if (t.cancelled) return;
       if (t.error) { $pos.textContent = t.error; return; }
       file = t.file;
       $pos.textContent = '';

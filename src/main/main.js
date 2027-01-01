@@ -1655,11 +1655,24 @@ ipcMain.handle('nas:rename', nasWrap(async (_e, { id, path: p, name }) => { awai
 ipcMain.handle('nas:delete', nasWrap(async (_e, { id, paths }) => { await nasGet(id).remove(paths); return { ok: true }; }));
 
 /** download one remote file into a fresh temp folder (viewer / editor / open) */
-ipcMain.handle('nas:temp', nasWrap(async (_e, { id, path: p }) => {
+ipcMain.handle('nas:temp', nasWrap(async (e, { id, path: p, jobId, size }) => {
+  const c = nasGet(id);
   const dir = await ownTemp();
   const target = path.join(dir, p.split('/').pop());
-  await nasGet(id).download(p, target);
-  return { file: target };
+  if (!jobId) { await c.download(p, target); return { file: target }; }
+  // with a number it shows its progress and can be cancelled
+  const ctx = mkCtx(e, jobId);
+  let cur = null;
+  ctx.abort = () => cur && cur.destroy();
+  Object.assign(ctx, { total: size > 0 ? size : 0, fileTotal: size > 0 ? size : 0, filesTotal: 1, current: p, curSrc: p, curDst: target });
+  jobs.set(jobId, ctx);
+  try {
+    await c.download(p, target, { onData: (n) => { ctx.done += n; ctx.fileDone = ctx.done; ctx.tick(); }, onReq: (r) => { cur = r; if (ctx.cancel) r.destroy(); } });
+  } catch (err) {
+    if (ctx.cancel) return { cancelled: true };
+    throw err;
+  } finally { jobs.delete(jobId); }
+  return ctx.cancel ? { cancelled: true } : { file: target }; // (cancelled in the last moment)
 }));
 
 /** upload a single local file (editor save) */

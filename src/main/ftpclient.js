@@ -210,7 +210,12 @@ class Ftpfs {
     try { await c.ensureDir(dir); } finally { try { await c.cd(here); } catch { /* ignore */ } }
   }
 
-  list(folder) {
+  /** while a file is transferred the folder is read over a second connection: it does not wait for the end of the transfer */
+  async list(folder) {
+    if (this.transfers && Date.now() - this.busySince > 300 && !this.closedByUs) { // (what is asked together with the transfer stays in its order)
+      const own = await this._open().catch(() => null); // (no second login allowed: wait, as for everything else)
+      if (own) try { return await this._list(own, folder || '/'); } catch (e) { throw explain(e); } finally { own.close(); }
+    }
     return this._run((c) => this._list(c, folder || '/'));
   }
 
@@ -240,6 +245,13 @@ class Ftpfs {
     });
   }
 
+  /** a job that moves a file, waiting or running: counted, see list() */
+  async _transferJob(fn) {
+    if (!this.transfers) { this.transfers = 0; this.busySince = Date.now(); }
+    this.transfers++;
+    try { return await this._run(fn); } finally { this.transfers--; }
+  }
+
   /** a transfer of one file; cancel (destroy) closes the control connection, the next operation opens a new one */
   _transfer(c, onData, onReq, run) {
     let last = 0;
@@ -249,7 +261,7 @@ class Ftpfs {
   }
 
   async download(remotePath, dest, { onData, onReq } = {}) {
-    await this._run(async (c) => {
+    await this._transferJob(async (c) => {
       try {
         await this._transfer(c, onData, onReq, () => c.downloadTo(dest, remotePath));
       } catch (e) {
@@ -261,7 +273,7 @@ class Ftpfs {
 
   async upload(localFile, destFolder, name, overwrite, { onData, onReq } = {}) {
     const target = posix.join(destFolder, name);
-    await this._run(async (c) => {
+    await this._transferJob(async (c) => {
       await this._mkdirp(c, destFolder);
       if (!overwrite && (await this._exists(c, target))) throw new Error('already exists');
       await this._transfer(c, onData, onReq, () => c.uploadFrom(localFile, target));

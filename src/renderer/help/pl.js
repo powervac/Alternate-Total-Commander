@@ -229,6 +229,7 @@ HELP_TEXT.pl = {
 <li><b>Koduj / dekoduj plik (MIME, UUE)</b>: zamienia plik binarny na tekst do poczty e-mail i z powrotem.</li>
 <li><b>Programy autostartu...</b> (menu „Polecenia”): pokazuje, co uruchamia się razem z komputerem (programy autostartu), w stylu Sysinternals Autoruns.</li>
 <li><b>Mapa zajętości dysku...</b> (menu Polecenia): czym zapełniony jest dysk. Zaznacz jeden lub kilka dysków (albo wpisz folder) i naciśnij <b>Skanuj</b>. Każdy plik to kafelek tak duży jak miejsce, które zajmuje, a kolor pokazuje rodzaj: filmy, obrazy, muzyka, archiwa, programy, dokumenty. Wskaż kafelek myszą, aby zobaczyć nazwę, rozmiar i datę; podwójne kliknięcie powiększa folder, <kbd>Backspace</kbd> wraca. Kliknięcie rodzaju wyróżnia tylko jego. Po prawej są największe pliki: <kbd>Enter</kbd> przechodzi do pliku w panelu, <kbd>F3</kbd> otwiera podgląd, <kbd>Delete</kbd> usuwa.</li>
+<li><b>Osoby...</b> (menu Polecenia): kto jest na twoich zdjęciach. Najpierw zezwól na to w Konfiguracja > <b>AI</b> (potrzebne pliki są raz pobierane z altcom.cc). Dodaj foldery ze zdjęciami i naciśnij <b>Aktualizuj teraz</b>; gdy pojawią się nowe zdjęcia, naciśnij ponownie. Każda karta to jedna osoba: <kbd>F2</kbd> nadaje imię, <kbd>Enter</kbd> pokazuje zdjęcia tej osoby w panelu, <kbd>Insert</kbd> zaznacza karty, a <b>Ta sama osoba</b> łączy je. Kliknij niewłaściwe twarze i naciśnij <b>Nie ta osoba</b> albo <b>To jest...</b>; <kbd>Ctrl+Z</kbd> cofa ostatni krok. Gdy ktoś ma imię, w szukaniu plików pojawia się pole <b>Osoba</b>. Rozpoznawanie popełnia błędy, najczęściej u dzieci i krewnych. Zdjęcia, twarze i imiona zostają na tym komputerze; <b>Usuń wszystkie dane...</b> na stronie AI usuwa wszystko oprócz zdjęć.</li>
 </ul>`,
     },
     {
@@ -256,7 +257,7 @@ HELP_TEXT.pl = {
 <li><b>Indeks plików...</b> i <b>Synchronizacja ustawień...</b> (menu „Konfiguracja”) opisano w osobnych rozdziałach.</li>
 <li><b>O programie</b> > <b>O programie Alternate Commander...</b> pokazuje Twoją wersję i nowości ostatniego wydania. Jest tam przełącznik <b>Tryb programisty</b>: otwiera okno ze szczegółowym dziennikiem synchronizacji, aktualizacji i pracy z archiwami, co pomaga przy zgłaszaniu problemu.</li>
 </ul>
-<p>Ustawienia, ulubione i zapisane połączenia są przechowywane w folderze danych programu (nazywa się <code>Commander</code> i leży w folderze danych aplikacji Twojego użytkownika). Przenośny program dla Windows trzyma je obok siebie w <code>Commander-data</code>. Zapisane hasła są przechowywane w postaci zaszyfrowanej, zob. „Hasła, prywatność i bezpieczeństwo”.</p>`,
+<p>Ustawienia, ulubione i zapisane połączenia są przechowywane w folderze danych programu (nazywa się <code>Commander</code> i leży w folderze danych aplikacji Twojego użytkownika). Przenośny program dla Windows trzyma je obok siebie w <code>Commander-data</code>. Konfiguracja > <b>Folder programu</b> pokazuje, gdzie one są; tam przeniesiesz program do innego folderu razem ze wszystkimi danymi. (Na Macu sam program zostaje na miejscu, przenoszone są tylko dane.) Zapisane hasła są przechowywane w postaci zaszyfrowanej, zob. „Hasła, prywatność i bezpieczeństwo”.</p>`,
     },
     {
       id: 'platforms', t: 'Windows, macOS i Linux',

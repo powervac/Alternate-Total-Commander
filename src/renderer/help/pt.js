@@ -229,6 +229,7 @@ HELP_TEXT.pt = {
 <li><b>Codificar / Decodificar arquivo (MIME, UUE)</b>: transforma um arquivo binário em texto para e-mail e vice-versa.</li>
 <li><b>Programas de inicialização...</b> (menu Comandos): mostra o que inicia junto com o computador (programas de inicialização), no estilo do Sysinternals Autoruns.</li>
 <li><b>Mapa de uso do disco...</b> (menu Comandos): com o que o disco está cheio. Marque um ou vários discos (ou digite uma pasta) e clique em <b>Analisar</b>. Cada arquivo é um bloco do tamanho do espaço que ocupa, e a cor mostra o tipo: vídeos, imagens, música, arquivos compactados, programas, documentos. Aponte para um bloco para ver nome, tamanho e data; um clique duplo amplia a pasta, <kbd>Backspace</kbd> volta. Um clique num tipo destaca só esse tipo. À direita estão os maiores arquivos: <kbd>Enter</kbd> vai até o arquivo no painel, <kbd>F3</kbd> mostra, <kbd>Delete</kbd> exclui.</li>
+<li><b>Pessoas...</b> (menu Comandos): quem está nas suas fotos. Primeiro permita isso em Configuração > <b>IA</b> (os arquivos necessários são baixados uma vez de altcom.cc). Adicione pastas com fotos e pressione <b>Atualizar agora</b>; pressione de novo quando houver fotos novas. Cada cartão é uma pessoa: <kbd>F2</kbd> dá um nome, <kbd>Enter</kbd> mostra as fotos dessa pessoa no painel, <kbd>Insert</kbd> marca cartões e <b>Mesma pessoa</b> os une. Clique nos rostos errados e pressione <b>Não é esta pessoa</b> ou <b>Este é...</b>; <kbd>Ctrl+Z</kbd> desfaz o último passo. Quando alguém tem nome, a busca de arquivos mostra o campo <b>Pessoa</b>. O reconhecimento erra, principalmente com crianças e parentes. Fotos, rostos e nomes ficam neste computador; <b>Excluir todos os dados...</b> na página IA remove tudo, menos as fotos.</li>
 </ul>`,
     },
     {
@@ -256,7 +257,7 @@ HELP_TEXT.pt = {
 <li><b>Índice de arquivos...</b> e <b>Sincronização de configurações...</b> (menu Configuração) são descritos em capítulos próprios.</li>
 <li><b>Sobre</b> > <b>Sobre o Alternate Commander...</b> mostra sua versão e as novidades da última versão. Há uma chave de <b>Modo de desenvolvedor</b>: ela abre uma janela com um registro detalhado de sincronização, atualizações e trabalho com arquivos compactados, o que ajuda ao relatar um problema.</li>
 </ul>
-<p>As configurações, os favoritos e as conexões salvas ficam na pasta de dados do programa (chamada <code>Commander</code>, dentro da pasta de dados de aplicativos do seu usuário). O programa portátil do Windows os guarda ao lado dele, em <code>Commander-data</code>. As senhas salvas ficam criptografadas, veja “Senhas, privacidade e segurança”.</p>`,
+<p>As configurações, os favoritos e as conexões salvas ficam na pasta de dados do programa (chamada <code>Commander</code>, dentro da pasta de dados de aplicativos do seu usuário). O programa portátil do Windows os guarda ao lado dele, em <code>Commander-data</code>. Configuração > <b>Pasta do programa</b> mostra onde eles estão; ali você move o programa para outra pasta com todos os seus dados. (No Mac o programa em si fica no lugar, só os dados mudam.) As senhas salvas ficam criptografadas, veja “Senhas, privacidade e segurança”.</p>`,
     },
     {
       id: 'platforms', t: 'Windows, macOS e Linux',

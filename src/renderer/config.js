@@ -18,7 +18,9 @@ const CFG_TREE = [
   ['index', 1, 'File index'],
   ['sync', 1, 'Settings sync'],
   ['updates', 1, 'Updates'],
+  ['folder', 1, 'Program folder'],
   ['software', 0, 'Emulators'],
+  ['ai', 0, 'AI'],
 ];
 
 function openConfig(page) {
@@ -58,6 +60,8 @@ function openConfig(page) {
     language: fs('Language', '<div class="lang-list">' + LANGS.map(([code, n]) => `<label class="lang-it"><input type="radio" name="cf-lang" value="${code}"${code === LANG ? ' checked' : ''}> ${esc(n)}</label>`).join('') + '</div><div class="s-hint">The program restarts its window when the language changes.</div>'),
     tools: fs('Tools', '<div class="dlg-text">Choose a section on the left: the file index, the sync of the settings, the updates.</div>'),
     software: PLG_BODY,
+    ai: AI_BODY,
+    folder: PF_BODY,
     index: fs('File index', '<div class="dlg-text">An optional database of the names, sizes and dates of the files on your disks: Find Files (Alt+F7) then answers at once without reading the disks.</div>' + link('cf-open-index', 'Open the file index settings...')),
     sync: fs('Settings sync', '<div class="dlg-text">Keep the connections, favourites, hotkeys, presets and the language the same on all computers: in Dropbox, Google Drive or a folder.</div>' + link('cf-open-sync', 'Open the settings sync...')),
     updates: fs('Updates',
@@ -76,9 +80,14 @@ function openConfig(page) {
   let dirty = false;
   const touch = () => { dirty = true; q('.cfg-apply').disabled = false; };
 
+  /** the other dialogs open after this one has closed */
+  const then = (fn) => () => { close(); setTimeout(fn, 50); };
+  let ai = false, folder = false; // the pages of ai.js and progfolder.js
   let software = null; // the page of plugins.js; the site is asked only when the page is shown
   const show = (id) => {
     if (id === 'software' && !software) software = pluginsMount(q('.cfg-page[data-p="software"]'));
+    if (id === 'ai' && !ai) { ai = true; aiMount(q('.cfg-page[data-p="ai"]'), then); }
+    if (id === 'folder' && !folder) { folder = true; folderMount(q('.cfg-page[data-p="folder"]')); }
     qa('.cfg-page').forEach((p) => (p.hidden = p.dataset.p !== id));
     qa('.cfg-it').forEach((i) => i.classList.toggle('on', i.dataset.p === id));
     q('.cfg-title').textContent = (CFG_TREE.find((t) => t[0] === id) || [])[2] || '';
@@ -95,11 +104,9 @@ function openConfig(page) {
     if (f) { q('.cf-exe').value = f; q('.cf-ed-external').checked = true; touch(); }
   };
   hkMount(q('.cf-hk'), null);
-  box.addEventListener('input', (e) => { if (!e.target.closest('.cf-hk, .plg')) touch(); });
-  box.addEventListener('change', (e) => { if (!e.target.closest('.cf-hk, .plg')) touch(); });
+  box.addEventListener('input', (e) => { if (!e.target.closest('.cf-hk, .plg, .ai')) touch(); });
+  box.addEventListener('change', (e) => { if (!e.target.closest('.cf-hk, .plg, .ai')) touch(); });
 
-  /** the other dialogs open after this one has closed */
-  const then = (fn) => () => { close(); setTimeout(fn, 50); };
   q('.cf-open-index').onclick = then(() => openIndexDialog());
   q('.cf-open-sync').onclick = then(() => openSyncDialog());
   q('.cf-check').onclick = then(() => checkForUpdates(false));

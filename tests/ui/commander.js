@@ -51,7 +51,7 @@ class Commander {
     c.home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'commander-ui-')));
     c.trash = path.join(c.home, 'trash');
     c.rounds = 0;
-    if (o.prepare) o.prepare(c.home);
+    if (o.prepare) await o.prepare(c.home);
     try { await c.launch(); } catch (e) { await c.end(); throw e; }
     return c;
   }

@@ -287,29 +287,79 @@ ipcMain.handle('find:action', (_e, action) => {
 });
 app.on('before-quit', () => { if (findWin && !findWin.isDestroyed()) findWin.close(); });
 require('./diskmapwin'); // Disk Usage Map: its window, its IPC (diskmap:*) and its process
+const faces = require('./faces'); // People: the recognition of faces, its window and its IPC (faces:*)
 
 // a stray network error (SSH, NAS, ffmpeg pipes ...) must never pop up Electron's "JavaScript error in the main process" box
 process.on('uncaughtException', (err) => {
   console.error('[main] uncaught exception:', err && err.stack ? err.stack : err);
 });
 
-// the portable exe (electron-builder "portable" target) keeps its data next to itself: nothing is installed or written elsewhere
-if (process.env.PORTABLE_EXECUTABLE_DIR && !process.env.COMMANDER_USER_DATA) {
-  try {
-    const data = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Commander-data');
-    const installed = app.getPath('userData'); // %APPDATA%\Commander of an installed copy, if there ever was one
-    // first start of the portable exe: take over the settings, passwords and keys of the installed copy (the caches stay behind)
-    if (!fs.existsSync(data) && fs.existsSync(path.join(installed, 'Local Storage'))) {
-      const skip = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'GrShaderCache', 'ShaderCache', 'Crashpad', 'blob_storage', 'Service Worker', 'Network']);
-      fs.cpSync(installed, data, { recursive: true, filter: (src) => !skip.has(path.basename(src)) });
-    }
-    app.setPath('userData', data);
-  } catch { /* keep the default */ }
+const datafolder = require('./datafolder');
+let dataBase = ''; // the usual place of the data; they may lie somewhere else (datafolder.js, follow)
+const PORTABLE = process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_FILE && !process.env.COMMANDER_USER_DATA ? process.env.PORTABLE_EXECUTABLE_FILE : '';
+/** what goes to another folder (Configuration > Program folder): the data, and the program itself where it is one file */
+const placeNow = () => ({ exe: PORTABLE || (process.platform === 'linux' && process.env.APPIMAGE) || null, data: app.getPath('userData') });
+/** starts a program with a task for it. (The names of the running portable copy are not for the next one) */
+function startWith(exe, task) {
+  const env = { ...process.env, ...task };
+  for (const k of Object.keys(env)) if (/^(PORTABLE_EXECUTABLE_|APPIMAGE$|APPDIR$)/.test(k)) delete env[k];
+  spawn(exe || process.execPath, exe ? [] : process.argv.slice(1), { detached: true, stdio: 'ignore', env, cwd: exe ? path.dirname(exe) : process.cwd() }).unref();
 }
+const taskOf = (name) => { const v = process.env[name]; delete process.env[name]; try { return v ? JSON.parse(v) : null; } catch { return null; } };
+const moveTask = taskOf('COMMANDER_MOVE');
+let movedTask = taskOf('COMMANDER_MOVED'), moveError = '', dataMissing = '';
+// the data are next to the program (Commander-data), also when it runs from its sources: nothing is written elsewhere
+try {
+  const { dataFolder, takeOver, ended, copyTo } = datafolder;
+  const data = dataFolder({ packaged: app.isPackaged, given: app.commandLine.hasSwitch('user-data-dir'), source: path.join(__dirname, '..', '..') });
+  if (data) takeOver(data, app.getPath('userData'));
+  dataBase = data || app.getPath('userData');
+  const now = datafolder.follow(dataBase);
+  dataMissing = now.missing || '';
+  if (data || now.data !== dataBase) app.setPath('userData', now.data);
+  if (moveTask && !dataMissing) {
+    if (!ended(moveTask.pid)) app.exit(0); // it did not close: it goes on, nothing was touched
+    else {
+      try {
+        const old = placeNow(), to = copyTo({ ...old, to: moveTask.to });
+        if (!PORTABLE) datafolder.point(dataBase, to.data); // (the data of the portable exe are always next to it)
+        if (old.exe) { startWith(to.exe, { COMMANDER_MOVED: JSON.stringify(old) }); app.exit(0); } else { app.setPath('userData', to.data); movedTask = old; }
+      } catch (err) { moveError = err.message; }
+    }
+  }
+} catch (err) { console.error('[main] the data folder:', err.message); /* keep the default */ }
 
 // One running program per settings folder: a second copy would write the same files and settings would get lost. It shows the first one instead.
 // (A copy with another --user-data-dir is a different program here and starts normally.)
 const firstCopy = app.requestSingleInstanceLock();
+let movedData = datafolder.movedFrom(app.getPath('userData')); // the page corrects the saved paths (preload.js)
+app.whenReady().then(async () => {
+  if (moveError) dialog.showErrorBox('Alternate Commander', 'The program stays where it was. ' + moveError);
+  if (dataMissing) dialog.showErrorBox('Alternate Commander', `The folder with the settings is not there: ${dataMissing}\n\nThe program starts without them. Connect the disk and start it again.`);
+  if (!movedTask) return;
+  // shortcuts to the old exe lead to the new one
+  const from = movedData, { exe } = placeNow(), links = !PORTABLE ? [] : [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs'), path.join(app.getPath('appData'), 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar')];
+  for (const dir of links) {
+    for (const n of await fsp.readdir(dir).catch(() => [])) {
+      if (!/\.lnk$/i.test(n)) continue;
+      const f = path.join(dir, n);
+      try { if (shell.readShortcutLink(f).target.toLowerCase() === movedTask.exe.toLowerCase()) shell.writeShortcutLink(f, 'update', { target: exe, cwd: path.dirname(exe), icon: exe, iconIndex: 0 }); } catch { /* not a shortcut that can be read */ }
+    }
+  }
+  await datafolder.removeOld(movedTask, app.getPath('userData'), from).catch((err) => console.error('[main] the old folder:', err.message));
+});
+ipcMain.on('program:moved', (e) => { e.returnValue = movedData && { from: movedData, to: app.getPath('userData') }; });
+ipcMain.on('program:corrected', () => { movedData = ''; setTimeout(() => datafolder.forget(app.getPath('userData')), 10000); }); // (the page writes its storage with a delay)
+ipcMain.handle('program:folder', () => { const { exe, data } = placeNow(); return { exe: exe || (app.isPackaged ? process.execPath : path.join(__dirname, '..', '..')), data, whole: !!exe }; });
+const mayMove = (to) => { try { return datafolder.whyNot({ ...placeNow(), to }); } catch (err) { return err.message; } };
+ipcMain.handle('program:check', (_e, to) => ({ error: mayMove(to) }));
+ipcMain.handle('program:move', (_e, to) => {
+  const error = mayMove(to);
+  if (error) return { error };
+  startWith(placeNow().exe, { COMMANDER_MOVE: JSON.stringify({ to, pid: process.pid }) });
+  setTimeout(() => app.quit(), 300);
+  return { ok: true };
+});
 if (!firstCopy) app.exit(0);
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
@@ -2441,6 +2491,8 @@ app.on('quit', () => {
 ipcMain.handle('search:run', async (e, { id, params }) => {
   const ctx = { cancel: false };
   jobs.set(id, ctx);
+  // the photos of one person: the map of the faces knows them, the engine applies everything else to these files
+  if (params.person) { const of = { person: params.person, roots: params.roots || params.selected || [], depth: params.depth }; params = { ...params, roots: [], selected: await faces.photosFor(of), useIndex: false, archives: false }; }
   if (params.useIndex && fileindex.canServe(params)) {
     // names / sizes / dates from the index: no disk access
     ctx.abort = () => fileindex.cancel(id);

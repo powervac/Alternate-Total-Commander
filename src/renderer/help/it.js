@@ -229,6 +229,7 @@ HELP_TEXT.it = {
 <li><b>Codifica / Decodifica file (MIME, UUE)</b>: trasforma un file binario in testo per l'e-mail e viceversa.</li>
 <li><b>Programmi in avvio automatico...</b> (menu Comandi): mostra cosa si avvia insieme al computer, nello stile di Autoruns di Sysinternals.</li>
 <li><b>Mappa dello spazio su disco...</b> (menu Comandi): di che cosa è pieno un disco. Spunta uno o più dischi (o scrivi una cartella) e premi <b>Analizza</b>. Ogni file è un riquadro grande quanto lo spazio che occupa, il colore indica il tipo: video, immagini, musica, archivi, programmi, documenti. Punta un riquadro per vedere nome, dimensione e data; un doppio clic ingrandisce la cartella, <kbd>Backspace</kbd> torna indietro. Un clic su un tipo evidenzia solo quello. A destra ci sono i file più grandi: <kbd>Enter</kbd> va al file nel pannello, <kbd>F3</kbd> lo mostra, <kbd>Delete</kbd> lo elimina.</li>
+<li><b>Persone...</b> (menu Comandi): chi c'è nelle tue foto. Prima consentilo in Configurazione > <b>IA</b> (i file necessari vengono scaricati una volta da altcom.cc). Aggiungi cartelle con foto e premi <b>Aggiorna ora</b>; premilo di nuovo quando ci sono foto nuove. Ogni scheda è una persona: <kbd>F2</kbd> dà un nome, <kbd>Enter</kbd> mostra le foto di questa persona nel pannello, <kbd>Insert</kbd> contrassegna le schede e <b>Stessa persona</b> le unisce. Fai clic sui volti sbagliati e premi <b>Non è questa persona</b> o <b>Questo è...</b>; <kbd>Ctrl+Z</kbd> annulla l'ultimo passo. Quando qualcuno ha un nome, la ricerca dei file mostra il campo <b>Persona</b>. Il riconoscimento sbaglia, soprattutto con bambini e parenti. Foto, volti e nomi restano su questo computer; <b>Elimina tutti i dati...</b> nella pagina IA rimuove tutto tranne le foto.</li>
 </ul>`,
     },
     {
@@ -256,7 +257,7 @@ HELP_TEXT.it = {
 <li><b>Indice dei file...</b> e <b>Sincronizzazione impostazioni...</b> hanno capitoli propri.</li>
 <li><b>Informazioni</b> > <b>Informazioni su Alternate Commander...</b> mostra la versione e le novità dell'ultimo rilascio. C'è l'interruttore <b>Modalità sviluppatore</b>: apre una finestra con il registro dettagliato di sincronizzazione, aggiornamenti e archivi, utile per segnalare un problema.</li>
 </ul>
-<p>Impostazioni, preferiti e connessioni salvate si trovano nella cartella dati del programma (chiamata <code>Commander</code> nella cartella dei dati delle applicazioni del tuo utente). Il programma portatile per Windows li tiene accanto a sé in <code>Commander-data</code>. Le password salvate sono cifrate, vedi "Password, privacy e sicurezza".</p>`,
+<p>Impostazioni, preferiti e connessioni salvate si trovano nella cartella dati del programma (chiamata <code>Commander</code> nella cartella dei dati delle applicazioni del tuo utente). Il programma portatile per Windows li tiene accanto a sé in <code>Commander-data</code>. Configurazione > <b>Cartella del programma</b> mostra dove si trovano; da lì sposti il programma in un'altra cartella con tutti i suoi dati. (Su Mac il programma resta al suo posto, si spostano solo i dati.) Le password salvate sono cifrate, vedi "Password, privacy e sicurezza".</p>`,
     },
     {
       id: 'platforms', t: 'Windows, macOS e Linux',

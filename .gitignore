@@ -22,3 +22,7 @@ tools/virustotal.key
 
 # the compiled helpers: the Explorer menu, phones (tools/make-shellmenu.js)
 build/helper/
+
+# the settings and data of the program when it runs from this folder
+Commander-data/
+Commander-data.part/

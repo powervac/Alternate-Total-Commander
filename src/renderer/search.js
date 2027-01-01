@@ -10,11 +10,12 @@ const SEARCH_DEFAULTS = {
   useDate: false, dateFrom: '', dateTo: '', useNotOlder: false, notOlderN: 1, notOlderU: 'day', useOlder: false, olderN: 1, olderU: 'day',
   useSize: false, sizeOp: '>', sizeVal: 1, sizeUnit: 'mb', attrRo: null, attrHidden: null, attrDir: null,
   dupName: false, dupSize: false, dupContent: false,
+  person: 0,
 };
 
 // The filters of the Advanced tab are not seen on the first tab: a new search window always starts without them (a size filter left
 // over from an earlier search once made every search come back empty). Saved searches (Load/Save) do keep them.
-const SEARCH_NO_FILTERS = { useDate: false, useNotOlder: false, useOlder: false, useSize: false, attrRo: null, attrHidden: null, attrDir: null, dupName: false, dupSize: false, dupContent: false };
+const SEARCH_NO_FILTERS = { useDate: false, useNotOlder: false, useOlder: false, useSize: false, attrRo: null, attrHidden: null, attrDir: null, dupName: false, dupSize: false, dupContent: false, person: 0 };
 
 /** the names of the Advanced filters that are on in the form */
 function activeFilters(s) {
@@ -107,6 +108,22 @@ function openSearch() {
     q('.s-useidx').onchange = () => store.set('searchUseIndex', q('.s-useidx').checked);
   }
 
+  // the photos of one person (Commands > People...): only when somebody has a name there
+  const personRow = async () => {
+    const st = srv ? {} : await api.facesState();
+    const names = st.on && st.named ? (await api.facesAsk({ cmd: 'names' })).names || [] : [];
+    if (!names.length) return;
+    const at = $mask.closest('.s-line');
+    at.insertAdjacentHTML('afterend', '<label>Person:</label><span class="s-line"><select class="s-person"><option value="0">anybody</option>' + names.map((n) => `<option class="nm" value="${n.id}">${esc(n.name)} (${n.photos})</option>`).join('') + '</select></span>');
+    const $p = q('.s-person'), here = $dir.value;
+    $p.value = names.some((n) => n.id === person) ? String(person) : '0';
+    person = +$p.value;
+    // the photos are usually somewhere else: the folders of the map, unless another folder was typed
+    $p.onchange = () => { person = +$p.value; const all = st.folders.join(';'); if (person && $dir.value === here) $dir.value = all; else if (!person && $dir.value === all) $dir.value = here; };
+    fitWindow();
+  };
+  let person = 0;
+
   // tri-state attribute boxes: any (indeterminate) -> yes -> no -> any
   const tri = { ro: saved.attrRo, hid: saved.attrHidden, dir: saved.attrDir };
   const triBox = { ro: q('.s-a-ro'), hid: q('.s-a-hid'), dir: q('.s-a-dir') };
@@ -129,6 +146,7 @@ function openSearch() {
       useSize: q('.s-usesize').checked, sizeOp: q('.s-sop').value, sizeVal: q('.s-sv').value === '' ? 1 : +q('.s-sv').value, sizeUnit: q('.s-su').value,
       attrRo: tri.ro, attrHidden: tri.hid, attrDir: tri.dir,
       dupName: q('.s-d-name').checked, dupSize: q('.s-d-size').checked, dupContent: q('.s-d-cont').checked,
+      person,
     };
     return srv ? { ...form, ...kept } : form;
   }
@@ -143,6 +161,8 @@ function openSearch() {
     q('.s-usesize').checked = s.useSize; q('.s-sop').value = s.sizeOp; q('.s-sv').value = s.sizeVal; q('.s-su').value = s.sizeUnit;
     tri.ro = s.attrRo; tri.hid = s.attrHidden; tri.dir = s.attrDir; paintTri();
     q('.s-d-name').checked = s.dupName; q('.s-d-size').checked = s.dupSize; q('.s-d-cont').checked = s.dupContent;
+    person = s.person || 0;
+    if (q('.s-person')) { q('.s-person').value = String(person); if (q('.s-person').selectedIndex < 0) { q('.s-person').value = '0'; person = 0; } }
     syncEnabled();
   }
   /** a dot on the Advanced tab while one of its filters is on */
@@ -245,7 +265,8 @@ function openSearch() {
       attrs: { ro: s.attrRo, hidden: s.attrHidden, dir: s.attrDir },
       dups: s.dupName || s.dupSize || s.dupContent ? { name: s.dupName, size: s.dupSize, content: s.dupContent } : null,
     };
-    p.useIndex = !!(box.querySelector('.s-useidx') && box.querySelector('.s-useidx').checked);
+    if (s.person && !srv) p.person = s.person;
+    p.useIndex = !p.person && !!(box.querySelector('.s-useidx') && box.querySelector('.s-useidx').checked);
     if (srv) {
       p.text = '';
       p.archives = false;
@@ -532,6 +553,7 @@ function openSearch() {
     qa('.s-pane').forEach((p) => (p.style.minHeight = h + 'px'));
     fitWindow();
   }, 30);
+  personRow();
   if (srv) setTimeout(fitWindow, 500); // the line about the database arrives a little later
   $mask.focus();
   $mask.select();

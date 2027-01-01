@@ -115,6 +115,8 @@ Enter on a disk, cassette or cartridge file starts it. When its emulator is not 
 - **Synology NAS** (File Station API, works through **QuickConnect**): browse, copy both ways, create, rename, delete, view/edit, stream video and music.
 - **FTP, FTPS and WebDAV** as remote disks (Net menu > FTP / FTPS server... / WebDAV server...), in the same panels as the NAS and SSH: browse, copy both ways with progress, create, rename, delete, view/edit, stream video and music. FTP supports explicit and implicit TLS, passive mode, anonymous login, a start folder, keep-alive and commands after the login; WebDAV (Nextcloud, ownCloud, Synology, Apache, nginx, IIS...) uses Basic or Digest login. Sessions of WinSCP with the FTP or WebDAV protocol can be imported.
 - **Local Network Drive**: a folder of another computer with Commander in the same network, without a server: paired once with a six-digit number, always encrypted (Net menu > Create / Connect to Local Network Drive...)
+- **Everything in one folder:** the portable Windows program keeps its settings and data next to itself; Configuration > Program folder moves the program with everything it has to another folder
+- **People** (Commands menu; off until you allow it in Configuration > AI): finds the same person on the photos of your folders, you give the names; the photos of a person as a list in the panel and in Find Files. Everything stays on your computer. The models and the engine (54 MB) are downloaded only when you allow it
 - **Disk Usage Map** (Commands menu): one or several disks as a map of coloured tiles, every file as big as the space it takes, the colour tells the kind (video, pictures, music, archives, programs, documents); details under the mouse, a list of the biggest files, go to / view / delete from there
 - **Video from torrents**: Enter on a .torrent file (or Net menu > Open Magnet Link...) shows its files like a folder; a film plays while it is downloaded, F5 copies files out of it
 - **Amazon S3** and compatible storage (Backblaze B2, Wasabi, Cloudflare R2, MinIO and others) as a remote disk: Net menu > Amazon S3...
@@ -193,7 +195,7 @@ Notes: only a refresh token is stored (encrypted with the system keychain, optio
 
 ## Third-party software
 
-[Electron](https://www.electronjs.org), [ssh2](https://github.com/mscdex/ssh2), [xterm.js](https://xtermjs.org), [yauzl](https://github.com/thejoshwolfe/yauzl) / [yazl](https://github.com/thejoshwolfe/yazl), and [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) (downloads an FFmpeg build at install time; FFmpeg is LGPL/GPL, see its license). No FFmpeg binary is stored in this repository.
+[Electron](https://www.electronjs.org), [ssh2](https://github.com/mscdex/ssh2), [xterm.js](https://xtermjs.org), [yauzl](https://github.com/thejoshwolfe/yauzl) / [yazl](https://github.com/thejoshwolfe/yazl), and [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) (downloads an FFmpeg build at install time; FFmpeg is LGPL/GPL, see its license). No FFmpeg binary is stored in this repository. Recognition of faces: [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT); the models YuNet (MIT) and SFace (Apache 2.0) from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) are downloaded when it is allowed.
 
 ## License
 

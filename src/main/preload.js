@@ -4,6 +4,14 @@ const os = require('os');
 
 const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 
+// the data of the program are in another folder than last time: the saved paths of files in there (keys of connections) follow
+const moved = ipcRenderer.sendSync('program:moved');
+if (moved) {
+  const inner = (s) => JSON.stringify(s).slice(1, -1), a = inner(moved.from + path.sep), b = inner(moved.to + path.sep);
+  for (const k of Object.keys(localStorage)) { const v = localStorage.getItem(k); if (v.includes(a)) localStorage.setItem(k, v.split(a).join(b)); }
+  ipcRenderer.send('program:corrected');
+}
+
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
   today: process.env.COMMANDER_TODAY, // the clock of the New Year decorations in tests
@@ -42,6 +50,26 @@ contextBridge.exposeInMainWorld('api', {
   diskmapOpen: inv('diskmap:open'),
   diskmapContext: inv('diskmap:context'),
   diskmapAsk: inv('diskmap:ask'),
+  facesState: inv('faces:state'),
+  facesAllow: inv('faces:allow'),
+  facesDownload: inv('faces:download'),
+  facesCancel: inv('faces:cancel'),
+  facesFolders: inv('faces:folders'),
+  facesUpdate: inv('faces:update'),
+  facesStop: inv('faces:stop'),
+  facesForget: inv('faces:forget'),
+  facesOpen: inv('faces:open'),
+  facesContext: inv('faces:context'),
+  facesAsk: inv('faces:ask'),
+  facesJob: inv('faces:job'),
+  programFolder: inv('program:folder'),
+  programCheck: inv('program:check'),
+  programMove: inv('program:move'),
+  onFaces: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('faces:progress', h);
+    return () => ipcRenderer.removeListener('faces:progress', h);
+  },
   findContext: inv('find:context'),
   findAction: inv('find:action'),
   findSize: inv('find:size'),

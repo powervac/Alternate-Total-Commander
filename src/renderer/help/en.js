@@ -229,6 +229,7 @@ HELP_TEXT.en = {
 <li><b>Encode / Decode File (MIME, UUE)</b>: turn a binary file into text for e-mail and back.</li>
 <li><b>Autostart Programs...</b> (Commands menu): shows what starts together with the computer (startup programs), in the manner of Sysinternals Autoruns.</li>
 <li><b>Disk Usage Map...</b> (Commands menu): what a disk is full of. Tick one or several disks (or type a folder) and press <b>Scan</b>. Every file is a tile as big as the space it takes, the colour tells the kind: video, pictures, music, archives, programs, documents. Point at a tile to see its name, size and date; a double click opens the folder larger, <kbd>Backspace</kbd> goes back. A click on a kind picks it out. On the right are the biggest files: <kbd>Enter</kbd> goes to the file in the panel, <kbd>F3</kbd> views it, <kbd>Delete</kbd> deletes it.</li>
+<li><b>People...</b> (Commands menu): who is on your photos. Allow it first in Configuration > <b>AI</b> (its files are downloaded once from altcom.cc). Add folders with photos and press <b>Update now</b>; press it again when there are new photos. Every card is one person: <kbd>F2</kbd> gives a name, <kbd>Enter</kbd> shows the photos of this person in the panel, <kbd>Insert</kbd> marks cards and <b>Same person</b> joins them. Click the faces that are wrong and press <b>Not this person</b> or <b>This is...</b>; <kbd>Ctrl+Z</kbd> takes back the last step. Find Files has the field <b>Person</b> as soon as somebody has a name. The recognition makes mistakes, most of all with children and relatives. Photos, faces and names stay on this computer; <b>Delete all data...</b> on the page AI removes everything except the photos.</li>
 </ul>`,
     },
     {
@@ -256,7 +257,7 @@ HELP_TEXT.en = {
 <li><b>File index...</b> and <b>Settings sync...</b> are described in their own chapters.</li>
 <li><b>About</b> > <b>About Alternate Commander...</b> shows your version and the news of the last release. There is a <b>Developer mode</b> switch: it opens a window with a detailed log of syncing, updates and archive work, which helps when you report a problem.</li>
 </ul>
-<p>The settings, favourites and saved connections are kept in the data folder of the program (named <code>Commander</code> in the application data folder of your user). The portable Windows program keeps them next to itself in <code>Commander-data</code>. Saved passwords are stored encrypted, see "Passwords, privacy and security".</p>`,
+<p>The settings, favourites and saved connections are kept in the data folder of the program (named <code>Commander</code> in the application data folder of your user). The portable Windows program keeps them next to itself in <code>Commander-data</code>. Configuration > <b>Program folder</b> shows where they are; there you move the program to another folder, together with all its data. (On a Mac the program itself stays, only the data go.) Saved passwords are stored encrypted, see "Passwords, privacy and security".</p>`,
     },
     {
       id: 'platforms', t: 'Windows, macOS and Linux',

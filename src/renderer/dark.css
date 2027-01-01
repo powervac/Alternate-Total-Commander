@@ -309,6 +309,35 @@ body.find-window { background: #242424; }
 .dm-tip { background: #1c1c1c; border: 1px solid #5e5e5e; }
 .dm-tip i { color: #b8b8b8; }
 .dm-ask { background: rgba(0, 0, 0, .35); }
+body.find-window .dlg.pp { outline: none; }
+.pp-top > button { border: 1px solid #595959; background: #2d2d2d; }
+.pp-top > button.primary { border-color: #0078d7; }
+.pp-top > button:hover { background: #203b52; }
+.pp-folders span { border: 1px solid #555555; background: #1c1c1c; }
+.pp-folders button { background: none; color: #bfbfbf; }
+.pp-folders button:hover { background: #203b52; }
+.pp-state { color: #c7c7c7; }
+.pp > .pp-bar { background: #2f2f2f; }
+.pp-list { border: 1px solid #555555; background: #1c1c1c; outline: none; }
+.pp-list:focus { border-color: #0078d7; }
+.pp-card { border: 1px solid transparent; }
+.pp-card img { background: #2f2f2f; }
+.pp-card b { color: #b0b0b0; }
+.pp-card.named b { color: #d6d6d6; }
+.pp-card span { color: #b8b8b8; }
+.pp-card:hover { background: #203b52; }
+.pp-card.cur { background: #1c4769; border-color: #0078d7; }
+.pp-line input { border: 1px solid #7a7a7a; }
+.pp-line button, .pp-more { border: 1px solid #595959; background: #2d2d2d; }
+.pp-line button:hover:enabled, .pp-more:hover { background: #203b52; }
+.pp-sum { color: #bfbfbf; }
+.pp-like button { border: 1px solid #595959; background: #2d2d2d; }
+.pp-like button:hover { background: #203b52; }
+.pp-faces { border: 1px solid #555555; background: #1c1c1c; }
+.pp-faces img.on { outline: 3px solid #873d3e; }
+.pp-none { color: #b8b8b8; }
+.pp-ask { background: rgba(0, 0, 0, .35); }
+.pp-ask input { border: 1px solid #7a7a7a; }
 body.dlg-window { background: #242424; }
 body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 .fmenu { background: #1c1c1c; border: 1px solid #565656; }

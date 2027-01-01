@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.1.980",
+    "date": "2027-01-01",
+    "items": [
+      "New: People (Commands menu) finds the same person on the photos of your folders, you give the names, and the photos of a person open in the panel or are found with Find Files. It is off until you allow it in Configuration > AI, and everything stays on your computer",
+      "New: Configuration > Program folder moves the program with all its data to another folder",
+      "Disk Usage Map: fixed, in 0.1.979 it stayed empty",
+      "Windows: starting the program a second time broke the video conversion of the one that was running, fixed",
+      "The program now ends completely when its main window is closed"
+    ]
+  },
+  {
     "version": "0.1.979",
     "date": "2027-01-01",
     "items": [

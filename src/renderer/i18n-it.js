@@ -2,6 +2,18 @@
 // Italian texts of the interface, by the English text. i18n.js adds them to its table as one more column
 // (a text without an entry here stays English). New English texts of the program need a line here too.
 const I18N_IT = {
+  // torrents
+  'Open Magnet Link...': 'Apri link magnet...',
+  'Open magnet link': 'Apri link magnet',
+  'Magnet link:': 'Link magnet:',
+  'Opening the torrent': 'Apertura del torrent',
+  'Torrent': 'Torrent',
+  'Looking for computers that have this torrent...': 'Ricerca di computer che hanno questo torrent...',
+  'This is not a magnet link.': 'Questo non è un link magnet.',
+  'This is not a torrent file.': 'Questo non è un file torrent.',
+  'The torrent was closed.': 'Il torrent è stato chiuso.',
+  'Nobody who has this torrent answered. Try again later.': 'Nessuno che ha questo torrent ha risposto. Riprovare più tardi.',
+  'A torrent cannot be changed: files can only be played and copied out of it.': 'Un torrent non può essere modificato: i file si possono solo riprodurre e copiare.',
   // Local Network Drive
   'Create Local Network Drive...': 'Crea unità di rete locale...',
   'Connect to Local Network Drive...': 'Connetti a unità di rete locale...',

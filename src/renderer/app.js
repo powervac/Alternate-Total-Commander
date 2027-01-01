@@ -773,7 +773,7 @@ class Panel {
     const dirs = shown.filter((i) => i.isDir).sort((a, b) => rev * dcmp(a, b));
     const files = shown.filter((i) => !i.isDir).sort((a, b) => rev * cmp(a, b));
     // (the root of a server has no "..": it is left through the drive list; before, ".." there dropped into some local folder)
-    const hasParent = this.arc || this.list ? true : this.rem ? this.rem.path !== '/' : P.dirname(this.dir) !== this.dir;
+    const hasParent = this.arc || this.list ? true : this.rem ? (this.rem.path !== '/' || torrentFrom.has(this.rem.id)) : P.dirname(this.dir) !== this.dir;
     const rest = this.list && this.list.groups ? shown : dirs.concat(files); // groups of duplicates keep their own order
     this.view = (hasParent ? [{ name: '..', isDir: true, up: true, size: -1, mtime: 0 }] : []).concat(rest);
     let idx = focusName ? this.view.findIndex((i) => i.name === focusName) : -1;
@@ -1033,6 +1033,7 @@ class Panel {
       if (isAudioFile(it.name)) return playerStart(this, it);
       let got = null;
       const fetched = () => (got = got || remTemp(this.rem.id, full, it.size));
+      if (isTorrent(it.name)) { const t = await fetched(); return t.cancelled ? undefined : t.error ? msg(remTitle(this.rem.type), t.error) : openTorrent(this, { file: t.file }); }
       if (await pluginOpen(it.name, fetched)) return;
       if (got && (await got).cancelled) return;
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer(); // our own viewer
@@ -1048,6 +1049,7 @@ class Panel {
       if (it.isDir) return this.loadArc(file, inner ? inner + '/' + it.name : it.name);
       if (isAudioFile(it.name)) return playerStart(this, it);
       if (isArc(it.name)) return openInnerArchive(this, it);
+      if (isTorrent(it.name)) { const t = await api.zipTemp({ archive: file, inner, name: it.name }); return t.error ? msg('Archive', t.error) : openTorrent(this, { file: t.file }); }
       if (await pluginOpen(it.name, () => api.zipTemp({ archive: file, inner, name: it.name }))) return;
       if (isZip(file) && (await cpcOpen(P.basename(file), file, true, (inner ? inner + '/' : '') + it.name))) return; // a file of a game of the Amstrad
       if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
@@ -1073,6 +1075,7 @@ class Panel {
     if (isZip(it.name) && (await cpcOpen(it.name, full))) return; // a game of the Amstrad CPC, likewise
     if (isArc(it.name)) return this.loadArc(P.join(this.dir, firstPart(it.name) || it.name), '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
+    if (isTorrent(it.name)) return openTorrent(this, { file: full }, { dir: this.dir, name: it.name }); // (Files > Open With Default Application for another torrent program)
     if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins
     // pictures, video, PDF, text and office documents: the built-in viewer (Files > Open With Default Application for the system one)
     if (isDocFile(it.name) || opensInViewer(it.name)) return openViewer();
@@ -1084,6 +1087,8 @@ class Panel {
     if (this.list) return this.go(this.listFrom || { dir: api.home }, { push: false }); // out of the list of search results: back to where it began
     if (this.rem) {
       const { path } = this.rem;
+      const from = path === '/' && torrentFrom.get(this.rem.id);
+      if (from) return this.load(from.dir, { focusName: from.name });
       if (path === '/') return; // the top of the server: Backspace does not leave it (drive list or Net > Disconnect do)
       const i = path.lastIndexOf('/');
       return this.loadRem(this.rem, i <= 0 ? '/' : path.slice(0, i), { focusName: path.slice(i + 1) });
@@ -1120,9 +1125,9 @@ class Panel {
 }
 
 // kinds of remote panels (panel.rem.type) and of saved connection records (record.type)
-const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', s3: 'Amazon S3', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive', phone: 'Phone', lnd: 'Local Network Drive' };
+const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', s3: 'Amazon S3', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive', phone: 'Phone', lnd: 'Local Network Drive', torrent: 'Torrent' };
 const remTitle = (t) => REM_TITLE[t] || 'NAS';
-const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', phone: '▯', lnd: '⇄' };
+const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', phone: '▯', lnd: '⇄', torrent: '⇣' };
 const RECORD_REM = { nas: 'nas', ssh: 'sftp', ftp: 'ftp', webdav: 'webdav', s3: 's3', dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive', lnd: 'lnd' }; // saved record kind -> panel type
 const REC_ICON = { nas: '☁', ssh: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', lnd: '⇄' };
 
@@ -2254,6 +2259,7 @@ const MENUS = [
     { l: 'Google Drive...', f: () => openConnections(undefined, 'gdrive') },
     { l: 'OneDrive...', f: () => openConnections(undefined, 'onedrive') },
     { l: 'Amazon S3...', f: () => openConnections(undefined, 's3') },
+    { l: 'Open Magnet Link...', f: () => openMagnet() },
     { l: 'SSH: Console / File List', k: M + '+O', f: () => sshToggleConsole(A()) },
     { l: 'Open in PuTTY', f: () => openInPutty() },
     { l: 'Disconnect (NAS / SSH)', f: () => nasDisconnect() },

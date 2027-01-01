@@ -124,7 +124,10 @@ HELP_TEXT.es = {
 <h3>Música de chip (ZX Spectrum, Atari ST, Amstrad)</h3>
 <p>El mismo reproductor toca módulos para el chip de sonido AY-3-8910 / YM2149: <b>PT3, PT2, PT1, STC, ST1, ST3, STP, SQT, ASC, PSC, PSM, FTC, GTR, AY, AYC, PSG, TSD, VTX y YM</b>. El chip se emula; antes del primer sonido el programa prepara toda la pista (alrededor de un segundo por unos minutos de música, “rendering...” en el título) y después se puede avanzar y retroceder como en cualquier otro archivo. El título viene del módulo.</p>
 <h3>Vídeo</h3>
-<p><kbd>F3</kbd> o <kbd>Enter</kbd> sobre un vídeo lo abre en el visor, con búsqueda en la línea de tiempo, también desde servidores y nubes.</p>`,
+<p><kbd>F3</kbd> o <kbd>Enter</kbd> sobre un vídeo lo abre en el visor, con búsqueda en la línea de tiempo, también desde servidores y nubes.</p>
+<h3>Vídeo de torrents</h3>
+<p><kbd>Enter</kbd> sobre un archivo <b>.torrent</b> muestra sus archivos como una carpeta; un enlace magnet se abre con <b>Red &gt; Abrir enlace magnet...</b> <kbd>F3</kbd> o <kbd>Enter</kbd> sobre una película la reproduce mientras se descarga y se puede saltar a cualquier punto; la línea sobre la imagen muestra cuánto ha llegado y a qué velocidad. <kbd>F5</kbd> copia archivos del torrent, es decir, los descarga.</p>
+<p>Mientras se reproduce o copia un archivo, su equipo participa en el torrent: los demás ven su dirección de internet y reciben de él las partes ya descargadas (256 KB por segundo como máximo). Dos minutos después de la última lectura se desconecta de ellos. Lo descargado para reproducir se guarda en la carpeta temporal hasta que se desconecte o cierre el programa. Windows puede preguntar una vez si Commander puede usar la red. Abra solo torrents que tenga permiso para descargar.</p>`,
     },
     {
       id: 'nas', t: 'Synology NAS',

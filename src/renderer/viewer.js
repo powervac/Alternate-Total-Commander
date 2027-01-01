@@ -113,6 +113,9 @@ function openViewer(panelArg, force) {
   let lastFind = '';
   let mediaSrc = '';
   let mediaRemPath = ''; // remote path while streaming from the NAS (for "open externally")
+  let torrentInfo = ''; // how a film out of a torrent comes in
+  let torrentEnd = null; // ends the questions about it
+  const stopTorrent = () => { if (torrentEnd) torrentEnd(); torrentEnd = null; torrentInfo = ''; };
   let CW = 7.8;
 
   const ext = () => splitExt(files[idx].name)[1].toLowerCase();
@@ -400,7 +403,7 @@ function openViewer(panelArg, force) {
     if (truncated) s += `, showing first ${fmtNum(bytes.length)}`;
     if (mode === 'text') s += ` - ${encUsed}`;
     if (mode === 'media' && tc) s += ' - converted by ffmpeg';
-    $info.textContent = s;
+    $info.textContent = s + torrentInfo;
   }
 
   /** the (temp) copy of a file inside an archive; asks for the password of the archive, again when it was wrong */
@@ -432,6 +435,24 @@ function openViewer(panelArg, force) {
     $pos.textContent = '';
   }
 
+  /** a film in a torrent: its beginning and its end are fetched before the player starts, which would give up too early. -> true when it can play */
+  async function torrentReady(token) {
+    const id = panel.rem.id, path = mediaRemPath;
+    let waits = true;
+    const rate = (n) => (n / 1048576).toFixed(1) + ' MB/s';
+    const end = torrentWatch(id, path, (s) => {
+      torrentInfo = ` - ${Math.floor(s.done * 100)} %, ${rate(s.down)}, ${s.peers} ⇄`;
+      if (waits) message(s.peers ? `Fetching the beginning. Computers that have it: ${s.peers}, ${rate(s.down)}` : 'Looking for computers that have this torrent...'); else if (mode === 'media') setInfo();
+    });
+    torrentEnd = () => { end(); if (waits) api.torrentCool({ id }); };
+    message('Looking for computers that have this torrent...');
+    const r = await api.torrentWarm({ id, path });
+    waits = false;
+    if (token !== loadToken || !box.isConnected || r.stopped) return false;
+    if (r.error) { stopTorrent(); message(r.error); return false; }
+    return true;
+  }
+
   /** video / audio: no full read; find the playable source and hand it to the player */
   async function loadMedia(token, f) {
     mediaRemPath = '';
@@ -444,6 +465,7 @@ function openViewer(panelArg, force) {
       mediaSrc = s.url;
       mediaSpec = { kind: 'url', value: s.url };
       size = f.size;
+      if (panel.rem.type === 'torrent' && !(await torrentReady(token))) return;
     } else {
       let path;
       if (panel.list && f.srv) {
@@ -486,6 +508,7 @@ function openViewer(panelArg, force) {
   async function loadFile() {
     const token = ++loadToken;
     stopFetch();
+    stopTorrent();
     const f = files[idx];
     $name.textContent = f.name + `   (${idx + 1}/${files.length})`;
     $info.textContent = 'loading...';
@@ -571,6 +594,7 @@ function openViewer(panelArg, force) {
   // ---------------------------------------------------------------- keys
   function close() {
     stopFetch();
+    stopTorrent();
     document.removeEventListener('keydown', onKey, true);
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     stopMedia();

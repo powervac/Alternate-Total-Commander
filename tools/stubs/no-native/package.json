@@ -1,0 +1,1 @@
+{ "name": "utp-native", "version": "1.0.0", "description": "Commander plays torrents over TCP only: the real package is a native library", "license": "MIT", "main": "index.js" }

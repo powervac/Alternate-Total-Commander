@@ -124,7 +124,10 @@ HELP_TEXT.en = {
 <h3>Chip music (ZX Spectrum, Atari ST, Amstrad)</h3>
 <p>The same player plays modules for the AY-3-8910 / YM2149 sound chip: <b>PT3, PT2, PT1, STC, ST1, ST3, STP, SQT, ASC, PSC, PSM, FTC, GTR, AY, AYC, PSG, TSD, VTX and YM</b>. The chip is emulated; before the first sound the program prepares the whole track (about a second for a few minutes of music, "rendering..." in the title), then seeking works like for any other file. The title comes from the module.</p>
 <h3>Video</h3>
-<p><kbd>F3</kbd> or <kbd>Enter</kbd> on a video opens it in the viewer, with seeking, also from servers and clouds.</p>`,
+<p><kbd>F3</kbd> or <kbd>Enter</kbd> on a video opens it in the viewer, with seeking, also from servers and clouds.</p>
+<h3>Video from torrents</h3>
+<p><kbd>Enter</kbd> on a <b>.torrent</b> file shows its files like a folder; a magnet link is opened with <b>Net &gt; Open Magnet Link...</b> <kbd>F3</kbd> or <kbd>Enter</kbd> on a film plays it while it is downloaded, and you can jump to any place; the line above the picture shows how much is here and how fast it comes. <kbd>F5</kbd> copies files out of the torrent, that is, downloads them.</p>
+<p>While a file is played or copied, your computer takes part in the torrent: the others see its internet address, and parts that you already have are given to them (256 KB per second at most). Two minutes after the last reading it leaves them. What was downloaded for playing is kept in the temporary folder until you disconnect or close the program. Windows may ask once whether Commander may use the network. Open only torrents that you are allowed to download.</p>`,
     },
     {
       id: 'nas', t: 'Synology NAS',

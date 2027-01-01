@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.975",
+    "date": "2027-01-01",
+    "items": [
+      "Video from a server: ffmpeg and the FTP connection end when the player goes away; the answer of the server is shown instead of \"5XX Server Error\""
+    ]
+  },
+  {
     "version": "0.1.974",
     "date": "2027-01-01",
     "items": [

@@ -6,6 +6,10 @@ const Module = require('module');
 const fs = require('fs');
 const path = require('path');
 
+const MAC = process.platform === 'darwin'; // the real system (COMMANDER_TEST_PLATFORM changes the answer below). There the windows are never shown at all, elsewhere they are far outside the screen
+// an error of the main process must not stand on the screen in a window of Electron that waits for a person
+if (!process.env.COMMANDER_UI_SHOW) process.on('uncaughtException', (e) => { console.error('ERROR IN THE MAIN PROCESS', e); if (!wrapped || !wrapped.app.isReady()) process.exit(1); });
+
 // tools/coverage.js: which parts of the program run, in the main process and in every window with a page of its own
 const COVER = process.env.COMMANDER_COVERAGE;
 if (COVER) {
@@ -78,6 +82,7 @@ global.need = (file) => require(file[0] === '.' ? path.join(__dirname, '..', '..
 
 const show = !!process.env.COMMANDER_UI_SHOW;
 const FAR = -30000;
+const AWAKE = MAC ? { backgroundThrottling: false, disableHtmlFullscreenWindowResize: true } : {}; // a page without a visible window goes on working
 const load = Module._load;
 let wrapped;
 
@@ -91,17 +96,31 @@ function wrap(e) {
   // what the system would open is only written down: global.opened = [[kind, what]]
   global.opened = [];
   for (const [k, answer] of [['openPath', Promise.resolve('')], ['openExternal', Promise.resolve()], ['showItemInFolder', undefined]]) e.shell[k] = (what) => { global.opened.push([k, what]); return answer; };
-  if (PLATFORM === 'darwin') e.app.dock = { setIcon: (file) => { global.dockIcon = file; } };
+  if (PLATFORM === 'darwin') Object.defineProperty(e.app, 'dock', { configurable: true, value: { setIcon: (file) => { global.dockIcon = file; } } }); // (on a Mac it has only a getter)
   if (PLATFORM) e.Menu.setApplicationMenu = (m) => { global.appMenu = m; };
   if (show) return e;
+  e.Menu.prototype.popup = function () {}; // the menu of a right click would open on the screen and stay there
+  // a window of the system (open, save, a question) would stand in the middle of the screen and wait for a person: a test that does not answer it itself gets Cancel
+  for (const [k, answer] of [['showMessageBox', (o) => ({ response: o.cancelId ?? 0, checkboxChecked: false })], ['showOpenDialog', () => ({ canceled: true, filePaths: [] })], ['showSaveDialog', () => ({ canceled: true, filePath: '' })], ['showErrorBox', () => undefined]]) {
+    e.dialog[k] = async (...a) => { if (process.env.COMMANDER_UI_DIALOGS) console.error('NATIVE DIALOG', k, JSON.stringify(a[a.length - 1]), new Error().stack); return answer(a[a.length - 1] || {}); };
+  }
+  // macOS gives the focus to every program that starts: the tested ones are background programs, without a place in the Dock
+  if (MAC) {
+    const quiet = () => { try { e.app.setActivationPolicy('accessory'); } catch { /* too early */ } };
+    quiet();
+    e.app.on('will-finish-launching', quiet);
+    e.app.on('ready', quiet);
+    e.app.focus = () => {};
+  }
   class Hidden extends e.BrowserWindow {
     constructor(o = {}) {
-      super({ ...o, ...(PLATFORM ? { webPreferences: { ...o.webPreferences, preload: path.join(__dirname, 'preload-platform.js') } } : {}), show: false, x: FAR, y: FAR, center: false, focusable: false, skipTaskbar: true });
+      super({ ...o, webPreferences: { ...o.webPreferences, ...AWAKE, ...(PLATFORM ? { preload: path.join(__dirname, 'preload-platform.js') } : {}) }, show: false, x: FAR, y: FAR, center: false, focusable: false, skipTaskbar: true });
       super.setPosition(FAR, FAR);
-      super.showInactive();
+      if (!MAC) super.showInactive();
       if (COVER) global.countPage(this);
     }
     show() {}
+    showInactive() {}
     focus() {}
     maximize() {}
     center() {}
@@ -113,17 +132,18 @@ function wrap(e) {
   }
   // the windows of the dialogs are made by window.open, not with the class above
   e.app.on('web-contents-created', (_e, contents) => {
+    contents.openDevTools = () => {}; // (COMMANDER_DEV: a window of its own that cannot be hidden)
     const set = contents.setWindowOpenHandler.bind(contents);
     contents.setWindowOpenHandler = (handler) => set((details) => {
       const r = handler(details);
-      if (r.action === 'allow') Object.assign(r.overrideBrowserWindowOptions, { show: false, focusable: false, skipTaskbar: true, x: FAR, y: FAR });
+      if (r.action === 'allow') Object.assign(r.overrideBrowserWindowOptions, { webPreferences: { ...r.overrideBrowserWindowOptions.webPreferences, ...AWAKE }, show: false, focusable: false, skipTaskbar: true, x: FAR, y: FAR });
       return r;
     });
     contents.on('did-create-window', (w) => {
       w.setPosition(FAR, FAR);
       w.setPosition = () => {};
       w.focus = () => {};
-      w.showInactive();
+      if (!MAC) w.showInactive();
     });
   });
   Object.defineProperty(Hidden, 'name', { value: 'BrowserWindow' }); // BrowserWindow.getAllWindows() goes by this name

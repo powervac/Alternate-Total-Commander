@@ -13,6 +13,8 @@ const I18N_MSG = [
   // ---- the free space of a disk
   ['{#0} k of {#1} k free', '{0} к из {1} к свободно', '{0} к з {1} к вільно', '{0} к з {1} к вольна', '{0} k z {1} k wolne', '{0} k de {1} k livres', '{0} k de {1} k libres', '{0} k von {1} k frei', '{0} k di {1} k liberi'],
   // ---- copy, move, rename
+  ['Paused, {#0} %', 'Пауза, {0} %', 'Пауза, {0} %', 'Паўза, {0} %', 'Pauza, {0} %', 'Pausado, {0} %', 'En pausa, {0} %', 'Angehalten, {0} %', 'In pausa, {0} %'],
+  ['The connection was lost. Files that were not copied: {#0}', 'Соединение прервалось. Не скопировано файлов: {0}', "З'єднання перервалося. Не скопійовано файлів: {0}", "Злучэнне перарвалася. Не скапіявана файлаў: {0}", 'Połączenie zostało przerwane. Nieskopiowane pliki: {0}', 'A conexão foi perdida. Arquivos não copiados: {0}', 'Se perdió la conexión. Archivos no copiados: {0}', 'Die Verbindung ist abgebrochen. Nicht kopierte Dateien: {0}', 'La connessione è stata interrotta. File non copiati: {0}'],
   ['Rename "{0}" to:', 'Переименовать «{0}» в:', 'Перейменувати «{0}» на:', 'Перайменаваць «{0}» у:', 'Zmień nazwę „{0}” na:', 'Renomear "{0}" para:', 'Cambiar el nombre de «{0}» a:', '„{0}“ umbenennen in:', 'Rinomina «{0}» in:'],
   ['Copy "{0}" to:', 'Копировать «{0}» в:', 'Копіювати «{0}» до:', 'Капіяваць «{0}» у:', 'Kopiuj „{0}” do:', 'Copiar "{0}" para:', 'Copiar «{0}» a:', '„{0}“ kopieren nach:', 'Copia «{0}» in:'],
   ['Move "{0}" to:', 'Переместить «{0}» в:', 'Перемістити «{0}» до:', 'Перамясціць «{0}» у:', 'Przenieś „{0}” do:', 'Mover "{0}" para:', 'Mover «{0}» a:', '„{0}“ verschieben nach:', 'Sposta «{0}» in:'],

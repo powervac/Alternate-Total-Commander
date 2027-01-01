@@ -24,7 +24,7 @@ function jobPump() {
   if (!job) return;
   job.state = 'running';
   if (job.fg) {
-    job.dlg = progressDialog(job.title, () => api.cancelOp(job.id), () => jobBackground(job), (paused) => api.pauseOp({ id: job.id, paused }));
+    job.dlg = progressDialog(job.title, () => api.cancelOp(job.id), () => jobBackground(job), (paused) => jobPause(job, paused));
   }
   Promise.resolve()
     .then(() => job.start(job.id))
@@ -37,6 +37,13 @@ function jobPump() {
     });
 }
 
+/** a paused job says so, here and in its dialog, and can go on from both */
+function jobPause(job, paused) {
+  job.paused = paused;
+  api.pauseOp({ id: job.id, paused });
+  jobRow(job);
+}
+
 function jobBackground(job) {
   if (job.dlg) { job.dlg.close(); job.dlg = null; }
   job.fg = false;
@@ -46,7 +53,7 @@ function jobBackground(job) {
 api.onProgress((p) => {
   const job = jobq.jobs.find((j) => j.id === p.id);
   if (!job) return;
-  job.done = p.done; job.total = p.total; job.current = p.current;
+  job.done = p.done; job.total = p.total; job.current = p.current; job.pausable = !!p.pausable;
   if (job.dlg) job.dlg.update(p);
   jobRow(job);
 });
@@ -70,12 +77,17 @@ function jobCancel(job) {
 
 const jobPct = (j) => (j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : 0);
 
+const jobText = (j) => (j.cancelling ? 'Cancelling...' : j.state === 'queued' ? 'Waiting' : j.paused ? `Paused, ${jobPct(j)} %` : `${jobPct(j)} %  ${j.current || ''}`);
+
 function jobRow(job) {
   if (!jobq.box) return;
   const row = jobq.box.querySelector(`[data-k="${job.key}"]`);
   if (!row) return;
   row.querySelector('i').style.width = jobPct(job) + '%';
-  row.querySelector('.jq-cur').textContent = job.cancelling ? 'Cancelling...' : job.state === 'queued' ? 'Waiting' : `${jobPct(job)} %  ${job.current || ''}`;
+  row.querySelector('.jq-cur').textContent = jobText(job);
+  const pb = row.querySelector('.jq-pause'), label = job.paused ? 'Resume' : 'Pause';
+  pb.hidden = !job.pausable || job.state !== 'running' || !!job.cancelling;
+  if (pb.dataset.l !== label) { pb.dataset.l = label; pb.textContent = label; } // (written only when it changes: it is translated after that)
 }
 
 function jobRender() {
@@ -100,7 +112,7 @@ function jobRender() {
     const last = i === jobq.jobs.length - 1;
     const mv = j.state === 'queued';
     return `<div class="jq-row" data-k="${j.key}"><div class="jq-name" title="${esc(j.title)}">${esc(j.title)}</div><div class="bar"><i style="width:${jobPct(j)}%"></i></div>` +
-      `<div class="jq-line"><span class="jq-cur">${j.cancelling ? 'Cancelling...' : j.state === 'queued' ? 'Waiting' : jobPct(j) + ' %  ' + esc(j.current || '')}</span>` +
+      `<div class="jq-line"><span class="jq-cur">${esc(jobText(j))}</span><button class="jq-pause" hidden></button>` +
       `<button class="jq-up" title="Move up"${mv && !first ? '' : ' disabled'}>▲</button><button class="jq-dn" title="Move down"${mv && !last ? '' : ' disabled'}>▼</button>` +
       `<button class="jq-x" title="${j.state === 'running' ? 'Cancel' : 'Remove from the queue'}">✕</button></div></div>`;
   }).join('');
@@ -111,6 +123,8 @@ function jobRender() {
     row.querySelector('.jq-up').onclick = () => jobMove(job, -1);
     row.querySelector('.jq-dn').onclick = () => jobMove(job, 1);
     row.querySelector('.jq-x').onclick = () => jobCancel(job);
+    row.querySelector('.jq-pause').onclick = () => jobPause(job, !job.paused);
+    jobRow(job);
   });
 }
 

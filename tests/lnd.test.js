@@ -154,6 +154,21 @@ test('a stopped transfer leaves nothing and does not touch the old file', async 
   assert.strictEqual(fs.readFileSync(path.join(share, 'a.txt'), 'utf8'), 'hello');
 });
 
+test('the other computer goes away: the file that runs, the next one and the list end with an error', async () => {
+  fs.writeFileSync(path.join(share, 'gone'), Buffer.alloc(30e6));
+  const soon = (p) => Promise.race([p, new Promise((_r, bad) => setTimeout(() => bad(new Error('NO ANSWER')), 3000))]);
+  const x = await open();
+  let n = 0;
+  await assert.rejects(soon(x.download('/gone', path.join(here, 'gone'), { onData: () => { if (++n === 20) for (const k of host.host.clients) if (k.drive) k.conn._sock.destroy(); } })), /connection was lost/);
+  await until(() => x.lost);
+  await assert.rejects(soon(x.download('/a.txt', path.join(here, 'next'))), /connection was lost/);
+  await assert.rejects(soon(x.upload(path.join(here, 'gone'), '/', 'up', true)), /connection was lost/);
+  await assert.rejects(soon(x.list('/')), /connection was lost/);
+  await x.logout();
+  fs.rmSync(path.join(share, 'gone'));
+  c = await open();
+});
+
 test('read only: everything can be read, nothing can be changed, at once', async () => {
   await host.set({ id, name: 'Docs', path: share, mode: 'ro' });
   await c.download('/a.txt', path.join(here, 'ro'));

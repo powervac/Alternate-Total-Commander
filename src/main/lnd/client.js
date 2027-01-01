@@ -45,7 +45,7 @@ class Lndfs extends Sshfs {
     const { client } = await dial({ ...o, user: 'drive:' + o.drive });
     this.client = client;
     client.on('close', () => { if (o.onClose) o.onClose(); });
-    this.sftp = await wrap((cb) => client.sftp(cb));
+    await this.openSftp();
     this.home = '/';
     this.base = `${o.host}:${o.port}`;
     return { home: '/' };
@@ -62,13 +62,10 @@ class Lndfs extends Sshfs {
 
   /** runs job(offset, length) for all parts of a file, many at once; stop() ends it */
   async parts(size, job, onReq) {
-    let at = 0, error = null;
-    const stop = (e) => { error = error || e || new Error('Transfer was interrupted'); };
+    let at = 0, error = null, stop;
+    const stopped = new Promise((_ok, bad) => { stop = (e) => { error = error || e || new Error('Transfer was interrupted'); bad(error); }; });
+    stopped.catch(() => {});
     if (onReq) onReq({ destroy: stop });
-    const lost = () => stop(new Error('The connection was lost'));
-    this.client.once('close', lost);
-    const gone = new Promise((_ok, bad) => { this.client.once('close', () => bad(new Error('The connection was lost'))); });
-    gone.catch(() => {});
     const worker = async () => {
       while (!error && at < size) {
         const from = at, n = Math.min(CHUNK, size - from);
@@ -76,7 +73,7 @@ class Lndfs extends Sshfs {
         try { await job(from, n); } catch (e) { stop(e); }
       }
     };
-    try { await Promise.race([Promise.all(Array.from({ length: AT_ONCE }, worker)), gone]); } finally { this.client.removeListener('close', lost); }
+    await Promise.race([Promise.all(Array.from({ length: AT_ONCE }, worker)), stopped]); // (stopped: the answers that are still on their way are not waited for)
     if (error) throw error;
   }
 
@@ -98,7 +95,7 @@ class Lndfs extends Sshfs {
       }, onReq);
     } finally {
       if (out) await out.close().catch(() => {});
-      this.sftp && this.sftp.close(h, () => {});
+      this.sftp.close(h, () => {});
     }
   }
 
@@ -128,7 +125,8 @@ class Lndfs extends Sshfs {
       await wrap((cb) => this.sftp.rename(part, target, cb));
     } catch (e) {
       // the unfinished part does not stay there (when the connection is lost it does: the next try writes over it)
-      if (this.sftp) { if (h) this.sftp.close(h, () => {}); this.sftp.unlink(part, () => {}); }
+      if (h) this.sftp.close(h, () => {});
+      this.sftp.unlink(part, () => {});
       throw e;
     } finally { await inp.close(); }
   }

@@ -87,7 +87,7 @@ describe('SFTP', () => {
     s = await sshServer(root, { keys: [...all.map((k) => k[0]), 'ssh-rsa ' + require('ssh2').utils.parseKey(pem.privateKey, 'pw').getPublicSSH().toString('base64')] });
   });
   after(() => s.close());
-  beforeEach(() => s.fail.clear());
+  beforeEach(() => { s.fail.clear(); s.silent.clear(); });
   const connect = async (o) => { const c = new Sshfs(); const r = await c.connect({ host: '127.0.0.1', port: s.port, user: 'user', ...(o && o.keyPath ? {} : { pass: 'secret' }), ...o }); c.info = r; return c; };
 
   it('every kind of key opens the connection', async () => {
@@ -161,6 +161,32 @@ describe('SFTP', () => {
     s.fail.add('OPEN');
     await assert.rejects(c.upload(path.join(d, 'up'), '/', 'x', true), /the test wants it/);
     await c.logout();
+  });
+  it('a lost connection: what runs and what is asked later ends with an error, nothing waits for ever', async () => {
+    const d = folder({ up: Buffer.alloc(3e6) });
+    fs.writeFileSync(path.join(root, 'big'), Buffer.alloc(30e6));
+    const soon = (p) => Promise.race([p, new Promise((_r, bad) => setTimeout(() => bad(new Error('NO ANSWER')), 3000))]);
+    const lost = { code: 'CONN_LOST', message: 'The connection was lost' };
+    let c = await connect();
+    assert.equal(c.lost, false);
+    let first = true;
+    await assert.rejects(soon(c.download('/big', path.join(d, 'x'), { onData: () => { if (first) { first = false; s.cut(); } } })), /lost|interrupted|No response/);
+    for (let i = 0; i < 100 && !c.lost; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(c.lost, true);
+    await assert.rejects(soon(c.download('/big', path.join(d, 'x'))), lost);
+    await assert.rejects(soon(c.upload(path.join(d, 'up'), '/', 'y', true)), lost);
+    await assert.rejects(soon(c.list('/')), lost);
+    await assert.rejects(soon(c.rename('/big', 'z')), lost);
+    await assert.rejects(soon(c.openDownload('/big')), lost);
+    await c.logout();
+    // a silent server: the end of the connection on this side ends the call, too
+    s.silent.add('OPENDIR').add('OPEN');
+    c = await connect();
+    const list = assert.rejects(soon(c.list('/')), lost), down = assert.rejects(soon(c.download('/big', path.join(d, 'x'))), lost);
+    await new Promise((r) => setTimeout(r, 50));
+    await c.logout();
+    await list; await down;
+    fs.rmSync(path.join(root, 'big'));
   });
   it('a part of a file for the player', async () => {
     const c = await connect();

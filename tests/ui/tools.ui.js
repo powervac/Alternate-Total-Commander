@@ -67,6 +67,39 @@ test('the hotlist (Ctrl+D)', async () => {
   await get(() => { liveConns.set('h', { id: 'h', name: 'srv', type: 'nas' }); }); await c.fake({ nasList: [{ items: [] }] }, async () => { await c.keys('Control+d', 'End', 'Enter'); await until('the server', () => get(() => panels[0].rem && panels[0].rem.path === '/a/b')); }); await get(() => { panels[0].rem = null; liveConns.clear(); hotlistSave([]); store.set(hotlistKey(), 5); hotlistLoad(); hotlistSave([]); });
 });
 
+test('pause: a paused copy that goes to the background says so and can be resumed there; the X of the window cancels', async () => {
+  const many = Object.fromEntries(Array.from({ length: 1500 }, (_x, i) => [`f${i}.bin`, Buffer.alloc(60000, i)]));
+  await c.files({ Many: many });
+  await c.to('[Many]');
+  const start = async () => { const q = await c.opens('F5'); await c.closes(q, 'Enter'); return c.sees(/From:/); };
+  const box = (x) => c.win.locator('.jobq ' + x), idle = () => until('no job', () => get(() => !jobq.jobs.length && !modalCount));
+  let w = await start();
+  await w.locator('.pg-pause').click();
+  await until('paused', () => get(() => jobq.jobs[0].paused));
+  await c.closes(w, () => w.locator('.pg-bg').click());
+  await until('it says so', async () => /^Paused, \d+ %$/.test(await box('.jq-cur').textContent()));
+  const copied = () => fs.readdirSync(path.join(c.right, 'Many')).length;
+  const n = copied();
+  await new Promise((r) => setTimeout(r, 400));
+  assert.strictEqual(copied(), n);
+  assert.strictEqual(await box('.jq-pause').textContent(), 'Resume');
+  await box('.jq-pause').click();
+  await idle();
+  assert.strictEqual(copied(), 1500);
+  // the window is closed with its X
+  fs.rmSync(path.join(c.right, 'Many'), { recursive: true });
+  w = await start();
+  await w.locator('.pg-pause').click();
+  await c.closes(w, () => w.close());
+  await idle();
+  assert.ok(copied() < 1500, 'the copy was cancelled');
+  // and so does the X of a question: it is answered with Cancel
+  await get(() => { window.said = ''; dialog({ title: 'T', text: 'Really?', buttons: [{ label: 'Yes', value: 'yes', primary: true }, { label: 'No', value: 'no', cancel: true }] }).then((r) => { said = r.value; }); });
+  const q = await c.sees(/Really/);
+  await c.closes(q, () => q.close());
+  await until('the answer', () => get(() => said === 'no' && !modalCount));
+});
+
 test('jobs in the background: the queue, order, cancel, moving the windows', async () => {
   await c.files({ 'a.txt': 'a' });
   await get(() => { window.go = {}; window.res = []; window.add = (n, bg) => { runJob(n, () => new Promise((r) => { go[n] = r; }), { bg }).then((r) => res.push(n + (r.cancelled ? ' x' : ''))); }; add('one'); });

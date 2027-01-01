@@ -116,6 +116,42 @@ test('SSH: the console, its end, the end of the connection', async () => {
   assert.match((await c.call('nasList', { id: 'ssh', path: '/' })).error, /Not connected/);
 });
 
+test('SSH: a lost connection ends the job with one error, Cancel leaves a server that is silent', async () => {
+  const con = () => c.call('sshConnect', { id: 'cut', host: '127.0.0.1', port: ssh.port, user: 'user', pass: 'secret' });
+  await answer(0);
+  assert.ok((await con()).ok);
+  const d = c.dir({ big: Buffer.alloc(40 << 20), b: 'b', dir: { c: 'c' }, out: { b: 'is there' } });
+  await c.call('nasUpload', { id: 'cut', jobId: 'put', sources: ['big', 'b', 'dir'].map((x) => path.join(d, x)), destPath: '/up', overwrite: 'all' });
+  const down = { id: 'cut', base: '/up', items: [{ name: 'big', size: 40 << 20 }, { name: 'b', size: 1 }, { name: 'dir', isDir: true }], destDir: path.join(d, 'out'), overwrite: 'skip' };
+  const run = (call, a) => c.win.evaluate(([n, o]) => { window.got = null; window.moved = 0; api.onProgress((p) => { if (p.id === o.jobId && p.done) moved++; }); api[n](o).then((r) => { got = r; }); }, [call, a]);
+  const moved = () => until('it runs', () => c.win.evaluate(() => moved > 0)), got = () => until('the end of the job', () => c.win.evaluate(() => got));
+  await run('nasDownload', { ...down, jobId: 'l1' });
+  await moved();
+  ssh.cut();
+  let r = await got();
+  assert.deepStrictEqual(r.errors, ['The connection was lost. Files that were not copied: 2']); // (big and dir/c: b is there and was to be skipped)
+  assert.deepStrictEqual(fs.readdirSync(path.join(d, 'out')), ['b'], 'nothing unfinished stays');
+  assert.ok((await con()).ok);
+  await run('nasUpload', { id: 'cut', jobId: 'l2', sources: [path.join(d, 'big'), path.join(d, 'dir')], destPath: '/up2', overwrite: 'all' });
+  await moved();
+  ssh.cut();
+  r = await got();
+  assert.deepStrictEqual(r.errors, ['The connection was lost. Files that were not copied: 2']);
+  // the server is there, but says nothing
+  for (const [silent, call, o] of [['OPEN', 'nasDownload', { ...down, overwrite: 'all' }], ['OPENDIR', 'nasDownload', { ...down, items: down.items.slice(2) }], ['OPEN', 'nasUpload', { id: 'cut', sources: [path.join(d, 'b')], destPath: '/up', overwrite: 'all' }]]) {
+    assert.ok((await con()).ok);
+    ssh.silent.add(silent);
+    await run(call, { ...o, jobId: 'quiet' });
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.strictEqual(await c.win.evaluate(() => got), null);
+    await c.win.evaluate(() => { api.cancelOp('quiet'); });
+    r = await got();
+    assert.deepStrictEqual([r.cancelled, r.errors], [true, []], call + ' ' + silent);
+    ssh.silent.clear();
+    await c.call('nasDisconnect', { id: 'cut' });
+  }
+});
+
 test('FTP and WebDAV', async () => {
   ftp.put('a.txt', 'ftp text');
   for (const host of [`ftp://127.0.0.1:${ftp.port}/x`, '127.0.0.1']) assert.ok((await c.call('ftpConnect', { id: 'ftp', host, port: ftp.port, user: 'test', pass: 'secret', security: 'none', cmds: ['NOOP', ' '] })).ok, host);

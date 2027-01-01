@@ -191,8 +191,9 @@ function progressDialog(title, onCancel, onBackground, onPause) {
       const pb = $('.pg-pause', box);
       pb.onclick = () => { paused = !paused; pb.textContent = paused ? 'Resume' : 'Pause'; onPause(paused); };
     }
-    btn.onclick = () => { onCancel(); btn.disabled = true; btn.textContent = 'Cancelling...'; };
-    box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') btn.click(); });
+    const cancel = () => { if (btn.disabled) return; onCancel(); btn.disabled = true; btn.textContent = 'Cancelling...'; };
+    btn.onclick = cancel;
+    box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') cancel(); });
     close = openModal(box);
     btn.focus();
   };

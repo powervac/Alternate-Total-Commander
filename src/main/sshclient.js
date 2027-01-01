@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('ssh2');
+const { sftpLine } = require('./sftpline');
 
 const posix = path.posix;
 const wrap = (fn) => new Promise((resolve, reject) => fn((err, res) => (err ? reject(err) : resolve(res))));
@@ -13,10 +14,23 @@ class Sshfs {
   constructor() {
     this.client = null;
     this.sftp = null;
+    this.line = null; // sftpline.js: this.sftp is its guarded form
     this.shell = null;
     this.base = '';
     this.type = 'sftp';
     this.home = '/';
+  }
+
+  /** did the connection end? (a job with many files stops then) */
+  get lost() { return !!this.line && this.line.lost; }
+
+  /** a transfer ends with the connection: its streams may wait for the server when they are closed */
+  whileOpen(run) { return this.line ? Promise.race([run, this.line.ended]) : run; }
+
+  async openSftp() {
+    this.line = sftpLine(await wrap((cb) => this.client.sftp(cb)));
+    this.client.once('close', this.line.lose);
+    this.sftp = this.line.sftp;
   }
 
   /**
@@ -85,7 +99,7 @@ class Sshfs {
         reject(explain(e));
       }
     });
-    this.sftp = await wrap((cb) => this.client.sftp(cb));
+    await this.openSftp();
     this.home = await wrap((cb) => this.sftp.realpath('.', cb)).catch(() => '/');
     this.base = `${user}@${this.endpoint}`;
     return { home: this.home };
@@ -148,9 +162,10 @@ class Sshfs {
   }
 
   async download(remotePath, dest, { onData, onReq } = {}) {
-    await new Promise((resolve, reject) => {
+    let ws;
+    const run = new Promise((resolve, reject) => {
       const rs = this.sftp.createReadStream(remotePath);
-      const ws = fs.createWriteStream(dest);
+      ws = fs.createWriteStream(dest);
       if (onReq) onReq(rs);
       rs.on('data', (c) => onData && onData(c.length));
       rs.on('error', (e) => { ws.destroy(); reject(e); });
@@ -159,14 +174,16 @@ class Sshfs {
       ws.on('close', resolve);
       rs.pipe(ws);
     });
+    try { await this.whileOpen(run); } catch (e) { ws.destroy(); throw e; }
   }
 
   async upload(localFile, destFolder, name, overwrite, { onData, onReq } = {}) {
     await this.mkdirp(destFolder);
     const target = posix.join(destFolder, name);
     if (!overwrite && (await this.exists(target))) throw new Error('already exists');
-    await new Promise((resolve, reject) => {
-      const rs = fs.createReadStream(localFile);
+    let rs;
+    const run = new Promise((resolve, reject) => {
+      rs = fs.createReadStream(localFile);
       const ws = this.sftp.createWriteStream(target, { flags: 'w' });
       if (onReq) onReq(ws);
       rs.on('data', (c) => onData && onData(c.length));
@@ -175,6 +192,7 @@ class Sshfs {
       ws.on('close', resolve);
       rs.pipe(ws);
     });
+    try { await this.whileOpen(run); } catch (e) { rs.destroy(); throw e; }
     try {
       const st = fs.statSync(localFile);
       await wrap((cb) => this.sftp.setstat(target, { mtime: Math.floor(st.mtimeMs / 1000), atime: Math.floor(st.atimeMs / 1000) }, cb));
@@ -222,8 +240,8 @@ class Sshfs {
 
   async logout() {
     this.closeShell();
+    if (this.line) this.line.lose(); // what still runs ends now, also when the other side is silent
     try { if (this.client) this.client.end(); } catch { /* ignore */ }
-    this.sftp = null;
   }
 }
 

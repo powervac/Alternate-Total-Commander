@@ -128,17 +128,20 @@ function dlgPopup(box) {
     modalCount--;
     try { window.focus(); } catch { /* ignore */ }
   };
-  // the window was closed with its own X: that is "Cancel" (Escape) for the dialog
-  poll = setInterval(() => {
-    if (done || !pw.closed) return;
-    try { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); } catch { /* ignore */ }
+  // the window was closed with its own X: that is "Cancel" (Escape) for the dialog. It is told while the window goes: afterwards its elements have
+  // lost their listeners, and the one who asked would wait for ever
+  const crossed = () => {
+    if (done || entry.left) return;
+    try { document.adoptNode(box); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); } catch { /* ignore */ }
     finish();
-  }, 200);
+  };
+  pw.addEventListener('pagehide', crossed);
+  poll = setInterval(() => { if (!done && pw.closed) crossed(); }, 200);
   return finish;
 }
 
 // the page is loaded again (another language, settings from another computer): its dialogs would stay on the screen without a program behind them
-window.addEventListener('pagehide', () => { for (const d of dlgStack) d.win.close(); });
+window.addEventListener('pagehide', () => { for (const d of dlgStack) { d.left = true; d.win.close(); } });
 
 // ---------------------------------------------------------------- developer mode (About > Developer mode): lines go to the log window of the main process
 const devLog = (tag, text) => { try { if (store.get('devMode', false)) api.devLog(tag, text); } catch { /* ignore */ } };

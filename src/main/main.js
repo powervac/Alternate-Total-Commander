@@ -793,8 +793,17 @@ ipcMain.handle('op:cancel', (_e, id) => {
   if (c) {
     c.cancel = true;
     if (c.abort) c.abort();
+    if (c.leave) setTimeout(c.leave, LEAVE_MS);
   }
 });
+
+const LEAVE_MS = 1500;
+/** waits for a call to a server as a part of a job. A cancelled job ends by itself when the transfer stops; when the server is silent, it leaves the call after a moment */
+function served(ctx, call) {
+  if (!ctx.left) { ctx.left = new Promise((_ok, bad) => { ctx.leave = () => bad(new Error('Cancelled')); }); ctx.left.catch(() => {}); if (ctx.cancel) setTimeout(ctx.leave, LEAVE_MS); }
+  call.catch(() => {}); // (its answer may come when nobody waits any more)
+  return Promise.race([call, ctx.left]);
+}
 
 // ---------------------------------------------------------------- zip
 
@@ -1672,7 +1681,7 @@ ipcMain.handle('nas:temp', nasWrap(async (e, { id, path: p, jobId, size }) => {
   Object.assign(ctx, { total: size > 0 ? size : 0, fileTotal: size > 0 ? size : 0, filesTotal: 1, current: p, curSrc: p, curDst: target });
   jobs.set(jobId, ctx);
   try {
-    await c.download(p, target, { onData: (n) => { ctx.done += n; ctx.fileDone = ctx.done; ctx.tick(); }, onReq: (r) => { cur = r; if (ctx.cancel) r.destroy(); } });
+    await served(ctx, c.download(p, target, { onData: (n) => { ctx.done += n; ctx.fileDone = ctx.done; ctx.tick(); }, onReq: (r) => { cur = r; if (ctx.cancel) r.destroy(); } }));
   } catch (err) {
     if (ctx.cancel) return { cancelled: true };
     throw err;
@@ -1686,6 +1695,7 @@ ipcMain.handle('nas:put', nasWrap(async (_e, { id, localFile, destFolder, name }
   return { ok: true };
 }));
 
+const notCopied = (n) => `The connection was lost. Files that were not copied: ${n}`;
 ipcMain.handle('nas:download', nasWrap(async (e, { id, jobId, base, items, destDir, rename, overwrite }) => {
   const c = nasGet(id);
   const ctx = mkCtx(e, jobId);
@@ -1699,15 +1709,17 @@ ipcMain.handle('nas:download', nasWrap(async (e, { id, jobId, base, items, destD
       if (ctx.cancel) return;
       if (it.isDir) {
         tasks.push({ dir: true, target });
-        for (const ch of await c.list(remote)) await plan(rjoin(remote, ch.name), path.join(target, ch.name), ch);
+        for (const ch of await served(ctx, c.list(remote))) await plan(rjoin(remote, ch.name), path.join(target, ch.name), ch);
       } else {
         tasks.push({ remote, target, mtime: it.mtime, size: it.size > 0 ? it.size : 0 });
         ctx.total += it.size > 0 ? it.size : 0;
         ctx.filesTotal = (ctx.filesTotal || 0) + 1;
       }
     };
-    for (const it of items) await plan(rjoin(it.dir || base, it.name), path.join(destDir, items.length === 1 && rename ? rename : it.as || it.name), it);
-    for (const t of tasks) {
+    try {
+      for (const it of items) await plan(rjoin(it.dir || base, it.name), path.join(destDir, items.length === 1 && rename ? rename : it.as || it.name), it);
+    } catch (err) { if (!ctx.cancel) throw err; }
+    for (const [i, t] of tasks.entries()) {
       if (ctx.cancel) break;
       try {
         if (t.dir) { await fsp.mkdir(t.target, { recursive: true }); continue; }
@@ -1717,7 +1729,7 @@ ipcMain.handle('nas:download', nasWrap(async (e, { id, jobId, base, items, destD
         ctx.curSrc = t.remote; ctx.curDst = t.target; ctx.fileTotal = t.size || 0; ctx.fileDone = 0;
         await fsp.mkdir(path.dirname(t.target), { recursive: true });
         try {
-          await c.download(t.remote, part, { onData: (n) => { ctx.done += n; ctx.fileDone += n; ctx.tick(); }, onReq: (r) => { cur = r; } });
+          await served(ctx, c.download(t.remote, part, { onData: (n) => { ctx.done += n; ctx.fileDone += n; ctx.tick(); }, onReq: (r) => { cur = r; if (ctx.cancel) r.destroy(); } }));
         } catch (err) {
           await fsp.rm(part, { force: true }).catch(() => {});
           if (ctx.cancel) break;
@@ -1727,6 +1739,12 @@ ipcMain.handle('nas:download', nasWrap(async (e, { id, jobId, base, items, destD
         if (t.mtime > 0) { const d = new Date(t.mtime); await fsp.utimes(t.target, d, d).catch(() => {}); }
         ctx.filesDone = (ctx.filesDone || 0) + 1;
       } catch (err) {
+        if (c.lost) { // every other file would fail, too
+          let n = 0;
+          for (const x of tasks.slice(i)) if (!x.dir && (overwrite === 'all' || !(await exists(x.target)))) n++;
+          ctx.errors.push(notCopied(n));
+          break;
+        }
         ctx.errors.push(path.basename(t.target) + ': ' + err.message);
       }
     }
@@ -1746,22 +1764,23 @@ ipcMain.handle('nas:upload', nasWrap(async (e, { id, jobId, sources, destPath, o
   try {
     const entries = [];
     for (const s of sources) await walkPack(s, path.basename(s), entries, ctx, () => false);
-    for (const en of entries) {
+    for (const [no, en] of entries.entries()) {
       if (ctx.cancel) break;
       try {
         const i = en.rel.lastIndexOf('/');
         const parent = i < 0 ? destPath : rjoin(destPath, en.rel.slice(0, i));
         const name = en.rel.slice(i + 1);
         if (en.dir) {
-          try { await c.mkdir(parent, name); } catch { /* already there, or created with the first file */ }
+          try { await served(ctx, c.mkdir(parent, name)); } catch { /* already there, or created with the first file */ }
           continue;
         }
         ctx.current = en.abs;
         ctx.curSrc = en.abs; ctx.curDst = rjoin(parent, name); ctx.fileTotal = en.size || 0; ctx.fileDone = 0;
-        await c.upload(en.abs, parent, name, overwrite === 'all', { onData: (n) => { ctx.done += n; ctx.fileDone += n; ctx.tick(); }, onReq: (r) => { cur = r; } });
+        await served(ctx, c.upload(en.abs, parent, name, overwrite === 'all', { onData: (n) => { ctx.done += n; ctx.fileDone += n; ctx.tick(); }, onReq: (r) => { cur = r; if (ctx.cancel) r.destroy(); } }));
         ctx.filesDone = (ctx.filesDone || 0) + 1;
       } catch (err) {
         if (ctx.cancel) break;
+        if (c.lost) { ctx.errors.push(notCopied(entries.slice(no).filter((x) => !x.dir).length)); break; }
         // Windows says only "UNKNOWN" when it cannot fetch a file that is kept in the cloud (Dropbox, OneDrive: online-only)
         const why = err.code === 'UNKNOWN' && err.syscall === 'read' ? 'the file cannot be read. If it is kept only in the cloud (Dropbox, OneDrive), download it to this computer first.' : err.message;
         ctx.errors.push(path.basename(en.rel) + ': ' + why);
@@ -1791,13 +1810,16 @@ ipcMain.handle('catalog:build', nasWrap(async (e, { jobId, id, key, name, root }
   let last = 0;
   try {
     const old = await remoteCatalog.load(catalogDir(), key);
-    const walked = await remoteCatalog.crawl(c, root, {
+    const walked = await remoteCatalog.crawl({ list: (dir) => served(ctx, c.list(dir)) }, root, {
       cancelled: () => ctx.cancel,
       onProgress: (p) => { if (Date.now() - last > 200) { last = Date.now(); e.sender.send('catalog:progress', { key, ...p }); } },
     });
     // a stopped scan does not replace a database that is there
     if (ctx.cancel && old) return { cancelled: true, info: remoteCatalog.summary(old) };
     return { cancelled: ctx.cancel, info: await remoteCatalog.save(catalogDir(), key, walked, name) };
+  } catch (err) {
+    if (ctx.cancel) return { cancelled: true };
+    throw err;
   } finally {
     jobs.delete(jobId);
   }

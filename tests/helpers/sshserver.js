@@ -1,6 +1,6 @@
 'use strict';
 // A small SSH server for the tests (ssh2): files of a folder on the disk through SFTP, and a console that repeats what is typed.
-//   const s = await sshServer(root, { keys: [public keys], keyboard: true })  -> { port, close(), drop(), sizes[], fail: Set of SFTP calls that fail }
+//   const s = await sshServer(root, { keys: [public keys], keyboard: true })  -> { port, close(), drop(), cut(), sizes[], fail: Set of SFTP calls that fail, silent: Set of those that get no answer }
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -10,7 +10,7 @@ const { OPEN_MODE, STATUS_CODE, flagsToString } = utils.sftp;
 const hostKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'pkcs1', format: 'pem' } }).privateKey;
 
 function sshServer(root, { keys = [], keyboard = false } = {}) {
-  const s = { sizes: [], fail: new Set(), typed: '', users: [] };
+  const s = { sizes: [], fail: new Set(), silent: new Set(), typed: '', users: [] };
   const clients = new Set();
   const local = (p) => path.join(root, ...p.split('/').filter((x) => x && x !== '.'));
   const attrs = (st) => ({ mode: st.mode, uid: 0, gid: 0, size: st.size, atime: Math.floor(st.atimeMs / 1000), mtime: Math.floor(st.mtimeMs / 1000) });
@@ -21,6 +21,7 @@ function sshServer(root, { keys = [], keyboard = false } = {}) {
     const handle = (o) => { const b = Buffer.alloc(4); b.writeUInt32BE(++n); handles.set(n, o); return b; };
     const of = (b) => handles.get(b.readUInt32BE(0));
     const on = (name, fn) => sftp.on(name, (id, ...a) => {
+      if (s.silent.has(name)) return; // the server does not answer
       try { if (s.fail.has(name)) throw new Error('the test wants it'); fn(id, ...a); } catch (e) { sftp.status(id, e.code === 'ENOENT' ? STATUS_CODE.NO_SUCH_FILE : STATUS_CODE.FAILURE, e.message); }
     });
     const ok = (id) => sftp.status(id, STATUS_CODE.OK);
@@ -77,6 +78,7 @@ function sshServer(root, { keys = [], keyboard = false } = {}) {
       });
     }));
   });
+  s.cut = () => { for (const c of clients) c._sock.destroy(); }; // the network is gone, in the middle of everything
   s.drop = () => { for (const c of clients) c.end(); };
   s.close = () => { s.drop(); server.close(); };
   return new Promise((r) => server.listen(0, '127.0.0.1', () => { s.port = server.address().port; r(s); }));

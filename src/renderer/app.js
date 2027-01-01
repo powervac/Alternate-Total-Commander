@@ -173,7 +173,7 @@ function progressDialog(title, onCancel, onBackground, onPause) {
   let lastT = t0, lastDone = 0, speed = 0; // bytes per second, smoothed
   const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' G' : (n / 1048576).toFixed(1) + ' M');
   const rate = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' G/s' : (n / 1048576).toFixed(1) + ' M/s');
-  const secs = (n) => (n >= 3600 ? Math.floor(n / 3600) + ' h ' + Math.floor((n % 3600) / 60) + ' min' : n >= 60 ? Math.floor(n / 60) + ' min ' + Math.round(n % 60) + ' s' : Math.round(n) + ' s');
+  const secs = (x) => { const n = Math.round(x); return n >= 3600 ? Math.floor(n / 3600) + ' h ' + Math.floor((n % 3600) / 60) + ' min' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s'; };
   const show = () => {
     if (closed) return;
     box = document.createElement('div');
@@ -201,7 +201,9 @@ function progressDialog(title, onCancel, onBackground, onPause) {
   return {
     update(p) {
       const now = Date.now();
-      if (now - lastT >= 500) {
+      if (p.steps) { // only whole percents are known (7za): between two of them nothing seems to move, so the speed is the average since the start
+        if (p.done !== lastDone) { speed = (p.done * 1000) / Math.max(1, now - t0); lastDone = p.done; }
+      } else if (now - lastT >= 500) {
         const inst = ((p.done - lastDone) * 1000) / (now - lastT);
         speed = speed ? speed * 0.6 + inst * 0.4 : inst;
         lastT = now; lastDone = p.done;

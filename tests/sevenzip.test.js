@@ -43,6 +43,24 @@ describe('packing, listing, unpacking', () => {
       await assert.rejects(seven.pack(kind, d, ['a.txt', 'b'], a), /holds one file/);
     });
   }
+  // all the names together are longer than a command line of Windows may be (32767): "spawn ENAMETOOLONG"
+  for (const [kind, ext] of [['7z', '7z'], ['zip', 'zip'], ['tar', 'tar'], ['tgz', 'tar.gz']]) {
+    it('very many names: ' + kind, async () => {
+      const odd = [' space first.txt', '@at.txt', '-dash.txt', '[a](1).txt', 'я.txt'];
+      const many = [...odd, ...Array.from({ length: 400 }, (_, i) => `${i} ${'long name '.repeat(10)}.txt`)];
+      const d = folder({ in: { ...Object.fromEntries(many.map((n) => [n, n])), 'a.txt': 'not asked for', sub: { 'b.txt': 'bb' } } });
+      const a = path.join(d, 'x.' + ext);
+      const lists = () => fs.readdirSync(require('os').tmpdir()).filter((f) => f.startsWith('commander-list-'));
+      const before = lists();
+      assert.equal(await seven.pack(kind, path.join(d, 'in'), [...many, 'a.txt', 'sub'], a, { level: 1 }), '');
+      assert.equal((await seven.list(a)).filter((e) => !e.dir).length, many.length + 2);
+      await seven.extract(a, [...many, 'sub'], path.join(d, 'o'));
+      assert.deepEqual(fs.readdirSync(path.join(d, 'o')).sort(), [...many, 'sub'].sort());
+      assert.equal(read(d, 'o', 'я.txt'), 'я.txt');
+      assert.equal(read(d, 'o', 'sub', 'b.txt'), 'bb');
+      assert.deepEqual(lists().filter((f) => !before.includes(f)), [], 'the list file is removed');
+    });
+  }
   it('what cannot be done', async () => {
     const d = folder({ a: 'text', 'bad.7z': 'no', 'bad.tar.gz': 'no archive', 'cut.tgz': '' });
     await assert.rejects(seven.pack('tar', d, ['a'], path.join(d, 'x.tar'), { password: 'p' }), /Encryption works for/);

@@ -818,7 +818,7 @@ function mkCtx(e, id) {
     if (e.sender.isDestroyed()) return;
     e.sender.send('op:progress', {
       id, done: ctx.done, total: ctx.total, current: path.basename(ctx.current || ''),
-      from: ctx.curSrc || '', to: ctx.curDst || '', fdone: ctx.fileDone || 0, ftotal: ctx.fileTotal || 0, n: ctx.filesDone || 0, nt: ctx.filesTotal || 0,
+      from: ctx.curSrc || '', to: ctx.curDst || '', fdone: ctx.fileDone || 0, ftotal: ctx.fileTotal || 0, n: ctx.filesDone || 0, nt: ctx.filesTotal || 0, steps: !!ctx.steps,
     });
   });
   return ctx;
@@ -1376,12 +1376,26 @@ ipcMain.handle('zip:list', async (_e, { archive, inner }) => {
 async function sevenExtract(ctx, archive, inner, names, destDir, rename, overwrite) {
   const base = inner ? inner + '/' : '';
   const tmp = await ownTemp();
+  const hold = {};
+  ctx.abort = () => hold.kill && hold.kill();
   try {
     ctx.current = path.basename(archive);
-    try { await sevenzip.extract(archive, names.map((n) => base + n), tmp); } catch (err) { if (sevenzip.needsPassword(err.message)) { sevenzip.setPassword(archive, ''); zipCache.delete(archive); throw new Error('wrong password (open the archive again to enter it)'); } throw err; }
+    ctx.curSrc = archive;
+    ctx.curDst = destDir;
+    ctx.steps = true;
+    // the size of what is taken out: 7za tells only the percent. The last 5 % are for the copying out of the temp folder
+    const pick = new Set(names), known = zipCache.get(archive);
+    ctx.total = (known ? known.entries : []).reduce((n, en) => n + (en.size > 0 && en.name.startsWith(base) && pick.has(en.name.slice(base.length).split('/')[0]) ? en.size : 0), 0) || 100;
+    ctx.tick(true);
+    const onPct = (v) => { ctx.done = Math.round((ctx.total * 0.95 * v) / 100); ctx.tick(); };
+    try { await sevenzip.extract(archive, names.map((n) => base + n), tmp, { onPct, hold, cancelled: () => ctx.cancel }); } catch (err) { if (ctx.cancel) return; if (sevenzip.needsPassword(err.message)) { sevenzip.setPassword(archive, ''); zipCache.delete(archive); throw new Error('wrong password (open the archive again to enter it)'); } throw err; }
     await fsp.mkdir(destDir, { recursive: true });
-    for (const n of names) {
+    ctx.filesTotal = names.length;
+    for (const [i, n] of names.entries()) {
       if (ctx.cancel) break;
+      ctx.filesDone = i + 1;
+      ctx.done = Math.round(ctx.total * (0.95 + (0.05 * i) / names.length));
+      ctx.tick();
       const target = safeTarget(destDir, rename && names.length === 1 ? rename : n);
       const from = path.join(tmp, ...base.split('/').filter(Boolean), n);
       if (!target || !fs.existsSync(from)) { ctx.errors.push(n + ': not found in archive'); continue; }

@@ -79,6 +79,21 @@ test('7z: names out of the target folder, a password forgotten, stopped, a missi
   const list = await ex({ ch: 'zip:list', archive: l }); assert.strictEqual(list.needPassword, true); await ex({ ch: 'zip:list', archive: l }, 'pw'); assert.match((await ex({ archive: l, names: ['a'] }, 'pw')).errors[0], /wrong password/); assert.match(await ex({ ch: 'zip:open', archive: l, name: 'a' }, 'pw'), /wrong password/);
 });
 
+test('7z: copying out of it tells how far it is, and Cancel stops 7za at once', async () => {
+  const text = require('crypto').randomBytes(24e6).toString('base64'), d = c.dir({ in: { big: text, small: 'x' } }), z = path.join(d, 'x.7z'); execFileSync(path7za, ['a', '-m0=PPMd', '-mx=1', z, 'in'], { cwd: d });
+  const go = (out, stop) => main(async ({}, [archive, destDir, s]) => {
+    await T.ask('zip:list', { archive, inner: '' }); const p = [];
+    T.onSend = (ch, x) => { if (ch !== 'op:progress') return; p.push(x); if (s === 'first' || (s && x.done > 0)) T.ask('op:cancel', 8); };
+    return { r: await T.ask('zip:extract', { id: 8, archive, inner: 'in', names: ['big', 'small'], destDir, overwrite: 'all' }), p };
+  }, [z, path.join(d, out), stop]);
+  const all = await go('all'); assert.deepStrictEqual(all.r, { errors: [], cancelled: false, skipped: 0 }); assert.strictEqual(fs.statSync(path.join(d, 'all', 'big')).size, text.length);
+  assert.deepStrictEqual([all.p[0].from, all.p[0].to, all.p[0].total], [z, path.join(d, 'all'), text.length + 1]);
+  const done = all.p.map((x) => x.done); assert.ok(done.some((n) => n > 0 && n < text.length * 0.9), 'between the start and the end: ' + done); assert.deepStrictEqual(done, [...done].sort((a, b) => a - b), 'never back');
+  for (const stop of ['first', 'middle']) {
+    const x = await go(stop, stop); assert.deepStrictEqual(x.r, { errors: [], cancelled: true, skipped: 0 }); assert.ok(x.p.at(-1).done < text.length * 0.9, 'not unpacked to the end'); assert.ok(!fs.existsSync(path.join(d, stop)), 'nothing was copied');
+  }
+});
+
 test('rar: WinRAR packs, warns, fails, is stopped, is not there', async () => {
   const d = c.dir({ a: 'a' }); const go = (o) => main(({}, [cwd, x]) => { const { EventEmitter } = need('events');
     global.fakeSpawn = (exe, args) => { if (!/Rar\.exe$/i.test(exe)) return null; T.args = args; const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => { p.emit('close', 255); throw T.fail(); }; setImmediate(() => { p.stdout.emit('data', '10% 55%'); p.stdout.emit('data', 'x'.repeat(5000)); if (x.err) p.stderr.emit('data', x.err); if (x.error) p.emit('error', T.fail()); else if (!x.stop) p.emit('close', x.code); }); return p; };
@@ -184,7 +199,7 @@ test('small things: the settings in the cloud, the index, music, questions about
     T.swap(fi, 'init', () => Promise.reject(T.fail())); out.index = await T.ask('index:init', {}); T.swap(fi, 'canServe', () => true); T.swap(fi, 'cancel', () => { T.stopped = true; }); T.swap(fi, 'search', async () => { T.ask('op:cancel', 13); return { count: 0 }; }); out.found = (await T.ask('search:run', { id: 13, params: { useIndex: true } })).cancelled && T.stopped;
     out.ay = await T.ask('ay:render', { file: __filename = need('path').join(app.getAppPath(), 'package.json') }).then((x) => !!x.error); T.swap(T.fs.promises, 'rm', () => Promise.reject(T.fail())); out.msx = await T.ask('plugins:msxArchive', { file: 'none.zip' }); for (const k of ['isMsxRom', 'isSegaRom', 'isMsxBasic', 'isDos', 'isArcade']) out[k] = await T.ask('plugins:' + k, { file: null }); T.swap(need('./pluginrun'), 'isMsxRom', () => Promise.reject(T.fail())); out.rom = await T.ask('plugins:isMsxRom', {}); T.swap(need('./pluginrun'), 'isSegaRom', () => Promise.reject(T.fail())); out.sega = await T.ask('plugins:isSegaRom', {}); T.swap(need('./pluginrun'), 'isMsxBasic', () => Promise.reject(T.fail())); out.bas = await T.ask('plugins:isMsxBasic', {});
     out.net = await T.ask('plugins:list', { refresh: true }).then((x) => !!x); out.bios = (await T.ask('plugins:bios', { id: 'x', name: 'y' })).error; if (process.platform === 'win32') { T.swap(need('./shellmenu'), 'show', async (_r, l) => l.length); out.menu = await T.ask('shell:menu', { files: [app.getAppPath(), 'C:\\none\\x'], x: 1, y: 1 }); }
-    T.swap(app, 'quit', () => { T.quit = true; }); await T.ask('app:quit'); out.quit = T.quit; const err = console.error, seen = []; console.error = (...a) => seen.push(a.join(' ')); process.emit('uncaughtException', new Error('stray')); process.emit('uncaughtException', undefined); process.emit('uncaughtException', { message: 'x' }); console.error = err; out.stray = seen.length;
+    T.swap(app, 'quit', () => { T.quit = true; }); await T.ask('app:quit'); out.quit = T.quit; const err = console.error, seen = []; console.error = (...a) => seen.push(a.join(' ')); process.emit('uncaughtException', new Error('stray')); process.emit('uncaughtException', undefined); process.emit('uncaughtException', { message: 'x' }); console.error = err; out.stray = seen.filter((x) => !x.startsWith('ERROR IN THE MAIN PROCESS')).length; // (hidden.js writes every one down, too)
     const w = BrowserWindow.getAllWindows()[0]; T.set(w, 'isMinimized', () => true); T.swap(w, 'restore', () => { T.up = (T.up || 0) + 1; }); app.emit('second-instance'); await T.ask('find:action', { type: 'goto' }); await T.ask('find:action', { type: 'view' }); out.up = T.up; T.back(); T.set(w, 'isDestroyed', () => true); app.emit('second-instance'); out.gone = await T.ask('find:action', {}); T.back();
     T.swap(BrowserWindow, 'fromWebContents', () => null); out.fit = await T.ask('win:fit', { w: 1, h: 1 }); T.back(); for (let i = 0; i < 2; i++) app.emit('activate'); w.webContents.emit('console-message', {}, 0, 'm', 1, 's'); w.webContents.emit('context-menu', {}, { isEditable: false, selectionText: '' }); return out;
   });

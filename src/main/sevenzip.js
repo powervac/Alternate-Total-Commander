@@ -54,6 +54,19 @@ const leftOut = (code, err) => {
   return lines.slice(Math.max(0, at)).filter((l) => l && !/^\d+%|^-+$|^Scan WARNINGS|^WARNINGS for files/i.test(l)).slice(0, 6).join(' ') || 'some files could not be read';
 };
 
+/** Windows takes no command line over 32767 characters (spawn ENAMETOOLONG): many names go into a list file instead.
+ *  work(opts, rest): opts = the switches before "--", rest = the names after the archive. The names are in quotes: 7za cuts the spaces at the ends of a line. */
+const MAX_NAMES = 8000;
+async function withNames(names, work) {
+  if (names.reduce((n, x) => n + x.length + 3, 0) <= MAX_NAMES || names.some((x) => /[\r\n]/.test(x))) return work([], names);
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'commander-list-'));
+  try {
+    const file = path.join(dir, 'names.txt');
+    await fsp.writeFile(file, names.map((x) => (x.includes('"') ? x : '"' + x + '"')).join('\n'));
+    return await work(['-scsUTF-8', '-i@' + file], []);
+  } finally { await fsp.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
 function run(args, cwd) {
   return new Promise((resolve, reject) => {
     if (global.devlog) global.devlog('7za', `${bin} ${args.map((a) => (/^-p/.test(a) ? '-p***' : a)).join(' ')}`);
@@ -206,15 +219,17 @@ async function extractRar(archive, paths, destDir, cancelled, skip) {
   for (const f of files) { void f; if (cancelled && cancelled()) break; } // the files are written to destDir while the generator runs
 }
 
-async function extract(archive, paths, destDir) {
-  if (isRar(archive)) return extractRar(archive, paths, destDir);
-  if (lzh.isLzh(archive)) return lzh.extract(archive, paths, destDir);
+/** take the given names out. onPct(0..100), hold.kill() to stop, cancelled() = stopped before 7za was started */
+async function extract(archive, paths, destDir, { onPct, hold, cancelled } = {}) {
+  if (isRar(archive)) return extractRar(archive, paths, destDir, cancelled);
+  if (lzh.isLzh(archive)) return lzh.extract(archive, paths, destDir, { onPct, cancelled });
+  const go = (work) => withNames(paths, (opts, rest) => { if (cancelled && cancelled()) throw new Error('cancelled'); return work(opts, rest); });
   await fsp.mkdir(destDir, { recursive: true });
   if (TAR.test(archive)) paths = paths.flatMap((x) => [x, './' + x]); // see list()
-  if (WRAPPED.test(archive)) { await pipeTwo(archive, ['x', '-y', '-spd', '-si', '-ttar', '-o' + destDir, '--', ...paths]); return; }
+  if (WRAPPED.test(archive)) { await go((opts, rest) => pipeTwo(archive, ['x', '-y', '-spd', '-si', '-ttar', '-o' + destDir, ...opts, '--', ...rest], onPct, hold)); return; }
   // a single compressed file has no inner names: it is unpacked whole
-  if (SINGLE.test(archive)) { await run(['x', '-y', '-spd', pwArg(archive), '-o' + destDir, '--', archive]); return; }
-  await run(['x', '-y', '-spd', pwArg(archive), '-o' + destDir, '--', archive, ...paths]);
+  if (SINGLE.test(archive)) { await runProgress(['x', '-y', '-spd', pwArg(archive), '-o' + destDir, '--', archive], undefined, onPct, hold); return; }
+  await go((opts, rest) => runProgress(['x', '-y', '-spd', pwArg(archive), '-o' + destDir, ...opts, '--', archive, ...rest], undefined, onPct, hold));
 }
 
 /** 7za with the percent of the work reported: onPct(0..100); kill() stops it. -> promise */
@@ -266,7 +281,7 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
     if (kind === '7z' || kind === 'tar' || kind === 'zip') {
       // password: 7z gets AES-256 and encrypted file names (-mhe), zip gets AES-256 (the old ZipCrypto is weak)
       const enc = !password ? [] : kind === '7z' ? ['-p' + password, '-mhe=on'] : ['-p' + password, '-mem=AES256'];
-      warning = await runProgress(['a', '-t' + type[kind], '-y', '-spd', ...(kind === '7z' || kind === 'zip' ? [mx] : []), ...enc, tmp, '--', ...names], cwd, onPct, hold);
+      warning = await withNames(names, (opts, rest) => runProgress(['a', '-t' + type[kind], '-y', '-spd', ...(kind === '7z' || kind === 'zip' ? [mx] : []), ...enc, ...opts, tmp, '--', ...rest], cwd, onPct, hold));
     } else if (kind === 'gz' || kind === 'bz2' || kind === 'xz') {
       if (names.length !== 1) throw new Error('A .' + kind + ' holds one file: select one file (or pack several into a .tar.' + kind + ').');
       warning = await runProgress(['a', '-t' + type[kind], '-y', mx, tmp, '--', names[0]], cwd, onPct, hold);
@@ -275,8 +290,8 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
       const wrap = { tgz: 'gzip', tbz2: 'bzip2', txz: 'xz' }[kind];
       if (!wrap) throw new Error('Unknown archive type ' + kind);
       const tarName = path.basename(archive).replace(/\.(tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i, '') + '.tar';
-      await new Promise((resolve, reject) => {
-        const p1 = spawn(bin, ['a', '-ttar', '-so', '-bsp2', '-bso0', '-spd', 'x.tar', '--', ...names], { cwd, windowsHide: true });
+      await withNames(names, (opts, rest) => new Promise((resolve, reject) => {
+        const p1 = spawn(bin, ['a', '-ttar', '-so', '-bsp2', '-bso0', '-spd', ...opts, 'x.tar', '--', ...rest], { cwd, windowsHide: true });
         const p2 = spawn(bin, ['a', '-t' + wrap, '-y', mx, '-bso0', '-bsp0', '-si' + tarName, tmp], { windowsHide: true });
         let e1 = '', e2 = '', buf = '', done1 = null, done2 = null, failure = null;
         if (hold) hold.kill = () => { try { p1.kill(); } catch { /* gone */ } try { p2.kill(); } catch { /* gone */ } };
@@ -298,7 +313,7 @@ async function pack(kind, cwd, names, archive, { onPct, hold, password, level } 
         p2.on('error', reject);
         p1.on('close', (c) => { done1 = exitCode(c); finish(); });
         p2.on('close', (c) => { done2 = exitCode(c); p1.stdout.resume(); finish(); }); // (resume: see pipeTwo)
-      });
+      }));
     }
     await fsp.rename(tmp, archive);
     return warning;

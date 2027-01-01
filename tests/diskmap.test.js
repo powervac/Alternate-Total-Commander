@@ -140,3 +140,20 @@ it('the process answers', async () => {
     assert.ok((await ask({ cmd: 'nothing' })).error);
   } finally { c.kill(); }
 });
+
+it('an .asar file is not kept open by the process of the map: another program can delete it', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { fork } = require('node:child_process');
+  let exe = ''; try { exe = require('electron'); } catch { /* not installed */ }
+  const sample = exe && path.join(path.dirname(exe), 'resources', 'default_app.asar');
+  if (!sample || !fs.existsSync(sample)) return t.skip('no Electron here');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diskmap-asar-')); const file = path.join(dir, 'app.asar'); fs.copyFileSync(sample, file);
+  const p = fork(path.join(__dirname, '..', 'src', 'main', 'diskmap-proc.js'), [], { execPath: exe, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  let n = 0; const ask = (m) => new Promise((ok) => { const id = ++n; const on = (a) => { if (a.n === id) { p.off('message', on); ok(a); } }; p.on('message', on); p.send({ n: id, ...m }); });
+  try {
+    await ask({ cmd: 'start', roots: [dir] });
+    let info = null; for (let i = 0; i < 100 && !info; i++) { await new Promise((ok) => setTimeout(ok, 50)); info = (await ask({ cmd: 'info', node: 2 })).info; }
+    assert.ok(info, 'the file was read');
+    fs.unlinkSync(file);
+    assert.equal(fs.existsSync(file), false);
+  } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

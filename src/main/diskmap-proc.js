@@ -1,5 +1,6 @@
 'use strict';
 // The process of the Disk Usage Map: { n, cmd, ... } in, { n, ...answer } out (diskmapwin.js asks).
+process.noAsar = true; // an .asar is a file like any other here: Electron would open it as a folder and keep it open, so that nobody could delete it
 const fs = require('fs');
 const { DiskMap } = require('./diskmap');
 

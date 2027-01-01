@@ -1790,6 +1790,7 @@ ipcMain.handle('catalog:build', nasWrap(async (e, { jobId, id, key, name, root }
 const nasToken = require('crypto').randomBytes(16).toString('hex');
 let nasProxy = null;
 let nasProxyPort = 0;
+const nasFailed = new Map(); // what a server said instead of a file: ffmpeg itself only tells "5XX Server Error"
 const MIME = {
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', ogv: 'video/ogg', avi: 'video/x-msvideo',
   mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/ogg',
@@ -1800,6 +1801,8 @@ function ensureNasProxy() {
   return new Promise((resolve) => {
     if (nasProxy) return resolve(nasProxyPort);
     nasProxy = require('http').createServer(async (req, res) => {
+      let gone = false, asked = '';
+      res.on('close', () => { gone = true; });
       try {
         const u = new URL(req.url, 'http://x');
         const parts = u.pathname.split('/');
@@ -1811,22 +1814,26 @@ function ensureNasProxy() {
           res.writeHead(200, { 'Content-Type': prep.audioOnly ? 'audio/flac' : prep.info.hasVideo ? 'video/mp4' : 'audio/mp4', 'Cache-Control': 'no-store' });
           child.stdout.pipe(res);
           child.stderr.on('data', () => {});
-          res.on('close', () => child.kill());
+          res.on('close', () => transcode.stop(child));
           return;
         }
         if (parts[1] !== nasToken || parts[2] !== 'nas') { res.writeHead(403); return res.end(); }
         const c = nasSessions.get(decodeURIComponent(parts[3] || ''));
         const rp = u.searchParams.get('p');
         if (!c || !rp) { res.writeHead(404); return res.end(); }
+        asked = parts[3] + u.searchParams;
         const up = await c.openDownload(rp, req.headers.range);
+        nasFailed.delete(asked);
+        if (gone) return up.destroy(); // the player went away while the server was still asked: the connection must not stay open (an FTP server allows only a few)
         const h = { 'Content-Type': MIME[rp.split('.').pop().toLowerCase()] || 'application/octet-stream', 'Accept-Ranges': 'bytes' };
         for (const k of ['content-length', 'content-range']) if (up.headers[k]) h[k] = up.headers[k];
         res.writeHead(up.statusCode === 206 || up.statusCode === 416 ? up.statusCode : 200, h); // 416: a range behind the end of the file
         up.pipe(res);
         res.on('close', () => up.destroy());
       } catch (err) {
+        if (asked) nasFailed.set(asked, errorText(err));
         if (!res.headersSent) res.writeHead(502);
-        res.end(String(err.message));
+        res.end(errorText(err));
       }
     });
     nasProxy.listen(0, '127.0.0.1', () => {
@@ -1837,7 +1844,11 @@ function ensureNasProxy() {
 }
 /** probe a media source (local path or http URL) and register it for conversion; returns the base URL of the converted stream */
 ipcMain.handle('media:prepare', nasWrap(async (_e, { kind, value, audioOnly }) => {
-  const info = await transcode.probe(value);
+  const info = await transcode.probe(value).catch((e) => {
+    let why;
+    try { const u = new URL(value), parts = u.pathname.split('/'); if (parts[1] === nasToken && parts[2] === 'nas') why = nasFailed.get(parts[3] + u.searchParams); } catch { /* a file of this computer */ }
+    throw why ? new Error('The server did not give the file: ' + why) : e;
+  });
   const id = require('crypto').randomBytes(8).toString('hex');
   tcPreps.set(id, { input: value, info, audioOnly: !!audioOnly });
   if (tcPreps.size > 50) tcPreps.delete(tcPreps.keys().next().value);

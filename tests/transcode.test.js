@@ -50,6 +50,15 @@ describe('conversion for the player', { skip: !have && 'no ffmpeg' }, () => {
     tc.killAll();
     await end;
   });
+  it('ffmpeg ends also when nobody reads its output any more', async () => {
+    make('-f', 'lavfi', '-i', 'testsrc=duration=20:size=640x480:rate=25', '-c:v', 'mpeg4', '-q:v', '2', f('long.avi'));
+    const p = tc.start(f('long.avi'), await tc.probe(f('long.avi')), 0);
+    await new Promise((r) => p.stdout.once('readable', r)); // (read no further: the pipe fills up)
+    await new Promise((r) => setTimeout(r, 1500));
+    const end = new Promise((r) => p.on('exit', (_c, sig) => r(sig)));
+    tc.stop(p);
+    assert.equal(await Promise.race([end, new Promise((r) => setTimeout(r, 3000, 'still running'))]), 'SIGKILL');
+  });
 });
 
 describe('without ffmpeg', () => {

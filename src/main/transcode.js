@@ -14,6 +14,8 @@ try {
 }
 
 const children = new Set();
+/** ends ffmpeg for sure: asked kindly (SIGTERM) it first wants to write its output, and waits for ever when nobody reads that any more */
+const stop = (child) => child.kill('SIGKILL');
 const available = () => !!ffmpegPath && fs.existsSync(ffmpegPath);
 
 /** run `ffmpeg -i input` and read the stream information it prints on stderr */
@@ -23,8 +25,8 @@ function probe(input) {
     const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', input], { windowsHide: true });
     children.add(child);
     let err = '';
-    const timer = setTimeout(() => child.kill(), 25000);
-    child.stderr.on('data', (d) => { err += d.toString('utf8'); if (err.length > 200000) child.kill(); });
+    const timer = setTimeout(() => stop(child), 25000);
+    child.stderr.on('data', (d) => { err += d.toString('utf8'); if (err.length > 200000) stop(child); });
     child.on('error', (e) => { clearTimeout(timer); children.delete(child); reject(e); });
     child.on('close', () => {
       clearTimeout(timer);
@@ -100,9 +102,9 @@ function start(input, info, startSec, audioOnly) {
 
 function killAll() {
   for (const c of children) {
-    try { c.kill(); } catch { /* already gone */ }
+    try { stop(c); } catch { /* already gone */ }
   }
   children.clear();
 }
 
-module.exports = { available, probe, start, killAll, buildArgs };
+module.exports = { available, probe, start, stop, killAll, buildArgs };

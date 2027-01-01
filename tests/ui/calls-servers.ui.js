@@ -183,6 +183,27 @@ test('sound and video that the page cannot play are converted', async (t) => {
   assert.ok((await c.call('mediaPrepare', { kind: 'file', value: path.join(d, 'none') })).error);
 });
 
+test('a player that goes away leaves no FTP connection open, and the refusal of a server is told', async () => {
+  fs.writeFileSync(path.join(ftp.root, 'v.wmv'), Buffer.alloc(30e6));
+  const r = await c.call('ftpConnect', { id: 'ftpv', host: '127.0.0.1', port: ftp.port, user: 'test', pass: 'secret', security: 'none' });
+  assert.ok(!r.error, r.error);
+  const { url } = await c.call('nasStreamUrl', { id: 'ftpv', path: '/v.wmv' });
+  const open = () => ftp.connects - ftp.disconnects, before = open(), made = ftp.connects;
+  for (let i = 0; i < 5; i++) { // the player leaves while the login still runs
+    const q = require('http').get(url); q.on('error', () => {});
+    q.on('finish', () => setTimeout(() => q.destroy(), 1));
+    await until('asked', () => ftp.connects > made + i);
+  }
+  await until('the file is asked', () => ftp.commands.filter((x) => /^RETR/.test(x)).length >= 5 || open() === before);
+  await new Promise((r2) => setTimeout(r2, 1000));
+  await same(open, before, 'every connection is closed again');
+  const { users } = ftp; ftp.users = {}; // now the server refuses the login
+  try {
+    assert.match((await c.call('mediaPrepare', { kind: 'url', value: url })).error, /did not give the file: .*(530|login|password)/i);
+  } finally { ftp.users = users; }
+  await c.call('nasDisconnect', { id: 'ftpv' });
+});
+
 test('the file database of a server', async () => {
   const key = 'nas:1', info = () => c.call('catalogInfo', { key });
   assert.strictEqual((await info()).info, null);

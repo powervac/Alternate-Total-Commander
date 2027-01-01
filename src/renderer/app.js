@@ -1242,6 +1242,12 @@ function openDrivePicker(p) {
       el.innerHTML = `${driveIcon(d)}<span class="dl">${esc(d.label)}</span><span class="dn">${esc(name)}</span>`;
     }
     for (const ph of shows('main', 'all') ? phones : []) sign('', '', ph.name, { phone: ph }, menuIcon('phone'));
+    // the paired Local Network Drives are disks here, too: name and address of the other computer
+    const shared = (typeof nasLoad === 'function' ? nasLoad() : []).filter((c) => c.type === 'lnd');
+    for (const c of shows('main', 'all') ? shared : []) {
+      const note = typeof autoNote === 'function' && c.auto ? autoNote(c.id) : '';
+      sign('', '', `${c.name}   ${String(c.url || '').replace(/:\d+$/, '')}${note ? '   \u26a0 ' + note : ''}`, { lnd: c }, driveIcon({ net: true }));
+    }
     const sep = () => { const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s); };
     const docs = places.find((x) => /^documents$/i.test(x.label));
     if (view === 'main') sign('', '+', 'Computer (drive overview)', { sub: 'computer' }, menuIcon('computer'));
@@ -1260,12 +1266,12 @@ function openDrivePicker(p) {
       }
     }
     // connections that are open right now: back to them without logging in again
-    const live = shows('network', 'all') && typeof liveConns !== 'undefined' ? [...liveConns.values()] : [];
+    const live = shows('network', 'all') && typeof liveConns !== 'undefined' ? [...liveConns.values()].filter((l) => view !== 'all' || !shared.some((c) => c.id === l.id)) : [];
     if (live.length) {
       sep();
       for (const l of live) add('', `${REM_ICON[l.type] || '\u2601'}  ${l.name}${l.who ? '   ' + l.who : ''}   (connected)`, { live: l }); // with the account / user it signed in as
     }
-    const conns = (shows('network', 'all') && typeof nasLoad === 'function' ? nasLoad() : []).filter((c) => !(typeof liveConns !== 'undefined' && liveConns.has(c.id)));
+    const conns = (shows('network', 'all') && typeof nasLoad === 'function' ? nasLoad() : []).filter((c) => !(typeof liveConns !== 'undefined' && liveConns.has(c.id)) && !(view === 'all' && c.type === 'lnd'));
     if (conns.length) {
       sep();
       for (const c of conns) add('', `${c.auto && typeof autoNote === 'function' && autoNote(c.id) ? '\u26a0 ' + autoNote(c.id) + '  |  ' : ''}${REC_ICON[c.type] || REC_ICON.nas}  ${c.name || c.url}   ${c.account || c.user || (c.url ? nasDefaultName(c.url) : remTitle(RECORD_REM[c.type] || 'nas'))}`, { conn: c });
@@ -1275,11 +1281,13 @@ function openDrivePicker(p) {
       sign('', '+', 'Synology NAS...', { connect: true }, '<span class="di"></span>'); // nothing saved yet (the other kinds: menu Net)
     }
     const cur = driveFor(p.realDir());
-    let i = keepPath ? rows.findIndex((x) => (x.drive ? x.drive.path : x.phone && x.phone.id) === keepPath) : rows.findIndex((x) => (p.rem && p.rem.type === 'phone' ? x.phone && 'phone:' + x.phone.id === p.rem.id : x.drive === cur));
+    const here = (x) => (p.rem && p.rem.type === 'phone' ? x.phone && 'phone:' + x.phone.id === p.rem.id : p.rem && p.rem.type === 'lnd' ? x.lnd && x.lnd.id === p.rem.id : x.drive === cur);
+    let i = rows.findIndex(keepPath ? (x) => rowId(x) === keepPath : here);
     mark(i < 0 ? 0 : i);
   }
 
-  const chosen = () => { const x = rows[sel]; return x && x.drive ? x.drive.path : x && x.phone ? x.phone.id : null; };
+  const rowId = (x) => (!x ? null : x.drive ? x.drive.path : x.phone ? x.phone.id : x.lnd ? x.lnd.id : null);
+  const chosen = () => rowId(rows[sel]);
   const close = () => {
     isOpen = false;
     document.removeEventListener('keydown', onKey, true);
@@ -1301,6 +1309,7 @@ function openDrivePicker(p) {
     p.focus();
     if (x.drive) switchDrive(p, x.drive);
     else if (x.phone) openPhone(p, x.phone);
+    else if (x.lnd) { const l = liveConns.get(x.lnd.id); if (l) openLive(p, l); else openConnections(x.lnd.id); }
     else if (x.place) p.load(x.place.path);
     else if (x.live) openLive(p, x.live);
     else if (x.fav) favOpen(p, x.fav);

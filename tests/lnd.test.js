@@ -213,3 +213,84 @@ test('the search finds a computer by its address', async () => {
     assert.ok(list[0].drives.length > 5 && list[0].drives.length < 60); // as many as one packet holds
   } finally { b.stop(); }
 });
+
+/** a computer of its own for one test (other ports, so that the ones above do not answer) */
+const solo = (name, tcp, udp, more = {}) => new Lnd({ ...host.o, file: path.join(TMP, 'solo', name + '.json'), name, tcp, udp, ...more });
+
+test('sharing: only a folder that exists, the name of the folder when none is given, a change keeps the paired computers', async () => {
+  let writes = 0;
+  const h = solo('set', 48980, 48979, { seal: (t) => { writes++; return Buffer.from(t).toString('base64'); } });
+  try {
+    await h.start(); // nothing was ever shared: no file, no key, no server
+    assert.strictEqual(fs.existsSync(h.o.file), false);
+    assert.deepStrictEqual([h.host, writes], [null, 0]);
+    for (const bad of ['', 'sub', path.join(TMP, 'not there'), path.join(share, 'a.txt')]) await assert.rejects(h.set({ path: bad }), /Choose a folder/, bad);
+    assert.strictEqual(h.host, null);
+    const k = await h.set({ name: '  ', path: secret, mode: 'everything' });
+    h.load().drives[0].peers.push({ fp: 'f'.repeat(64), name: 'Ann' });
+    assert.strictEqual(await h.set({ id: k, name: 'Other', path: share, mode: 'rw' }), k);
+    const i = h.info();
+    assert.deepStrictEqual(i.drives.map(({ name, path: p, mode, there, using, peers }) => [name, p, mode, there, using, peers.length]), [['Other', share, 'rw', true, 0, 1]]);
+    assert.ok(i.port > 0);
+    await h.removePeer(k, 'f'.repeat(64));
+    assert.deepStrictEqual(h.info().drives[0].peers, []);
+  } finally { h.stop(); }
+  assert.strictEqual(solo('set', 1, 2).load().drives[0].name, 'Other'); // it is in the file
+  assert.strictEqual(h.info().port, 0);
+});
+
+test('without a name and an access the folder gives the name and is read only', async () => {
+  const h = solo('plain', 48978, 48977);
+  try { await h.set({ path: secret }); assert.deepStrictEqual([h.info().drives[0].name, h.info().drives[0].mode], ['secret', 'ro']); } finally { h.stop(); }
+});
+
+test('a broken state file, or the key of another user: a new key, the folders that can be read stay', () => {
+  const h = solo('broken', 1, 2);
+  fs.mkdirSync(path.dirname(h.o.file), { recursive: true });
+  fs.writeFileSync(h.o.file, '{ "drives": [');
+  assert.deepStrictEqual(h.load().drives, []);
+  assert.match(h.fp, /^[0-9a-f]{64}$/);
+  fs.writeFileSync(h.o.file, JSON.stringify({ key: 'x', drives: [null, { id: '1' }, { id: '2', path: share, name: 'D', mode: 'odd', peers: 5 }] }));
+  const other2 = solo('broken', 1, 2, { unseal: () => { throw new Error('not yours'); } });
+  assert.deepStrictEqual(other2.load().drives, [{ id: '2', path: share, name: 'D', mode: 'ro', peers: [] }]);
+  assert.notStrictEqual(other2.fp, h.fp);
+});
+
+test('a key that ssh2 made wrong (one of 256) is not kept', () => {
+  const { utils } = require('ssh2'), real = utils.generateKeyPairSync;
+  let made = 0;
+  utils.generateKeyPairSync = (...a) => { const k = real(...a); return made++ < 2 ? { ...k, private: k.private.replace(/\n[^\n]{20}/, '\n' + 'A'.repeat(20)) } : k; };
+  try {
+    const h = solo('key', 1, 2);
+    h.load();
+    assert.ok(made >= 3);
+    assert.ok(!(utils.parseKey(h.load().key) instanceof Error));
+    assert.strictEqual(solo('key', 1, 2).load().key, h.load().key); // and it is the one in the file
+  } finally { utils.generateKeyPairSync = real; }
+});
+
+test('search by address: what is wrong is told', async () => {
+  const h = solo('find', 1, 48976);
+  await assert.rejects(h.find('a b'), /Enter an address/);
+  await assert.rejects(h.find('http://192.168.1.5'), /Enter an address/);
+  await assert.rejects(h.find('8.8.8.8'), /not in the local network/);
+  await assert.rejects(h.find('127.0.0.1'), /does not answer at 127\.0\.0\.1/);
+});
+
+test('the other computer has a new address: it is found by its key and opened there', async () => {
+  const real = os.networkInterfaces;
+  os.networkInterfaces = () => ({ lo: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.255.255.255', internal: false }] }); // the question stays on this computer
+  const h = solo('moved', 48974, 48975), p = solo('guest', 1, 48975);
+  let fsOf;
+  try {
+    const k = await h.set({ name: 'Moved', path: share, mode: 'ro' });
+    p.load();
+    h.load().drives[0].peers.push({ fp: p.fp, name: 'guest' });
+    const r = await p.connect({ host: '127.0.0.1', port: 9, fp: h.fp, drive: k, onClose() {} });
+    fsOf = r.fs;
+    assert.deepStrictEqual([r.host, r.port], ['127.0.0.1', h.host.port]);
+    assert.ok((await fsOf.list('/')).some((x) => x.name === 'a.txt'));
+    await assert.rejects(p.connect({ host: '127.0.0.1', port: 9, fp: 'b'.repeat(64), drive: k, onClose() {} }), (e) => e.code !== 'LND_UNPAIRED'); // nobody has this key
+    await assert.rejects(p.connect({ host: '127.0.0.1', port: 9, fp: 'short', drive: k, onClose() {} }), (e) => e.code === 'LND_UNPAIRED');
+  } finally { os.networkInterfaces = real; if (fsOf) fsOf.logout(); h.stop(); }
+});

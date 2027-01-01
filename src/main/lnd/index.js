@@ -37,7 +37,11 @@ class Lnd {
     try { if (j && j.key) s.key = this.o.unseal(j.key); } catch { /* it belongs to another computer or user */ }
     if (utils.parseKey(s.key) instanceof Error) s.key = '';
     this.state = s;
-    if (!s.key) { s.key = utils.generateKeyPairSync('ed25519').private; this.save(); }
+    if (!s.key) {
+      // ssh2 drops a zero byte at the start of the public key: one key of 256 cannot be read, so another one is made
+      for (let i = 0; i < 20 && utils.parseKey(s.key) instanceof Error; i++) s.key = utils.generateKeyPairSync('ed25519').private;
+      this.save();
+    }
     this.fp = pair.fpOf(utils.parseKey(s.key).getPublicSSH());
     return s;
   }

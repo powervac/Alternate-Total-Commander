@@ -54,13 +54,14 @@ test('a folder is shared, found, paired and used', async () => {
   await b.to('from-ann.txt');
   await b.closes(await b.opens('F5'), 'Enter');
   await same(() => fs.existsSync(path.join(b.right, 'from-ann.txt')) && fs.readFileSync(path.join(b.right, 'from-ann.txt'), 'utf8'), 'hello Bob', 'to Bob');
+  await until('the panel shows it', async () => (await b.names(1)).includes('from-ann.txt')); // (while it is read again the cursor is not to be moved)
   await b.keys('Tab');
   await b.to('from-bob.txt');
   await b.closes(await b.opens('F5'), 'Enter');
   await same(() => fs.existsSync(path.join(share, 'from-bob.txt')) && fs.readFileSync(path.join(share, 'from-bob.txt'), 'utf8'), 'hello Ann', 'to Ann');
   // delete: to the Trash of Ann
   await b.keys('Tab');
-  await until('in the panel', async () => (await b.names(0)).includes('[old]'));
+  await until('in the panel', async () => (await b.names(0)).includes('from-bob.txt')); // (it was read again after the copy)
   await b.to('[old]');
   const q = await b.opens('F8');
   assert.match(await q.locator('.dlg').textContent(), /to the Trash of the other computer/);
@@ -72,8 +73,23 @@ test('a folder is shared, found, paired and used', async () => {
 test('the drive opens again without a question; a removed computer loses it', async () => {
   await b.win.evaluate(() => nasDisconnect(panels[0]));
   await until('left', () => b.win.evaluate(() => !panels[0].rem));
-  await b.win.evaluate(() => { openConnections(nasLoad().find((c) => c.type === 'lnd').id); });
+  // it is one of the disks in the drive list, once; the cursor stands on it while the panel shows it
+  const line = b.win.locator('.drivemenu .it', { hasText: 'Common' });
+  await b.win.locator('.panel .drive').first().click();
+  await line.first().waitFor();
+  assert.strictEqual(await line.count(), 1);
+  assert.match(await line.textContent(), /Common\s+127\.0\.0\.1$/);
+  await shot(b.win, 'drives');
+  await line.click();
   await until('open again', async () => (await b.names(0)).includes('from-ann.txt'));
+  await b.win.evaluate(() => panels[0].load(api.home));
+  await until('a disk of this computer', () => b.win.evaluate(() => !panels[0].rem));
+  await b.win.locator('.panel .drive').first().click();
+  await line.click(); // the connection is still open
+  await until('back in it', async () => (await b.names(0)).includes('from-ann.txt'));
+  await b.win.locator('.panel .drive').first().click();
+  await until('the cursor is on it', async () => /Common/.test(await b.win.locator('.drivemenu .it.on').textContent()));
+  await b.win.keyboard.press('Escape');
   assert.strictEqual((await asked(b)).length, 1);
   const d = await a.opens(() => a.menu('Net', 'Create Local Network Drive...'));
   await d.locator('.l-peer button').click();
@@ -83,4 +99,69 @@ test('the drive opens again without a question; a removed computer loses it', as
   await until('nothing is shared', async () => (await d.locator('.nas-item').count()) === 0);
   await a.closes(d, 'Escape');
   assert.ok(fs.existsSync(path.join(a.left, 'share', 'from-ann.txt')), 'the files stay');
+});
+
+const drives = async (c) => { await c.win.locator('#p0 .drive').click(); await c.win.locator('.drivemenu .it').first().waitFor(); return c.win.locator('.drivemenu .it').allTextContents(); };
+
+test('a drive that is not shared any more: the connection window says so, Forget takes it out of the drive list', async () => {
+  assert.ok((await drives(b)).some((x) => /Common/.test(x)));
+  const w = await b.opens(() => b.win.locator('.drivemenu .it', { hasText: 'Common' }).click());
+  await until('the reason', async () => (await w.locator('.nas-status.bad').count()) === 1 && (await w.locator('.nas-status').textContent()).length > 5);
+  await w.locator('.nas-item', { hasText: 'Common' }).click();
+  await w.locator('.l-forget').click();
+  await until('forgotten', async () => (await w.locator('.nas-item', { hasText: 'Common' }).count()) === 0);
+  await b.closes(w, 'Escape');
+  assert.ok(!(await drives(b)).some((x) => /Common/.test(x)));
+  await b.keys('Escape');
+});
+
+test('read only: the files open, nothing is changed; the box for the automatic connection is kept', async () => {
+  const share = a.dir({ 'look.txt': 'look' });
+  const d = await a.opens(() => a.menu('Net', 'Create Local Network Drive...'));
+  await d.locator('.l-path').fill(share);
+  await d.locator('.l-name').fill('Only look');
+  await d.locator('.l-save').click();
+  await until('it is shared', async () => (await d.locator('.nas-item').allTextContents()).includes('Only look'));
+  await a.closes(d, 'Escape');
+  await b.files({}, {});
+  const w = await b.opens(() => b.menu('Net', 'Connect to Local Network Drive...'));
+  await w.locator('.l-addr').fill('127.0.0.1');
+  await w.locator('.l-find').click();
+  const row = w.locator('.nas-item', { hasText: 'Only look' });
+  await row.first().waitFor();
+  assert.match(await row.first().textContent(), /Read only/);
+  await row.first().click();
+  await w.locator('.l-auto').check();
+  await b.closes(w, () => w.locator('.l-go').click());
+  await until('the files', async () => (await b.names(0)).includes('look.txt'));
+  const rec = await b.win.evaluate(() => nasLoad().filter((c) => c.type === 'lnd').map(({ name, auto }) => ({ name, auto })));
+  assert.deepStrictEqual(rec, [{ name: 'Only look', auto: true }]);
+  const q = await b.opens('F7');
+  await q.locator('input').first().fill('new');
+  await b.closes(q, 'Enter');
+  await b.told(/read.?only/i);
+  assert.deepStrictEqual(fs.readdirSync(share), ['look.txt']);
+});
+
+test('the pairing is cancelled: no files and nothing in the drive list', async () => {
+  const share = a.dir({ 'no.txt': 'no' });
+  const d = await a.opens(() => a.menu('Net', 'Create Local Network Drive...'));
+  await d.locator('.l-new').click();
+  await d.locator('.l-path').fill(share);
+  await d.locator('.l-name').fill('Refused');
+  await d.locator('.l-save').click();
+  await until('it is shared', async () => (await d.locator('.nas-item').allTextContents()).includes('Refused'));
+  await answers(a, 1);
+  await answers(b, 1);
+  const w = await b.opens(() => b.menu('Net', 'Connect to Local Network Drive...'));
+  await w.locator('.l-addr').fill('127.0.0.1');
+  await w.locator('.l-find').click();
+  await w.locator('.nas-item', { hasText: 'Refused' }).first().click();
+  await w.locator('.l-go').click();
+  await until('an answer', async () => (await w.locator('.nas-status.bad').count()) === 1);
+  await b.closes(w, 'Escape');
+  await until('nobody is paired', async () => /None yet/.test(await d.locator('.l-peers').textContent()));
+  await a.closes(d, 'Escape');
+  assert.ok(!(await drives(b)).some((x) => /Refused/.test(x)));
+  await b.keys('Escape');
 });

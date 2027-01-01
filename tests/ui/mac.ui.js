@@ -33,3 +33,19 @@ test('Linux: names, the folder of the pictures, paths with large and small lette
   assert.deepStrictEqual(await get(() => [hotSame('/A', '/a'), hotSame('/a', '/a')]), [false, true]);
   const asked = await c.fake({ openFileDialog: '' }, async () => { const d = await c.opens(() => get(() => { favEdit(panels[0], -1); })); assert.match(await d.locator('body').innerText(), /\$HOME/); await d.locator('.fv-file').click(); await until('asked', () => c.app.evaluate(() => faked.asked.length > 0)); await c.closes(d, 'Escape'); }); assert.strictEqual(asked[0][1].defaultPath, '/usr/share/icons');
 }));
+
+test('Mac: a paired Local Network Drive is one line among the disks, not once more among the connections', () => start('darwin', async (c) => {
+  const before = await c.win.evaluate(() => { const old = nasLoad(); nasSave([...old, { id: 'lnd-t', type: 'lnd', name: 'Common', url: '192.168.1.5:48622', fp: 'a'.repeat(64), drive: 'd' }]); return old; });
+  const line = c.win.locator('.drivemenu .it', { hasText: 'Common' });
+  const look = async () => {
+    await c.win.evaluate(() => { openDrivePicker(panels[0]); });
+    await line.first().waitFor();
+    assert.strictEqual(await line.count(), 1);
+    assert.match(await line.textContent(), /Common\s+192\.168\.1\.5$/);
+    await c.keys('Escape');
+  };
+  await look();
+  await c.win.evaluate(() => { liveConns.set('lnd-t', { id: 'lnd-t', name: 'Common', type: 'lnd', home: '/', who: '' }); }); // the same while it is connected
+  await look();
+  await c.win.evaluate((old) => { liveConns.delete('lnd-t'); nasSave(old); }, before);
+}));

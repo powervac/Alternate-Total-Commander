@@ -189,9 +189,9 @@ async function openLndConnect(error = '') {
   async function go() {
     const r = rows[sel];
     if (!r || busy) return;
+    const auto = q('.l-auto').checked; // (setBusy draws the list again and sets the box to what is saved)
     setBusy(true);
     let rec = r.rec;
-    const auto = q('.l-auto').checked;
     try {
       if (!rec) {
         status('Confirm the pairing on both computers...');

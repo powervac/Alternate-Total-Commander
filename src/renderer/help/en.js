@@ -28,7 +28,7 @@ HELP_TEXT.en = {
       id: 'panels', t: 'Panels, tabs and navigation',
       h: `<h3>Folders and the drive list</h3>
 <p>The path of a panel is shown above its list; the line below the list shows the number and size of the selected and of all files. <kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd> open the drive list of the left / right panel. It contains: the local disks, mapped network drives (with the network path), the standard folders (Home, Desktop, Documents, Downloads ...), on Windows the installed <b>WSL</b> distributions, and below them your open and saved connections (NAS, SSH, FTP, WebDAV, Dropbox, Google Drive). On macOS the volumes under <code>/Volumes</code> (also network shares) are listed. A disk with a padlock is encrypted with BitLocker: a yellow one is locked, choose it and Windows asks for the password.</p>
-<p>On Windows the list is short, as in Total Commander: the disks, then <b>+ Computer</b> (the standard folders, WSL and your favorites), <b>* My Documents</b> and <b>\\ Network Neighborhood</b> (your connections to servers and clouds). The keys <kbd>+</kbd>, <kbd>*</kbd> and <kbd>\\</kbd> choose them, <kbd>Backspace</kbd> goes back.</p>
+<p>On Windows the list is short, as in Total Commander: the disks with the paired Local Network Drives, then <b>+ Computer</b> (the standard folders, WSL and your favorites), <b>* My Documents</b> and <b>\\ Network Neighborhood</b> (your connections to servers and clouds). The keys <kbd>+</kbd>, <kbd>*</kbd> and <kbd>\\</kbd> choose them, <kbd>Backspace</kbd> goes back.</p>
 <h3>History and going back</h3>
 <p><kbd>Alt+Left</kbd> and <kbd>Alt+Right</kbd> go back and forward in the history of the panel. <kbd>Ctrl+U</kbd> swaps the two panels; the Commands menu also has "Target=Source" which shows the same folder in the other panel.</p>
 <h3>Tabs</h3>
@@ -179,7 +179,7 @@ HELP_TEXT.en = {
 <p>Opens a folder of another computer directly in a panel, without a server or a password. Both computers need Commander and must be in the same local network.</p>
 <ul>
 <li><b>On the computer with the files:</b> <b>Net > Create Local Network Drive...</b>, choose the folder and <b>Read only</b> or <b>Full access</b>.</li>
-<li><b>On the other one:</b> <b>Net > Connect to Local Network Drive...</b>, choose the drive, <b>Pair and connect</b>. Both computers show a number: confirm on both only when it is the same. Later no question is asked.</li>
+<li><b>On the other one:</b> <b>Net > Connect to Local Network Drive...</b>, choose the drive, <b>Pair and connect</b>. Both computers show a number: confirm on both only when it is the same. Later no question is asked, and the drive stands among the disks in the drive list (<kbd>Alt+F1</kbd> / <kbd>Alt+F2</kbd>).</li>
 <li>The transfer is always encrypted. Deleted files go to the Trash of the computer that has the folder.</li>
 <li>The drive is there only while Commander runs on that computer. <b>Remove</b> takes the access from a paired computer.</li>
 <li>Not found? Enter the address by hand. Windows may ask about the firewall: allow private networks. On a Mac allow Commander in System Settings > Privacy & Security > Local Network.</li>

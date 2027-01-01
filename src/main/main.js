@@ -1656,6 +1656,37 @@ ipcMain.handle('nas:ping', nasWrap(async (_e, { id, path: p }) => {
   return { ok: true };
 }));
 
+// ---- torrents (torrent.js): a disk that can only be read; a film is played while it is fetched
+const torrents = require('./torrent');
+app.on('before-quit', () => torrents.shutdown());
+/** file = a .torrent on this computer, or magnet -> { id, name }. The same torrent again: what is open already, with everything that was fetched */
+ipcMain.handle('torrent:open', nasWrap(async (e, { jobId, file, magnet }) => {
+  const ctx = mkCtx(e, jobId);
+  const what = file ? await fsp.readFile(file) : (/btih:([0-9a-z]+)/i.exec(String(magnet)) || ['', String(magnet)])[1].toLowerCase();
+  const id = 'torrent:' + require('crypto').createHash('sha1').update(what).digest('hex');
+  if (nasSessions.has(id)) return { id, name: nasSessions.get(id).name };
+  const t = new torrents.Torrentfs();
+  jobs.set(jobId, ctx);
+  ctx.abort = () => { t.close().catch(() => {}); };
+  ctx.current = file || magnet;
+  ctx.tick(true);
+  try {
+    await t.connect({ id, file, magnet, dir: await ownTemp() });
+    if (ctx.cancel) throw new Error('cancelled');
+    nasSessions.set(id, t);
+    return { id, name: t.name };
+  } catch (err) {
+    await t.logout();
+    if (ctx.cancel) return { cancelled: true };
+    throw err;
+  } finally {
+    jobs.delete(jobId);
+  }
+}));
+ipcMain.handle('torrent:warm', nasWrap((_e, { id, path: p }) => nasGet(id).warm(p)));
+ipcMain.handle('torrent:cool', nasWrap((_e, { id }) => nasGet(id).cool()));
+ipcMain.handle('torrent:status', nasWrap((_e, { id, path: p }) => nasGet(id).status(p)));
+
 ipcMain.handle('nas:disconnect', nasWrap(async (_e, { id }) => {
   const c = nasSessions.get(id);
   nasSessions.delete(id);

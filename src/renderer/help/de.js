@@ -124,7 +124,10 @@ HELP_TEXT.de = {
 <h3>Chipmusik (ZX Spectrum, Atari ST, Amstrad)</h3>
 <p>Derselbe Player spielt Module für den Soundchip AY-3-8910 / YM2149: <b>PT3, PT2, PT1, STC, ST1, ST3, STP, SQT, ASC, PSC, PSM, FTC, GTR, AY, AYC, PSG, TSD, VTX und YM</b>. Der Chip wird emuliert; vor dem ersten Ton bereitet das Programm den ganzen Titel vor (etwa eine Sekunde für einige Minuten Musik, „rendering...“ im Titel), danach funktioniert das Spulen wie bei jeder anderen Datei. Der Titel stammt aus dem Modul.</p>
 <h3>Video</h3>
-<p><kbd>F3</kbd> oder <kbd>Enter</kbd> auf einem Video öffnet es in der Anzeige mit Spulen, auch von Servern und Clouds.</p>`,
+<p><kbd>F3</kbd> oder <kbd>Enter</kbd> auf einem Video öffnet es in der Anzeige mit Spulen, auch von Servern und Clouds.</p>
+<h3>Video aus Torrents</h3>
+<p><kbd>Enter</kbd> auf einer <b>.torrent</b>-Datei zeigt ihre Dateien wie einen Ordner; ein Magnet-Link wird mit <b>Netz &gt; Magnet-Link öffnen...</b> geöffnet. <kbd>F3</kbd> oder <kbd>Enter</kbd> auf einem Film spielt ihn ab, während er geladen wird, und man kann an jede Stelle springen; die Zeile über dem Bild zeigt, wie viel schon da ist und wie schnell es kommt. <kbd>F5</kbd> kopiert Dateien aus dem Torrent, lädt sie also herunter.</p>
+<p>Solange eine Datei abgespielt oder kopiert wird, nimmt Ihr Computer am Torrent teil: Die anderen sehen seine Internetadresse und bekommen von ihm schon geladene Teile (höchstens 256 KB pro Sekunde). Zwei Minuten nach dem letzten Lesen trennt er sich von ihnen. Was zum Abspielen geladen wurde, bleibt im temporären Ordner, bis Sie die Verbindung trennen oder das Programm schließen. Windows fragt vielleicht einmal, ob Commander das Netz benutzen darf. Öffnen Sie nur Torrents, die Sie herunterladen dürfen.</p>`,
     },
     {
       id: 'nas', t: 'Synology NAS',

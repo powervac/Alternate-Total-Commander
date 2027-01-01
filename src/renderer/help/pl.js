@@ -124,7 +124,10 @@ HELP_TEXT.pl = {
 <h3>Muzyka układów (ZX Spectrum, Atari ST, Amstrad)</h3>
 <p>Ten sam odtwarzacz gra moduły dla układu dźwiękowego AY-3-8910 / YM2149: <b>PT3, PT2, PT1, STC, ST1, ST3, STP, SQT, ASC, PSC, PSM, FTC, GTR, AY, AYC, PSG, TSD, VTX i YM</b>. Układ jest emulowany; przed pierwszym dźwiękiem program przygotowuje cały utwór (około sekundy na kilka minut muzyki, w tytule „rendering...”), po czym przewijanie działa jak dla każdego innego pliku. Tytuł pochodzi z modułu.</p>
 <h3>Wideo</h3>
-<p><kbd>F3</kbd> lub <kbd>Enter</kbd> na wideo otwiera je w podglądzie z przewijaniem, także z serwerów i chmur.</p>`,
+<p><kbd>F3</kbd> lub <kbd>Enter</kbd> na wideo otwiera je w podglądzie z przewijaniem, także z serwerów i chmur.</p>
+<h3>Wideo z torrentów</h3>
+<p><kbd>Enter</kbd> na pliku <b>.torrent</b> pokazuje jego pliki jak folder; link magnet otwiera się przez <b>Sieć &gt; Otwórz link magnet...</b> <kbd>F3</kbd> lub <kbd>Enter</kbd> na filmie odtwarza go podczas pobierania i można przejść w dowolne miejsce; wiersz nad obrazem pokazuje, ile już pobrano i jak szybko. <kbd>F5</kbd> kopiuje pliki z torrenta, czyli je pobiera.</p>
+<p>Gdy plik jest odtwarzany lub kopiowany, komputer bierze udział w torrencie: inni widzą jego adres internetowy i dostają od niego pobrane już części (najwyżej 256 KB na sekundę). Dwie minuty po ostatnim odczycie rozłącza się z nimi. To, co pobrano do odtwarzania, jest w folderze tymczasowym do rozłączenia lub zamknięcia programu. Windows może raz zapytać, czy Commander może używać sieci. Otwieraj tylko torrenty, które wolno Ci pobierać.</p>`,
     },
     {
       id: 'nas', t: 'Synology NAS',

@@ -1,0 +1,1 @@
+{ "name": "webrtc-polyfill", "version": "1.99.0", "description": "Commander plays torrents over TCP only: the real package brings a native library for every system", "license": "MIT", "type": "module", "exports": "./index.js" }

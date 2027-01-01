@@ -2883,9 +2883,10 @@ ipcMain.handle('update:install', async (e, { info }) => {
       return { ok: true };
     }
     if (process.platform === 'darwin') {
-      let cmd = (info && info.mac && info.mac.command) || 'curl -fsSL https://altcom.cc/install-mac.sh | bash';
+      const cmd = (info && info.mac && info.mac.command) || 'curl -fsSL https://altcom.cc/install-mac.sh | bash';
       if (!/^curl -fsSL https:\/\/[\w.\/-]+ \| bash$/.test(cmd)) return { error: 'Unexpected update command' };
-      spawn('osascript', ['-e', 'tell application "Terminal" to activate', '-e', `tell application "Terminal" to do script "${cmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`], { detached: true, stdio: 'ignore' }).unref();
+      const mac = require('./macupdate');
+      spawn('osascript', mac.openArgs(mac.windowLine(cmd, app.getPath('userData'))), { detached: true, stdio: 'ignore' }).unref();
       return { ok: true, terminal: true };
     }
     return { error: 'Updating from the program is available on Windows, macOS and Linux only' };

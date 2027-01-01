@@ -145,7 +145,9 @@ for (const platform of ['darwin', 'linux']) {
       assert.match((await m.call('autorunsAct', {})).error, /Windows only/);
       if (mac) {
         assert.deepStrictEqual(await m.call('updateInstall', { info: {} }), { ok: true, terminal: true });
-        assert.strictEqual((await started())[0][0], 'osascript');
+        const [[exe, args]] = await started();
+        assert.strictEqual(exe, 'osascript');
+        assert.match(args[3], /do script "curl -fsSL https:\S+ \| bash && exec sh '.*close-update-window\.sh'"$/, 'the window closes only after a good update');
         assert.match((await m.call('updateInstall', { info: { mac: { command: 'rm -rf /' } } })).error, /Unexpected update command/);
         const app = path.join(m.home, 'Ed.app'); fs.mkdirSync(app); fs.writeFileSync(path.join(m.home, 'f'), '');
         await m.call('editorOpen', { exe: app, file: path.join(m.home, 'f') });

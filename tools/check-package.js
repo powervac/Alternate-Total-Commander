@@ -48,6 +48,10 @@ async function afterPack(context) {
   const wrong = problems(files);
   if (wrong.length) throw new Error('The package is wrong, the build is stopped: ' + wrong.join('; '));
   console.log(`  • package checked: ${files.length} files, ${Math.round(files.reduce((n, [, s]) => n + s, 0) / 1e6)} MB, only the program`);
+  if (context.electronPlatformName === 'darwin') {
+    const n = require('./mac-uuid').apply(path.join(context.appOutDir, context.packager.appInfo.productFilename + '.app'), context.packager.appInfo.id);
+    console.log(`  • own UUID set in ${n} programs, signed again (ad hoc)`);
+  }
 }
 
 exports.default = afterPack;

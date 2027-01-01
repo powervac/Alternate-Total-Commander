@@ -175,6 +175,15 @@ HELP_TEXT.en = {
 </ul>
 <p>Use HTTPS. "Allow an untrusted certificate" is for the certificate that the NAS made itself: tick it only in your own network.</p>
 <p>Both kinds work like the NAS and SSH panels: browse, copy both ways with progress, create, rename, delete, view, edit, and stream video and music with seeking. Notes: a server that gives no modification dates shows empty dates; names are expected in UTF-8; there are no file locks for WebDAV.</p>
+<h3>Local Network Drive</h3>
+<p>Opens a folder of another computer directly in a panel, without a server or a password. Both computers need Commander and must be in the same local network.</p>
+<ul>
+<li><b>On the computer with the files:</b> <b>Net > Create Local Network Drive...</b>, choose the folder and <b>Read only</b> or <b>Full access</b>.</li>
+<li><b>On the other one:</b> <b>Net > Connect to Local Network Drive...</b>, choose the drive, <b>Pair and connect</b>. Both computers show a number: confirm on both only when it is the same. Later no question is asked.</li>
+<li>The transfer is always encrypted. Deleted files go to the Trash of the computer that has the folder.</li>
+<li>The drive is there only while Commander runs on that computer. <b>Remove</b> takes the access from a paired computer.</li>
+<li>Not found? Enter the address by hand. Windows may ask about the firewall: allow private networks. On a Mac allow Commander in System Settings > Privacy & Security > Local Network.</li>
+</ul>
 <h3>Amazon S3 and compatible storage</h3>
 <p><b>Net > Amazon S3...</b> opens the buckets as folders. Leave the address empty for Amazon; for another service enter its address: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO on your own server.</p>
 <ul>

@@ -175,6 +175,15 @@ HELP_TEXT.es = {
 </ul>
 <p>Use HTTPS. Permitir un certificado no fiable sirve para el certificado creado por el propio NAS: márquelo solo en su propia red.</p>
 <p>Los dos tipos funcionan como los paneles NAS y SSH: examinar, copiar en ambos sentidos con progreso, crear, renombrar, eliminar, visualizar, editar y reproducir vídeo y música en flujo con búsqueda en la línea de tiempo. Notas: un servidor que no da fechas de modificación muestra fechas vacías; se esperan nombres en UTF-8; no hay bloqueos de archivos en WebDAV.</p>
+<h3>Unidad de red local</h3>
+<p>Abre una carpeta de otro equipo directamente en un panel, sin servidor ni contraseña. Los dos equipos necesitan Commander y deben estar en la misma red local.</p>
+<ul>
+<li><b>En el equipo con los archivos:</b> <b>Red > Crear unidad de red local...</b>, elija la carpeta y el acceso: solo lectura o <b>Acceso completo</b>.</li>
+<li><b>En el otro:</b> <b>Red > Conectar a unidad de red local...</b>, elija la unidad, <b>Emparejar y conectar</b>. Los dos equipos muestran un número: confirme en ambos solo si es el mismo. Después no hay más preguntas.</li>
+<li>La transferencia siempre va cifrada. Los archivos borrados van a la Papelera del equipo que tiene la carpeta.</li>
+<li>La unidad solo está disponible mientras Commander esté abierto en ese equipo. El acceso de un equipo emparejado se puede quitar en la misma ventana.</li>
+<li>¿No se encuentra? Escriba la dirección. Windows puede preguntar por el cortafuegos: permita las redes privadas. En un Mac permita Commander en System Settings > Privacy & Security > Local Network.</li>
+</ul>
 <h3>Amazon S3 y servicios compatibles</h3>
 <p><b>Red > Amazon S3...</b> abre los buckets como carpetas. Para Amazon deje la dirección vacía; para otro servicio escriba su dirección: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO en su propio servidor.</p>
 <ul>

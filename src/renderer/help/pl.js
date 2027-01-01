@@ -175,6 +175,15 @@ HELP_TEXT.pl = {
 </ul>
 <p>Używaj HTTPS. Zezwolenie na niezaufany certyfikat służy do certyfikatu utworzonego przez sam NAS: zaznaczaj je tylko we własnej sieci.</p>
 <p>Oba rodzaje działają jak panele NAS i SSH: przeglądanie, kopiowanie w obie strony z postępem, tworzenie, zmiana nazw, usuwanie, wyświetlanie, edycja oraz odtwarzanie strumieniowe wideo i muzyki z przewijaniem. Uwagi: serwer, który nie podaje dat modyfikacji, pokazuje puste daty; nazwy są oczekiwane w UTF-8; blokad plików WebDAV nie ma.</p>
+<h3>Dysk w sieci lokalnej</h3>
+<p>Otwiera folder innego komputera bezpośrednio w panelu, bez serwera i hasła. Na obu komputerach musi działać Commander i oba muszą być w tej samej sieci lokalnej.</p>
+<ul>
+<li><b>Na komputerze z plikami:</b> <b>Sieć > Utwórz dysk w sieci lokalnej...</b>, wybierz folder i dostęp: tylko do odczytu lub <b>Pełny dostęp</b>.</li>
+<li><b>Na drugim:</b> <b>Sieć > Połącz z dyskiem w sieci lokalnej...</b>, wybierz dysk, <b>Sparuj i połącz</b>. Oba komputery pokażą liczbę: potwierdź na obu tylko wtedy, gdy jest taka sama. Później nie będzie pytań.</li>
+<li>Przesyłanie jest zawsze szyfrowane. Usunięte pliki trafiają do Kosza komputera z folderem.</li>
+<li>Dysk jest dostępny tylko wtedy, gdy na tamtym komputerze działa Commander. Dostęp sparowanego komputera można odebrać w tym samym oknie.</li>
+<li>Nie znaleziono? Wpisz adres ręcznie. Windows może zapytać o zaporę: zezwól na sieci prywatne. Na Macu zezwól Commanderowi w System Settings > Privacy & Security > Local Network.</li>
+</ul>
 <h3>Amazon S3 i zgodne magazyny</h3>
 <p><b>Sieć > Amazon S3...</b> otwiera zasobniki (bucket) jako foldery. Dla Amazona zostaw adres pusty, dla innej usługi wpisz jej adres: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO na własnym serwerze.</p>
 <ul>

@@ -777,3 +777,14 @@ body.find-window .dlg.search > .dlg-btns { padding: 4px 6px 6px; }
 .plg-info .s-hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plg-ver { opacity: .7; }
 .plg-pick { width: 100%; margin-top: 6px; }
+/* Local Network Drive (lnd.js) */
+.lnd .nas-row { grid-template-columns: 130px 1fr; }
+.l-wide { width: auto; height: 200px; }
+.l-under { margin-top: 10px; }
+.l-wide .nas-item { display: grid; grid-template-columns: 2fr 2fr 1fr 70px; gap: 10px; padding: 5px 8px; }
+.l-wide .nas-item > * { overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.l-wide .l-off { opacity: .55; }
+.l-peers { max-height: 90px; overflow-y: auto; }
+.l-peer { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.l-peer span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.l-peer button { font: inherit; height: 22px; padding: 0 8px; border: 1px solid #adadad; background: #e1e1e1; }

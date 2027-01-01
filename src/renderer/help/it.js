@@ -175,6 +175,15 @@ HELP_TEXT.it = {
 </ul>
 <p>Usa HTTPS. Il consenso a un certificato non attendibile serve per il certificato creato dal NAS stesso: selezionalo solo nella tua rete.</p>
 <p>Entrambi i tipi funzionano come i pannelli NAS e SSH: sfogliare, copiare in entrambe le direzioni con avanzamento, creare, rinominare, eliminare, visualizzare, modificare e riprodurre in streaming video e musica con possibilità di spostarsi. Note: un server che non fornisce le date di modifica mostra date vuote; i nomi devono essere in UTF-8; per WebDAV non ci sono blocchi dei file.</p>
+<h3>Unità di rete locale</h3>
+<p>Apre una cartella di un altro computer direttamente in un pannello, senza server né password. Su entrambi i computer serve Commander ed entrambi devono essere nella stessa rete locale.</p>
+<ul>
+<li><b>Sul computer con i file:</b> <b>Rete > Crea unità di rete locale...</b>, scegli la cartella e l'accesso: sola lettura o <b>Accesso completo</b>.</li>
+<li><b>Sull'altro:</b> <b>Rete > Connetti a unità di rete locale...</b>, scegli l'unità, <b>Associa e connetti</b>. Entrambi i computer mostrano un numero: conferma su entrambi solo se è uguale. Dopo non ci sono altre domande.</li>
+<li>Il trasferimento è sempre cifrato. I file eliminati vanno nel Cestino del computer che ha la cartella.</li>
+<li>L'unità è disponibile solo mentre Commander è aperto su quel computer. L'accesso di un computer associato si può togliere nella stessa finestra.</li>
+<li>Non viene trovato? Inserisci l'indirizzo. Windows può chiedere del firewall: consenti le reti private. Su Mac consenti Commander in System Settings > Privacy & Security > Local Network.</li>
+</ul>
 <h3>Amazon S3 e servizi compatibili</h3>
 <p><b>Rete > Amazon S3...</b> apre i bucket come cartelle. Per Amazon lascia vuoto l'indirizzo; per un altro servizio inserisci il suo indirizzo: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO sul tuo server.</p>
 <ul>

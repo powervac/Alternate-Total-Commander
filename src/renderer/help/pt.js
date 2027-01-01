@@ -175,6 +175,15 @@ HELP_TEXT.pt = {
 </ul>
 <p>Use HTTPS. A permissão de certificado não confiável serve para o certificado criado pelo próprio NAS: marque-a somente na sua própria rede.</p>
 <p>Os dois tipos funcionam como os painéis NAS e SSH: navegar, copiar nos dois sentidos com progresso, criar, renomear, excluir, visualizar, editar e transmitir vídeo e música com avanço e retrocesso. Observações: um servidor que não informa datas de modificação mostra datas vazias; os nomes são esperados em UTF-8; não há bloqueio de arquivos no WebDAV.</p>
+<h3>Unidade de rede local</h3>
+<p>Abre uma pasta de outro computador diretamente no painel, sem servidor nem senha. Os dois computadores precisam do Commander e devem estar na mesma rede local.</p>
+<ul>
+<li><b>No computador com os arquivos:</b> <b>Rede > Criar unidade de rede local...</b>, escolha a pasta e o acesso: somente leitura ou <b>Acesso total</b>.</li>
+<li><b>No outro:</b> <b>Rede > Conectar à unidade de rede local...</b>, escolha a unidade, <b>Parear e conectar</b>. Os dois computadores mostram um número: confirme nos dois só se for igual. Depois não há mais perguntas.</li>
+<li>A transferência é sempre criptografada. Os arquivos excluídos vão para a Lixeira do computador que tem a pasta.</li>
+<li>A unidade só está disponível enquanto o Commander estiver aberto naquele computador. O acesso de um computador pareado pode ser retirado na mesma janela.</li>
+<li>Não foi encontrado? Digite o endereço. O Windows pode perguntar sobre o firewall: permita redes privadas. No Mac, permita o Commander em System Settings > Privacy & Security > Local Network.</li>
+</ul>
 <h3>Amazon S3 e serviços compatíveis</h3>
 <p><b>Rede > Amazon S3...</b> abre os buckets como pastas. Para a Amazon, deixe o endereço vazio; para outro serviço, digite o endereço dele: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO no seu próprio servidor.</p>
 <ul>

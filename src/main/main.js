@@ -1962,6 +1962,60 @@ ipcMain.handle('phone:connect', nasWrap(async (_e, { id, device }) => {
   return { ok: true, home: c.home };
 }));
 
+// Local Network Drive (lnd/): a folder of another computer with Commander in the same network; the same calls again
+const { Lnd } = require('./lnd');
+let lndObj = null;
+const lnd = () => (lndObj = lndObj || new Lnd({
+  file: path.join(app.getPath('userData'), 'lnd.json'),
+  seal: (t) => safeStorage.encryptString(t).toString('base64'),
+  unseal: (t) => safeStorage.decryptString(Buffer.from(t, 'base64')),
+  trash: (f) => shell.trashItem(f),
+  tcp: +process.env.COMMANDER_LND_TCP || 0, udp: +process.env.COMMANDER_LND_UDP || 0, name: process.env.COMMANDER_LND_NAME, // (tests: two copies on one computer)
+  changed: () => { if (win && !win.isDestroyed()) win.webContents.send('lnd:changed'); },
+  ask: async ({ host, code, name, drive, ip, signal }) => {
+    const w = win && !win.isDestroyed() ? win : undefined;
+    if (host && w) { if (w.isMinimized()) w.restore(); w.flashFrame(true); }
+    const r = await dialog.showMessageBox(w, {
+      type: 'question',
+      title: 'Local Network Drive',
+      message: `Pair with "${name}"?\n\n${code}`,
+      detail: (host ? `The computer "${name}" (${ip}) wants to use your shared folder "${drive}".` : `The computer "${name}" (${ip}) is asked at the same time.`) + '\n\nPair only if the other computer shows the same number.',
+      buttons: ['The numbers are the same: pair', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      signal,
+    });
+    if (host && w && !w.isDestroyed()) w.flashFrame(false);
+    return r.response === 0;
+  },
+}));
+app.whenReady().then(() => lnd().start()).catch((e) => dlog('lnd', 'not started: ' + errorText(e)));
+app.on('will-quit', () => { if (lndObj) lndObj.stop(); });
+ipcMain.handle('lnd:info', nasWrap(async () => lnd().info()));
+ipcMain.handle('lnd:set', nasWrap(async (_e, a) => ({ id: await lnd().set(a), info: lnd().info() })));
+ipcMain.handle('lnd:remove', nasWrap(async (_e, { id }) => { await lnd().remove(id); return { info: lnd().info() }; }));
+ipcMain.handle('lnd:removePeer', nasWrap(async (_e, { id, fp }) => { await lnd().removePeer(id, fp); return { info: lnd().info() }; }));
+ipcMain.handle('lnd:find', nasWrap(async (_e, { address }) => ({ computers: await lnd().find(address) })));
+ipcMain.handle('lnd:pair', nasWrap(async (_e, a) => lnd().pair(a)));
+ipcMain.handle('lnd:connect', nasWrap(async (e, { id, host, port, fp, drive }) => {
+  let c = null;
+  const r = await lnd().connect({
+    host, port: +port, fp: String(fp || ''), drive,
+    onClose: () => {
+      if (c && nasSessions.get(id) === c) {
+        nasSessions.delete(id);
+        if (!e.sender.isDestroyed()) e.sender.send('ssh:closed', { id, connection: true });
+      }
+    },
+  });
+  c = r.fs;
+  const old = nasSessions.get(id);
+  nasSessions.set(id, c);
+  if (old) old.logout();
+  return { ok: true, home: '/', host: r.host, port: r.port };
+}));
+
 ipcMain.handle('ssh:shell', nasWrap(async (e, { id, cols, rows }) => {
   const c = nasGet(id);
   if (c.type !== 'sftp') throw new Error('This connection has no console.');

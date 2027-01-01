@@ -266,9 +266,11 @@ api.onSshClosed(async (p) => {
   const t = termMap.get(p.id);
   if (t) t.term.write('\r\n\x1b[33m[connection closed]\x1b[0m\r\n');
   if (p.connection) {
+    const lndGone = (liveConns.get(p.id) || {}).type === 'lnd';
     liveConns.delete(p.id);
     // the whole connection is gone: leave the panels that used it
     for (const q of panels) if (q.rem && q.rem.id === p.id) { sshShowList(q); await q.load(q.lastLocal || api.home); }
-    msg('SSH', 'The connection was closed by the server.');
+    if (lndGone) msg(LND_TITLE, 'The connection was closed: the other computer is off or does not share the folder any more.');
+    else msg('SSH', 'The connection was closed by the server.');
   } else if (t) t.started = false; // only the shell ended: it is started again next time
 });

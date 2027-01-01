@@ -1108,11 +1108,11 @@ class Panel {
 }
 
 // kinds of remote panels (panel.rem.type) and of saved connection records (record.type)
-const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', s3: 'Amazon S3', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive', phone: 'Phone' };
+const REM_TITLE = { nas: 'NAS', sftp: 'SSH', ftp: 'FTP', webdav: 'WebDAV', s3: 'Amazon S3', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive', phone: 'Phone', lnd: 'Local Network Drive' };
 const remTitle = (t) => REM_TITLE[t] || 'NAS';
-const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', phone: '▯' };
-const RECORD_REM = { nas: 'nas', ssh: 'sftp', ftp: 'ftp', webdav: 'webdav', s3: 's3', dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive' }; // saved record kind -> panel type
-const REC_ICON = { nas: '☁', ssh: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆' };
+const REM_ICON = { nas: '☁', sftp: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', phone: '▯', lnd: '⇄' };
+const RECORD_REM = { nas: 'nas', ssh: 'sftp', ftp: 'ftp', webdav: 'webdav', s3: 's3', dropbox: 'dropbox', gdrive: 'gdrive', onedrive: 'onedrive', lnd: 'lnd' }; // saved record kind -> panel type
+const REC_ICON = { nas: '☁', ssh: '⌨', ftp: '⇅', webdav: '◎', s3: '▤', dropbox: '❖', gdrive: '▲', onedrive: '◆', lnd: '⇄' };
 
 /** how a Synology connection goes (shown above its panel) */
 const nasRoutes = new Map();
@@ -1641,6 +1641,7 @@ async function deleteRemote() {
       p.rem.type === 'dropbox' ? `Delete ${what} from Dropbox?\nIt goes to Dropbox's deleted files (kept for 30 days).`
       : p.rem.type === 'onedrive' ? `Move ${what} to the OneDrive recycle bin?`
       : p.rem.type === 'gdrive' ? `Move ${what} to the Google Drive Trash?`
+      : p.rem.type === 'lnd' ? `Move ${what} to the Trash of the other computer?`
       : `Delete ${what} from the ${p.rem.type === 'phone' ? 'phone' : ['sftp', 'ftp', 'webdav', 's3'].includes(p.rem.type) ? 'server' : 'NAS'}?\nThis cannot be undone.`,
     buttons: [{ label: 'Yes', value: 'yes', primary: true }, { label: 'No', value: 'no', cancel: true }],
   });
@@ -2214,6 +2215,8 @@ const MENUS = [
     { l: 'WebDAV server...', f: () => openConnections(undefined, 'webdav') },
     { l: 'QNAP NAS...', f: () => openConnections(undefined, 'webdav', 'qnap') },
     { l: 'UGREEN NAS...', f: () => openConnections(undefined, 'webdav', 'ugreen') },
+    { l: 'Create Local Network Drive...', f: () => openLndCreate() },
+    { l: 'Connect to Local Network Drive...', f: () => openLndConnect() },
     { l: 'Import from WinSCP...', f: () => openWinscpImport() },
     { l: 'Server File Database...', f: () => openCatalog() },
     { l: 'Dropbox...', f: () => openConnections(undefined, 'dropbox') },

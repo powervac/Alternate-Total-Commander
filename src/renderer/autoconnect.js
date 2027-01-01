@@ -14,13 +14,14 @@ const autoDelay = (n) => AUTO_DELAYS[Math.min(AUTO_DELAYS.length - 1, Math.max(0
 /** was the login itself refused (then trying again by itself would only get the address locked)? */
 function autoIsRefused(error, code, kind) {
   if (kind === 'nas' && [400, 401, 402, 403, 404, 406, 407, 408, 409, 410].includes(code)) return true;
-  return /wrong (user|password)|password is (wrong|incorrect)|incorrect password|login failed|authentication|permission denied|2-step|verification code|account (is )?(disabled|expired)|sign in again|no longer valid|host key|530 /i.test(String(error || ''));
+  return /wrong (user|password)|password is (wrong|incorrect)|incorrect password|login failed|authentication|permission denied|2-step|verification code|account (is )?(disabled|expired)|sign in again|no longer valid|host key|not paired|530 /i.test(String(error || ''));
 }
 
 /** can this record be connected without asking anything? */
 function autoCanConnect(rec, kind) {
   if (rec.pw) return true;
   if (kind === 'ssh') return !!rec.keyPath;
+  if (kind === 'lnd') return true; // the key of this computer
   if (kind === 'ftp' || kind === 'webdav') return !rec.user || rec.user === 'anonymous';
   return false;
 }

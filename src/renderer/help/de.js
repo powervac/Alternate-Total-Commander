@@ -175,6 +175,15 @@ HELP_TEXT.de = {
 </ul>
 <p>Verwenden Sie HTTPS. Die Option für nicht vertrauenswürdige Zertifikate ist für das vom NAS selbst erstellte Zertifikat: nur im eigenen Netz ankreuzen.</p>
 <p>Beide Arten funktionieren wie die NAS- und SSH-Panels: Durchsuchen, Kopieren in beide Richtungen mit Fortschritt, Anlegen, Umbenennen, Löschen, Anzeigen, Bearbeiten sowie Streamen von Video und Musik mit Spulen. Hinweise: Ein Server, der keine Änderungsdaten liefert, zeigt leere Daten; Namen werden in UTF-8 erwartet; Dateisperren gibt es bei WebDAV nicht.</p>
+<h3>Lokales Netzlaufwerk</h3>
+<p>Öffnet einen Ordner eines anderen Computers direkt im Fenster, ohne Server und Passwort. Auf beiden Computern muss Commander laufen, und beide müssen im selben lokalen Netzwerk sein.</p>
+<ul>
+<li><b>Auf dem Computer mit den Dateien:</b> <b>Netz > Lokales Netzlaufwerk erstellen...</b>, Ordner und Zugriff wählen: nur lesen oder <b>Vollzugriff</b>.</li>
+<li><b>Auf dem anderen:</b> <b>Netz > Mit lokalem Netzlaufwerk verbinden...</b>, das Laufwerk wählen, <b>Koppeln und verbinden</b>. Beide Computer zeigen eine Zahl: nur bestätigen, wenn sie auf beiden gleich ist. Danach wird nicht mehr gefragt.</li>
+<li>Die Übertragung ist immer verschlüsselt. Gelöschte Dateien kommen in den Papierkorb des Computers mit dem Ordner.</li>
+<li>Das Laufwerk ist nur da, solange Commander auf jenem Computer läuft. Der Zugriff eines gekoppelten Computers lässt sich im selben Fenster entziehen.</li>
+<li>Nicht gefunden? Die Adresse von Hand eingeben. Windows fragt eventuell wegen der Firewall: private Netzwerke zulassen. Auf einem Mac Commander unter System Settings > Privacy & Security > Local Network erlauben.</li>
+</ul>
 <h3>Amazon S3 und kompatible Speicher</h3>
 <p><b>Netz > Amazon S3...</b> öffnet die Buckets als Ordner. Für Amazon bleibt die Adresse leer, für einen anderen Dienst geben Sie dessen Adresse ein: Backblaze B2 <code>https://s3.eu-central-003.backblazeb2.com</code>, Wasabi, Cloudflare R2, DigitalOcean Spaces, Yandex Object Storage, MinIO auf dem eigenen Server.</p>
 <ul>

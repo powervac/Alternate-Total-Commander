@@ -11,7 +11,7 @@ function nasLoad() {
 }
 const nasSave = (list) => store.set('nas', list);
 const nasNewId = () => 'nas-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-/** record kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 's3' | 'dropbox' | 'gdrive' | 'onedrive' (records saved before the clouds existed have no type: NAS) */
+/** record kind: 'nas' | 'ssh' | 'ftp' | 'webdav' | 's3' | 'dropbox' | 'gdrive' | 'onedrive' | 'lnd' (records saved before the clouds existed have no type: NAS) */
 const connType = (c) => (c && RECORD_REM[c.type] ? c.type : 'nas');
 
 function nasDefaultName(url) {
@@ -104,6 +104,12 @@ async function remoteConnect(kind, conn, secret, extra = {}) {
   if (kind === 'webdav') return api.davConnect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, insecure: conn.insecure });
   if (kind === 's3') return api.s3Connect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, region: conn.region, bucket: conn.remoteDir, insecure: conn.insecure });
   if (kind === 'ssh') return api.sshConnect({ id: conn.id, host: conn.url.replace(/^ssh:\/\//i, ''), port: conn.port, user: conn.user, pass: conn.keyPath ? '' : secret, keyPath: conn.keyPath, passphrase: conn.keyPath ? secret : '' });
+  if (kind === 'lnd') {
+    const m = /^(.*):(\d+)$/.exec(conn.url) || [];
+    const res = await api.lndConnect({ id: conn.id, host: m[1], port: m[2], fp: conn.fp, drive: conn.drive });
+    if (!res.error && `${res.host}:${res.port}` !== conn.url) { conn.url = `${res.host}:${res.port}`; lndUpdate(conn); } // the other computer has a new address
+    return res;
+  }
   if (kind === 'nas') return api.nasConnect({ id: conn.id, url: conn.url, user: conn.user, pass: secret, otp: extra.otp || '', insecure: conn.insecure });
   // the clouds: the saved refresh token (and for Google the client secret)
   if (kind === 'dropbox') return api.cloudConnect({ id: conn.id, kind, appKey: conn.appKey, refreshToken: secret });
@@ -131,6 +137,7 @@ async function openConnections(selectId, kind, vendor) {
   const all = nasLoad(); // every saved record of all kinds
   const sel = selectId && all.find((c) => c.id === selectId);
   kind = sel ? connType(sel) : kind || 'nas';
+  if (kind === 'lnd') return sel ? lndOpenSaved(sel) : openLndConnect();
   vendor = kind !== 'webdav' ? '' : sel ? sel.vendor || '' : vendor || '';
   const make = DAV_VENDORS[vendor] || null;
   const title = make ? make.title : KIND_TITLE[kind];

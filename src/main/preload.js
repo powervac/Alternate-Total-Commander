@@ -94,6 +94,18 @@ contextBridge.exposeInMainWorld('api', {
   s3Connect: inv('s3:connect'),
   phoneList: inv('phone:list'),
   phoneConnect: inv('phone:connect'),
+  lndInfo: inv('lnd:info'),
+  lndSet: inv('lnd:set'),
+  lndRemove: inv('lnd:remove'),
+  lndRemovePeer: inv('lnd:removePeer'),
+  lndFind: inv('lnd:find'),
+  lndPair: inv('lnd:pair'),
+  lndConnect: inv('lnd:connect'),
+  onLndChanged: (cb) => {
+    const h = () => cb();
+    ipcRenderer.on('lnd:changed', h);
+    return () => ipcRenderer.removeListener('lnd:changed', h);
+  },
   ayRender: inv('ay:render'),
   ayExts: inv('ay:exts'),
   settingsCloud: inv('settings:cloud'),

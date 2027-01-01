@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.976",
+    "date": "2027-01-01",
+    "items": [
+      "Disks are chosen by their letter with a Russian keyboard layout, too (Alt+F1, Alt+F2)",
+      "Archives cut into parts (.7z.001, .zip.001, .tar.gz.001) open like a folder",
+      "FTP: a folder opens while a file is downloaded, a file opened from a server shows its progress and can be cancelled",
+      "macOS: the Terminal window of an update closes by itself"
+    ]
+  },
+  {
     "version": "0.1.975",
     "date": "2027-01-01",
     "items": [

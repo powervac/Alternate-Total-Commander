@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.10.3",
+  "version": "1.10.4",
   "share": ["state.js"],
   "id": "msx",
   "name": "MSX / MSX2 / MSX2+ (blueMSX)",

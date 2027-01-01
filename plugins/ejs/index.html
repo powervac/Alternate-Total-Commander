@@ -211,6 +211,7 @@ function manyDisks(emu, plugin, launch) {
 
 /** Two free ROMs (noBios.roms and noBios.options of plugin.json): when the first one shows nothing, no disk turns and nobody presses a key, give up() starts the other.
  *  The same when the desk of the ROM (its colour: noBios.desk) is back after pictures of the program and the white screen of a start: the program has crashed and the computer started anew (Flashback).
+ *  A white screen alone is no start: an intro may end with one (Cannon Fodder 2 - Not Very Festive). At a start the head of the drive goes to track 0, where the boot block is.
  *  A picture is looked at only when the canvas has one (alpha): an empty canvas is no proof of a black screen */
 function watchBlack({ head: at }, giveUp, desk) {
   const emu = window.EJS_emulator, gm = emu.gameManager, small = document.createElement('canvas');
@@ -232,7 +233,7 @@ function watchBlack({ head: at }, giveUp, desk) {
     ctx.drawImage(emu.canvas, 0, 0, 48, 48);
     const d = new Uint32Array(ctx.getImageData(0, 0, 48, 48).data.buffer);
     const p = d.filter((x) => x >>> 24 === 255); // without the empty edges beside the picture
-    if (p.length > 1000) { looks++; if (p.some((x) => x !== p[0])) { seen = now; looks = 0; } const share = p.filter(isDesk).length / p.length; if (p.every((x) => (x & 0xf0f0f0) === 0xf0f0f0)) { if (++white > 2) start = now; } else white = 0; if (share > 0.5) { if (own > 20 && start && now - start < 900) return giveUp(); } else if (share < 0.02 && seen === now) own++; }
+    if (p.length > 1000) { looks++; if (p.some((x) => x !== p[0])) { seen = now; looks = 0; } const share = p.filter(isDesk).length / p.length; if (p.every((x) => (x & 0xf0f0f0) === 0xf0f0f0)) { if (++white > 2 && own > 20 && is === 0) start = now; } else white = 0; if (share > 0.5) { if (start && now - start < 900) return giveUp(); } else if (share < 0.02 && seen === now) own++; }
     if (!used && now > 1200 && now < 4000 && now - seen > 600 && now - moved > 400 && looks > 20) return giveUp();
     next();
   };

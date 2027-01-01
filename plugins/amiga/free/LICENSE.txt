@@ -1,6 +1,8 @@
 kick34005.A500 is KickSlopStart v0.2.74, a free replacement of the Kickstart 1.3 (the name is the one that the emulator looks for).
 https://github.com/Thaolia/KickSlopStart
-SHA-256 0f92627384790fcea2cdb779cb52acf748c7be94468a8b6dad4f5dc2768f5f80
+SHA-256 of the original: 0f92627384790fcea2cdb779cb52acf748c7be94468a8b6dad4f5dc2768f5f80
+Changed here (tools/kickslop.js of Alternate Commander): AllocMem returns with the zero flag set by its result.
+SHA-256 of this file: 47786f6c10914c89aed59006e6d14344940f96249cb9dd3a3ce03ec0476d4811
 
 MIT License
 

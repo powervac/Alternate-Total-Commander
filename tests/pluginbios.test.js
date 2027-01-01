@@ -86,3 +86,16 @@ test('Amiga: a free system ROM that the user wants for a game goes before the fi
   assert.deepStrictEqual([get('a.adf', ''), get('a.adf', 'A500'), get('a.adf', 'aros')], [['A500', true, ''], ['A500', false, 'A500'], ['A500', false, 'aros']]);
   assert.deepStrictEqual([get('b (AGA).adf', 'A500'), get('b (AGA).adf', 'aros'), get('b (AGA).adf', 'nonsense')], [['A500', false, 'A500'], ['A1200', false, 'aros'], ['A1200', true, '']]);
 });
+
+test('the free Kickstart: AllocMem ends with the zero flag set by its result, and the checksum is right', () => {
+  const { repair, sum } = require('../tools/kickslop.js');
+  const now = fs.readFileSync(path.join(__dirname, '..', 'plugins', 'amiga', 'free', 'kick34005.A500')), at = now.indexOf('204c22404eaeff764ef900fffe00', 0, 'hex');
+  assert.ok(at > 0);
+  assert.deepStrictEqual([now.toString('hex', 0x3fe00, 0x3fe08), sum(now)], ['4a804cdf1c3e4e75', 0xffffffff]);
+  assert.throws(() => repair(now), /looks different/);
+  const was = Buffer.from(now); // as it comes from its makers
+  was.write('4cdf1c3e4e75', at + 8, 'hex'); was.fill(0, 0x3fe00, 0x3fe08); was.writeUInt32BE(0, 0x3ffe8); was.writeUInt32BE(~sum(was) >>> 0, 0x3ffe8);
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'plugins', 'amiga', 'free', 'LICENSE.txt'), 'utf8').includes(require('crypto').createHash('sha256').update(was).digest('hex')));
+  assert.deepStrictEqual(repair(was), now);
+  was[100] ^= 1; assert.throws(() => repair(was), /not a good ROM/);
+});

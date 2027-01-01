@@ -91,11 +91,14 @@ While a computer reads a disk or a tape it runs as fast as this one can, then at
 
 A Kickstart chosen by the user always goes first. Without one:
 
-- Amiga 500: KickSlopStart (`amiga/free/`, MIT), a free replacement of the Kickstart 1.3 (`noBios.roms`). To update it, replace the file, the version and the SHA-256 in
-  `amiga/free/LICENSE.txt` and try the games again.
+- Amiga 500: KickSlopStart (`amiga/free/`, MIT), a free replacement of the Kickstart 1.3 (`noBios.roms`). To update it, run
+  `node tools/kickslop.js <new ROM>`, write the version and both SHA-256 into `amiga/free/LICENSE.txt` and try the games again. The tool repairs the end of `AllocMem`, which
+  left the zero flag in any state (the loader of Cannon Fodder 2 - Not Very Festive said "Not enough free memory"); when it says that AllocMem looks different, see whether the
+  new version has the repair itself.
   When it shows no picture for 12 seconds of the Amiga while the disk stands still and no key was pressed, the page starts again with AROS on an Amiga 600
   (`watchBlack`, `noBios.models`) and does so at once the next time (Prince of Persia of 1990 [cr Angels] needs it; December 2026, KickSlopStart 0.2.74). The same when the
-  program crashes and the computer starts anew: then the desk of KickSlopStart is there again (`noBios.desk` = its colour; Flashback after the intro of the crackers).
+  program crashes and the computer starts anew: then the desk of KickSlopStart is there again (`noBios.desk` = its colour; Flashback after the intro of the crackers). A start is
+  known by the white screen with the head of the drive on track 0: some intros end with a white screen too.
   The window with the keys offers the ROMs before the start (`romChoices` in pluginkeys.js); the choice is kept for the game (`pluginRoms`), goes to `pick(m, file, rom)` and
   reaches the page as `launch.rom`: then nothing is changed by itself. `amigaBoot(disk, true)` sets the period of the sound channels to 4 as Kickstart 1.3 leaves it
   (KickSlopStart leaves 0: the punches of After the War were silent).

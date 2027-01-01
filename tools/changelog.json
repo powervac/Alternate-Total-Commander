@@ -1,13 +1,5 @@
 [
   {
-    "version": "0.1.980",
-    "date": "2027-01-01",
-    "items": [
-      "Disk Usage Map: fixed, in 0.1.979 it stayed empty. New: People (Commands menu) finds the same person on the photos of your folders, you give the names",
-      "the photos of a person open in the panel and can be searched with Find Files. It is off until you allow it in Configuration > AI, and everything stays on your computer. New: Configuration > Program folder moves the program with all its data to another folder"
-    ]
-  },
-  {
     "version": "0.1.979",
     "date": "2027-01-01",
     "items": [

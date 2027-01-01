@@ -49,6 +49,7 @@ function createWindow() {
   });
   win.webContents.on('console-message', (_e, lvl, m, l, src) => console.log('[renderer]', m, src + ':' + l));
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.on('closed', () => app.quit()); // the program ends with its main window: Find Files, People and its hidden page, the Disk Usage Map and the emulators go, too
 
   // Electron has no right-click menu of its own: give every text field and every selected text the usual Cut / Copy / Paste
   win.webContents.on('context-menu', (_e, params) => {
@@ -362,7 +363,7 @@ ipcMain.handle('program:move', (_e, to) => {
 });
 if (!firstCopy) app.exit(0);
 app.on('second-instance', () => {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed()) return createWindow(); // (an emulator stayed open: its question about the changes was cancelled)
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -2470,13 +2471,15 @@ ipcMain.handle('index:build', (_e, cfg) => { fileindex.start(app.getPath('userDa
 ipcMain.handle('index:stop', () => { fileindex.stop(); return true; });
 ipcMain.handle('index:clear', () => { fileindex.clear(); return true; });
 ipcMain.handle('index:off', () => { fileindex.stopWorker(); return true; });
-// The quit waits until the index thread is gone (at most 2 s). If something else still holds the process 5 s after that, it is ended by force.
-let indexEnded = false;
+// The quit waits until the index thread is gone (at most 2 s) and the faces that were found are saved. If something else still holds the process 5 s after that, it is ended by force.
+let quitting = '';
 app.on('before-quit', (e) => {
-  if (indexEnded) return;
-  e.preventDefault();
-  indexEnded = true;
-  Promise.race([Promise.all([fileindex.shutdown(), require('./heic').stopWorker()]), new Promise((r) => setTimeout(r, 2000))]).then(() => app.quit());
+  if (quitting === 'ready') return;
+  e.preventDefault(); // (asked again meanwhile, by the last window that closes: it waits, too)
+  if (quitting) return;
+  quitting = 'waits';
+  const others = Promise.race([Promise.all([fileindex.shutdown(), require('./heic').stopWorker()]), new Promise((r) => setTimeout(r, 2000))]);
+  Promise.allSettled([others, faces.shutdown()]).then(() => { quitting = 'ready'; app.quit(); });
 });
 // macOS: a thread that waits in a system call (a folder of iCloud, for example) can block the very end of the process, where no timer of ours runs
 // any more. A small watchdog outside the program ends it after 8 s - only if that process number still belongs to this program.

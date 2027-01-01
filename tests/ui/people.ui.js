@@ -142,3 +142,23 @@ test('the recognition itself runs and remembers what it has seen', { skip: !proc
     assert.strictEqual((await c.call('facesUpdate')).looked, 0);
   } finally { await c.end(); s.end(); }
 });
+
+test('the program ends with its main window, whatever else is open', async () => {
+  const c = await Commander.start({ prepare: (home) => {
+    const dir = path.join(home, 'profile', 'faces');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [n, size] of PACK) { const fd = fs.openSync(path.join(dir, n), 'w'); fs.ftruncateSync(fd, size); fs.closeSync(fd); }
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ on: true, folders: [] }));
+  } });
+  try {
+    await c.files({ 'a.txt': 'x' });
+    await (await c.opens(() => c.menu('Commands', 'People...'))).locator('.pp[data-ready]').waitFor();
+    await c.opens(() => c.menu('Commands', 'Disk Usage Map...'));
+    const p = c.app.process();
+    await c.app.evaluate(({ BrowserWindow }) => {
+      new BrowserWindow({ show: false }).loadURL('about:blank'); // (like the hidden page of the recognition)
+      BrowserWindow.getAllWindows().find((w) => /index\.html$/.test(w.webContents.getURL())).close();
+    }).catch(() => {});
+    await until('the program has ended', () => p.exitCode !== null || p.signalCode !== null, 15000);
+  } finally { await c.end(); }
+});

@@ -43,6 +43,7 @@ const on = (platform) => Object.keys(HELPERS).filter((k) => platform === (HELPER
 
 /** electron-builder hook */
 async function beforePack(context) {
+  if (context.electronPlatformName === 'win32') require('./portable-starter').patch();
   for (const which of on(context.electronPlatformName)) console.log('  • helper compiled: ' + path.relative(ROOT, build(which, { force: true })));
 }
 

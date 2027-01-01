@@ -225,7 +225,13 @@ ipcMain.handle('faces:forget', async () => {
 ipcMain.handle('faces:open', (_e, ctx) => { if (!settings().on) return false; open(ctx); return true; });
 ipcMain.handle('faces:context', () => context);
 ipcMain.handle('faces:ask', (_e, q) => (settings().on && q && ASK.includes(q.cmd) ? ask(q) : { none: true }));
-app.on('before-quit', () => { if (win && !win.isDestroyed()) win.close(); if (work) { work.stop = true; closePage(work); } end(); });
+/** the program ends: the update stops, what it has found until now is saved (main.js waits for it, 10 s at most) */
+async function shutdown() {
+  if (win && !win.isDestroyed()) win.close();
+  if (work) { work.stop = true; closePage(work); }
+  if (child) await Promise.race([ask({ cmd: 'save' }), new Promise((ok) => setTimeout(ok, 10000))]);
+  await end();
+}
 
 /** Find Files with a person: the photos of this person that lie in the folders of the search */
 async function photosFor({ person, roots, depth }) {
@@ -234,4 +240,4 @@ async function photosFor({ person, roots, depth }) {
   const deep = (f, root) => path.relative(root, path.dirname(f)).split(path.sep).filter(Boolean).length;
   return (r.list || []).filter((f) => roots.some((d) => { const root = path.resolve(d); return inside(f, root) && (depth < 0 || deep(f, root) <= depth); }));
 }
-module.exports = { photosFor, PACK };
+module.exports = { photosFor, shutdown, PACK };

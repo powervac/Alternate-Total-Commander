@@ -2784,7 +2784,8 @@ ipcMain.handle('plugins:install', pluginCall((e, { id }) => {
 }));
 ipcMain.handle('plugins:installFile', pluginCall((_e, { file }) => plugins().installFile(file)));
 ipcMain.handle('plugins:remove', pluginCall((_e, { id }) => plugins().remove(id)));
-ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, dialog, bios: bios(), tmpDir: os.tmpdir() })));
+ipcMain.handle('plugins:run', pluginCall((_e, o) => pluginrun.open(o, { plugins: plugins(), BrowserWindow, dialog, bios: bios(), tmpDir: os.tmpdir(), onRom: (x) => { if (win && !win.isDestroyed()) win.webContents.send('plugins:rom', x); } })));
+ipcMain.handle('plugins:biosDrop', pluginCall((_e, { id, name, data }) => (data && data.byteLength <= 1e6 ? bios().add(pluginOf(id), data, name) : { bad: 'unknown' })));
 ipcMain.handle('plugins:msxArchive', async (_e, { file }) => {
   const dir = await ownTemp();
   let r = null;

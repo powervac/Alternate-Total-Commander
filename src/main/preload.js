@@ -127,6 +127,8 @@ contextBridge.exposeInMainWorld('api', {
   pluginsIsMsxRom: inv('plugins:isMsxRom'),
   pluginsIsSegaRom: inv('plugins:isSegaRom'),
   pluginsBios: inv('plugins:bios'),
+  pluginsBiosDrop: inv('plugins:biosDrop'),
+  onPluginRom: (cb) => { ipcRenderer.on('plugins:rom', (_e, x) => cb(x)); },
   pluginsMachine: inv('plugins:machine'),
   onPluginProgress: (cb) => {
     const h = (_e, p) => cb(p);

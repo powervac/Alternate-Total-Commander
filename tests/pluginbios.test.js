@@ -99,3 +99,57 @@ test('the free Kickstart: AllocMem ends with the zero flag set by its result, an
   assert.deepStrictEqual(repair(was), now);
   was[100] ^= 1; assert.throws(() => repair(was), /not a good ROM/);
 });
+
+/** a file that looks like a Kickstart: its head with the version and a sum that is right */
+function kick(version, revision, size = 524288, more = '') {
+  const b = Buffer.alloc(size);
+  b.write('11144ef900f800d20000ffff', 'hex'); b.writeUInt16BE(version, 12); b.writeUInt16BE(revision, 14); b.write(more, 64, 'latin1');
+  let sum = 0;
+  for (let i = 0; i < size; i += 4) { sum += b.readUInt32BE(i); if (sum > 0xffffffff) sum -= 0xffffffff; }
+  b.writeUInt32BE(0xffffffff - sum, size - 24);
+  return b;
+}
+
+test('a Kickstart that is dropped finds its model, also the two with the same number; other files are told apart', (t) => {
+  const { kickstart } = require('../src/main/pluginbios'), { make } = setup(t), m = read('amiga'), b = make();
+  const model = (x) => { const r = kickstart(m, x); return r.bad || r.model.id; };
+  const a500 = kick(34, 5, 262144);
+  assert.deepStrictEqual([a500, kick(37, 175), kick(40, 63), kick(40, 68, 524288, 'card.resource'), kick(40, 68)].map(model), ['A500', 'A500PLUS', 'A600', 'A1200', 'A4040']);
+  assert.strictEqual(kickstart(m, Buffer.concat([a500, a500])).data.length, 262144, 'twice in one file');
+  const broken = kick(34, 5, 262144); broken[5000] ^= 1;
+  assert.deepStrictEqual([broken, kick(33, 180, 262144), Buffer.from('a text'), Buffer.alloc(0), Buffer.concat([Buffer.from('AMIROMTYPE1'), a500]), a500.subarray(0, 1000)].map(model), ['damaged', 'unknown', 'unknown', 'unknown', 'locked', 'unknown']);
+  assert.strictEqual(kickstart(read('nes'), a500).bad, 'unknown');
+  assert.deepStrictEqual(b.add(m, a500, '../My 1.3.rom'), { ok: true, name: 'kick34005.A500', machine: 'Amiga 500', rom: 'Kickstart 1.3' });
+  assert.ok(fs.readFileSync(b.find('amiga', 'kick34005.A500')).equals(a500));
+  const slot = (id) => b.slots(m).find((x) => x.id === id);
+  assert.deepStrictEqual([slot('A500').original, slot('A500').wrong], ['My 1.3.rom', undefined]);
+  // the same file chosen for another model is told
+  b.set(m, 'kick40068.A1200', b.find('amiga', 'kick34005.A500'));
+  assert.strictEqual(slot('A1200').wrong, 'Kickstart 1.3');
+  assert.deepStrictEqual(b.add(m, broken, 'x'), { bad: 'damaged' });
+});
+
+test('a Kickstart that is dropped onto the emulator is saved, and the game of its model starts again', async (t) => {
+  const { root, make } = setup(t), b = make(), m = read('amiga'), told = [], loaded = [];
+  const plugins = { installed: (id) => (id === 'amiga' ? m : null), ready: () => true, folders: () => [] };
+  class Win {
+    constructor() { this.webContents = { on() {}, setWindowOpenHandler() {}, isCrashed: () => false, executeJavaScript: async (js) => { const x = /^void window\.openInEmulator\((.*)\)$/.exec(js); if (x) loaded.push(JSON.parse(x[1])); return js === 'window.__emuReady === true'; } }; }
+    on() {} setMenuBarVisibility() {} setTitle() {} focus() {} isDestroyed() { return !!this.gone; } destroy() { this.gone = true; } async loadURL() {}
+  }
+  const game = path.join(root, 'game.adf'); fs.writeFileSync(game, 'g');
+  const drop = async (data, id = 'amiga', p = '/system-rom') => (await run.respond(new Request(`emu://${id}${p}`, { method: 'POST', body: data, headers: { 'x-name': encodeURIComponent('Кик 1.3.rom') } }), plugins)).json();
+  assert.deepStrictEqual(await drop(kick(34, 5, 262144)), { bad: 'unknown' }, 'no game runs');
+  const words = { again: 'A', unknown: 'U' };
+  await run.open({ id: 'amiga', file: game, rom: 'aros', words }, { plugins, BrowserWindow: Win, bios: b, tmpDir: root, pause: 1, onRom: (x) => told.push(x) });
+  assert.deepStrictEqual([loaded[0].bios, loaded[0].rom, loaded[0].words], [null, 'aros', words]);
+  assert.deepStrictEqual(await drop(kick(40, 68, 524288, 'card.resource')), { ok: true, machine: 'Amiga 1200', rom: 'Kickstart 3.1', again: false });
+  assert.deepStrictEqual([await drop('text'), await drop(Buffer.alloc(1000001)), await drop('x', 'amiga', '/other'), await drop('x', 'nes')], Array(4).fill({ bad: 'unknown' }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(loaded.length, 1, 'another model: the game goes on');
+  assert.deepStrictEqual(await drop(kick(34, 5, 262144)), { ok: true, machine: 'Amiga 500', rom: 'Kickstart 1.3', again: true });
+  for (let i = 0; i < 100 && loaded.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.match(loaded[1].bios, /kick34005\.A500$/);
+  assert.deepStrictEqual(told.map((x) => x.again), [false, true]);
+  assert.strictEqual(b.slots(m)[0].original, 'Кик 1.3.rom');
+  await run.closeWindow('amiga');
+});

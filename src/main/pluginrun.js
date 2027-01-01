@@ -30,6 +30,7 @@ const windows = new Map(); // plugin id -> BrowserWindow
 const running = new Map(); // plugin id -> Set of the processes of a native plugin
 const sources = new Map(); // plugin id -> { file, stamp, dir, dialog }: where the written files of a page that has emuChanges() belong
 const asking = new Map(); // plugin id -> the question that is open
+const starts = new Map(); // plugin id -> what open() was called with: a system ROM that is dropped onto the window starts the game again
 const temps = new Map(); // plugin id -> temporary files that go away with the window
 
 const extOf = (n) => path.extname(n).slice(1).toLowerCase();
@@ -61,6 +62,7 @@ async function respond(req, plugins) {
   const id = u.hostname;
   let p;
   try { p = decodeURIComponent(u.pathname); } catch { return new Response('bad address', { status: 400 }); }
+  if (req.method === 'POST') return new Response(JSON.stringify(p === '/system-rom' ? await takeRom(id, req, plugins) : { bad: 'unknown' }), { headers: { ...HEADERS, 'content-type': 'application/json' } });
   let full = null;
   if (p.startsWith('/files/')) full = (given.get(id) || new Map()).get(p.split('/')[2]) || null;
   else if (plugins.installed(id)) full = await findFile(plugins.folders(id), p);
@@ -69,6 +71,23 @@ async function respond(req, plugins) {
   const headers = { ...HEADERS, 'content-type': p.startsWith('/files/') ? 'application/octet-stream' : MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'content-length': String(size) };
   if (req.method === 'HEAD') return new Response(null, { headers });
   return new Response(await fsp.readFile(full), { headers });
+}
+
+/** The file of a system ROM (Kickstart) that the user has dropped onto the window of the emulator: it is kept when it is one that a model of this computer needs
+ *  (pluginbios.add), and the game starts again when it is the one of its model -> { ok, machine, rom, again } or { bad } */
+async function takeRom(id, req, plugins) {
+  const m = plugins.installed(id), last = starts.get(id);
+  if (!m || !m.romDrop || !last || +req.headers.get('content-length') > 1e6) return { bad: 'unknown' };
+  const data = Buffer.from(await req.arrayBuffer());
+  if (data.length > 1e6) return { bad: 'unknown' };
+  let name = '';
+  try { name = decodeURIComponent(req.headers.get('x-name') || ''); } catch { /* the name of the slot */ }
+  const { o, env } = last, r = env.bios.add(m, data, name);
+  if (r.bad) return r;
+  const again = env.bios.pick(m, o.file).name === r.name;
+  if (env.onRom) env.onRom({ id, file: o.file, again });
+  if (again) setTimeout(() => { const w = windows.get(id); if (starts.get(id) === last && w && !w.isDestroyed()) open({ ...o, rom: '' }, env).catch(() => {}); }, env.pause || 2500); // the message can be read
+  return { ok: true, machine: r.machine, rom: r.rom, again };
 }
 
 /** the other files of the folder of a game (a Next game reads its data from them); too much = only the game */
@@ -293,7 +312,8 @@ async function askWritten(w, from, must) {
  * o: { id, file, copy, dir }, file '' = the computer without a program (only a plugin with startLabel), copy = the file is a temporary copy (from an archive or
  * a server), dir = the folder of the panel, rom = the free system ROM the user wants for this game (pluginbios.pick), '' = by itself; env: { plugins, BrowserWindow, dialog, bios (pluginbios.create), tmpDir }
  */
-async function open({ id, file, copy, dir, rom: wish = '' }, { plugins, BrowserWindow, dialog, bios: biosFiles, tmpDir }) {
+async function open(o, env) {
+  const { id, file, copy, dir, rom: wish = '', words } = o, { plugins, BrowserWindow, dialog, bios: biosFiles, tmpDir } = env;
   const m = plugins.installed(id);
   if (!m) return { error: 'The plugin is not installed' };
   if (!plugins.ready(id)) return { error: 'A part of the plugin is missing. Install it again in Configuration > Plugins.' };
@@ -336,7 +356,7 @@ async function open({ id, file, copy, dir, rom: wish = '' }, { plugins, BrowserW
       if (asking.has(id)) return;
       saveWritten(id).then((yes) => { if (yes && !mine.isDestroyed()) mine.destroy(); }, () => {});
     });
-    w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); sources.delete(id); dropTemps(id); } });
+    w.on('closed', () => { if (windows.get(id) === mine) { windows.delete(id); given.delete(id); sources.delete(id); starts.delete(id); dropTemps(id); } });
     windows.set(id, w);
   } else w.focus();
   w.setTitle((m.title || m.name) + (file ? ' - ' + path.basename(file) : ''));
@@ -344,6 +364,8 @@ async function open({ id, file, copy, dir, rom: wish = '' }, { plugins, BrowserW
   dropTemps(id);
   temps.set(id, newTemps);
   given.set(id, map);
+  starts.set(id, { o, env });
+  if (m.romDrop && words && typeof words === 'object') launch.words = words; // the messages in the language of the program
   await w.loadURL(`emu://${id}/`); // a new game always starts in a fresh page
   if (!(await waitReady(w))) return w.isDestroyed() ? { ok: true } : { error: 'The emulator did not start' };
   if (dialog && (await w.webContents.executeJavaScript("typeof window.emuChanges === 'function'"))) {

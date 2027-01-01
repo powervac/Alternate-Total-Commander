@@ -13,6 +13,7 @@
 </head>
 <body>
 <div id="wrap"><div id="game"></div></div>
+<script src="romdrop.js"></script>
 <script src="state.js"></script>
 <script src="amigaboot.js"></script>
 <script>
@@ -244,13 +245,14 @@ function watchBlack({ head: at }, giveUp, desk) {
 function romNote(name, first) {
   const box = document.createElement('div');
   box.id = 'rom';
-  box.textContent = (first ? `The game did not run with ${first}: started again with ${name}.` : `System ROM: ${name} (free).`) + '\nThe game does not run? Choose another one before the start (Files > Run in Emulator...), or your own Kickstart file: Configuration > Emulators > Commodore Amiga > Select...';
+  box.textContent = (first ? `The game did not run with ${first}: started again with ${name}.` : `System ROM: ${name} (free).`) + '\nThe game does not run? Choose another one before the start (Files > Run in Emulator...), or drag your own Kickstart file onto this window.';
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 9000);
 }
 
 window.openInEmulator = async function (launch, again) {
   const plugin = await (await fetch('/plugin.json')).json();
+  if (plugin.romDrop) romWords = launch.words || {};
   const file = launch.files[0];
   const ext = file.name.split('.').pop().toLowerCase();
   window.EJS_player = '#game';

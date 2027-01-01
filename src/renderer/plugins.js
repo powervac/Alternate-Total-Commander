@@ -48,13 +48,20 @@ const pluginsUsed = new Set(); // plugins that were started: an update would clo
 async function pluginRun(p, file, keys, copy) {
   if (keys !== 'no' && !(await pluginKeys(p, file, keys === 'always'))) return;
   pluginsUsed.add(p.id);
-  const r = await api.pluginsRun({ id: p.id, file, rom: romOf(p, file), copy: copy || false, dir: A().dir || api.home });
+  const r = await api.pluginsRun({ id: p.id, file, rom: romOf(p, file), words: romWords(), copy: copy || false, dir: A().dir || api.home });
   if (!r || !r.error) return;
   const slot = r.bios && ((pluginState.find((x) => x.id === p.id) || p).biosFiles || []).find((b) => b.name === r.bios);
   if (!slot) { msg(p.name, r.error); return; }
   const d = await dialog({ title: p.name, text: r.error, note: slot.machine + ': ' + slot.rom, buttons: [{ label: 'Select the file...', value: 'yes', primary: true }, { label: 'Cancel', value: 'no', cancel: true }] });
   if (d.value === 'yes' && (await biosChoose(p.id, slot))) await pluginRun(p, file, 'no', copy);
 }
+
+// a Kickstart was dropped onto the window of the emulator: the game runs with it, so an older choice of a free ROM for this game is over
+api.onPluginRom(async ({ id, file, again }) => {
+  const p = pluginState.find((x) => x.id === id);
+  if (again && p) romKeep(p, file, '');
+  await pluginsLoad(false);
+});
 
 /** asks for the BIOS file -> true when one was chosen */
 async function biosChoose(id, slot) {

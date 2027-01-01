@@ -43,3 +43,21 @@ test('the Amiga offers its free system ROMs and a file of the user', () => {
   assert.match(all({ biosFiles: [{ id: 'A500', file: 'k', original: 'kick13.rom' }] }, 'x.adf')[0].text, /kick13\.rom \(your own file\)/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(vm.runInContext('romChoices', ctx)({ id: 'nes' }, 'x.nes'))), []);
 });
+
+test('the Amiga says which system ROM is used and how to give it an original one, in every language', () => {
+  const { trMsg, I18N_MSG_COLS } = require('../src/renderer/i18n-msg');
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/amiga/plugin.json'), 'utf8'));
+  const slots = m.machines.list.map((x) => ({ id: x.id, name: x.bios, machine: x.name, rom: x.rom, file: '' }));
+  const notes = (file, more) => JSON.parse(JSON.stringify(vm.runInContext('romNotes', ctx)({ ...m, machine: 'auto', biosFiles: slots.map((s) => ({ ...s, ...(more && more[s.id]) })) }, file)));
+  const none = notes('x.adf');
+  assert.match(none[0], /KickSlopStart, AROS\. As of January 2027 about 60%/);
+  assert.match(none[2], /Drag the file.*Kickstart 1\.3 \(Amiga 500\)/);
+  assert.match(notes('x (AGA).adf')[2], /Kickstart 3\.1 \(Amiga 1200\)/);
+  assert.deepStrictEqual(notes('x.adf', { A500: { file: '/a' } }), []);
+  const wrong = notes('x (AGA).adf', { A1200: { file: '/a', wrong: 'Kickstart 1.3' } });
+  assert.match(wrong[0], /chosen for the Amiga 1200 is Kickstart 1\.3/);
+  const words = Object.values(JSON.parse(JSON.stringify(vm.runInContext('ROM_WORDS', ctx))));
+  for (const lang of I18N_MSG_COLS) for (const s of [...none, ...wrong, ...words]) assert.ok(trMsg(s, lang), lang + ': ' + s);
+  assert.strictEqual(trMsg(words[0], 'ru'), 'Сохранено: {0} ({1}). Игра запускается с ним заново.');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(vm.runInContext('romNotes', ctx)({ id: 'nes' }, 'a.nes'))), []);
+});

@@ -80,25 +80,68 @@ function romKeep(p, file, id) {
   store.set('pluginRoms', Object.fromEntries(Object.entries(all).slice(-500)));
 }
 
+/** the answers to a Kickstart file that was dropped (also shown by the emulator, plugins/ejs/index.html) */
+const ROM_WORDS = {
+  again: 'Saved: {0} ({1}). The game starts again with it.',
+  kept: 'Saved: {0} ({1}). This game runs on another model: the file is used for the games of its own model.',
+  unknown: 'This is not a Kickstart that the emulator can use. It needs 1.3 (Amiga 500), 2.04 (Amiga 500+) or 3.1 (Amiga 600, 1200, 4000).',
+  damaged: 'This Kickstart file is damaged or was changed.',
+  locked: 'This Kickstart file is encrypted: it cannot be used without its key.',
+};
+const romWords = () => Object.fromEntries(Object.entries(ROM_WORDS).map(([k, v]) => [k, tr(v)]));
+
+/** what the user should know about the system ROM of this game: [] when the right original is there */
+function romNotes(p, file) {
+  const roms = romChoices(p, file);
+  if (!roms.length) return [];
+  const b = (p.biosFiles || []).find((x) => x.id === roms[0].model) || {};
+  const drop = p.romDrop ? [`Drag the file onto this window or onto the window of the emulator: it is recognized, saved and used from then on. This game needs: ${b.rom} (${b.machine}).`] : [];
+  if (b.file && !b.wrong) return [];
+  if (b.wrong) return [`Attention: the file chosen for the ${b.machine} is ${b.wrong}, which belongs to another model. Many games will not run with it.`, ...drop];
+  return [`Attention: free system ROMs are used: ${[...Object.values(p.noBios.names), 'AROS'].join(', ')}. As of January 2027 about 60% of the games we tested work with them.`,
+    'Almost all games work with the original Kickstart. It is not part of the program, because its licence does not allow that, but you can get the file yourself.', ...drop];
+}
+
 /** -> true = start. always = also when the user does not want to see it (Files > Run in Emulator) */
 function pluginKeys(p, file, always) {
   const list = PLUGIN_KEYS[p.id]; // pluginKeysOff2: the window tells more than before, so it is shown again to those who had switched it off
   const off = store.get('pluginKeysOff2', []);
   if (!list || (off.includes(p.id) && !always)) return Promise.resolve(true);
   const rows = list(splitExt(file || '')[1].toLowerCase());
-  const roms = romChoices(p, file), chosen = romOf(p, file);
+  let roms = romChoices(p, file);
+  const chosen = romOf(p, file);
+  const romPart = () => romNotes(p, file).map((t) => `<div class="plg-tip plg-warn">${esc(t)}</div>`).join('') +
+    (roms.length ? `<div class="plg-tip plg-rom"><div>System ROM (if the game does not run, try another one):</div>${roms.map((x) => `<label><input type="radio" name="plgrom" value="${esc(x.id)}"> <span>${esc(x.text)}</span></label>`).join('')}</div>` : '');
   return new Promise((resolve) => {
     const box = document.createElement('div');
     box.className = 'dlg plg-keys';
     box.innerHTML = `<div class="dlg-title">Keys</div><div class="dlg-body"><div class="dlg-text"><b translate="no">${esc(p.name)}</b></div><table>` +
       rows.filter(Array.isArray).map(([k, t]) => `<tr><td translate="no"><kbd>${k.split('  ').map(esc).join('</kbd> <kbd>')}</kbd></td><td>${esc(t)}</td></tr>`).join('') + '</table>' +
       rows.filter((r) => !Array.isArray(r)).map((t) => (t.tip ? `<div class="plg-tip">${esc(t.tip)}</div>` : `<div class="dlg-text">${esc(t)}</div>`)).join('') +
-      (roms.length ? `<div class="plg-tip plg-rom"><div>System ROM (if the game does not run, try another one):</div>${roms.map((x) => `<label><input type="radio" name="plgrom" value="${esc(x.id)}"> <span>${esc(x.text)}</span></label>`).join('')}</div>` : '') +
+      `<div class="plg-roms">${romPart()}</div>` +
       '<label class="plg-hide"><input type="checkbox"> Do not show again for this emulator</label></div><div class="dlg-btns"><button class="primary">Start</button><button class="plg-no">Cancel</button></div>';
     const hide = box.querySelector('.plg-hide input');
     hide.checked = off.includes(p.id);
     const close = openModal(box);
-    for (const x of box.querySelectorAll('[name=plgrom]')) x.checked = x.value === chosen; // after the box has moved into its window: the move takes the mark away
+    const mark = (id) => { for (const x of box.querySelectorAll('[name=plgrom]')) x.checked = x.value === id; };
+    mark(chosen); // after the box has moved into its window: the move takes the mark away
+    if (p.romDrop) for (const type of ['dragenter', 'dragover', 'drop']) {
+      box.addEventListener(type, async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (type !== 'drop') { e.dataTransfer.dropEffect = 'copy'; return; }
+        const f = e.dataTransfer.files[0];
+        if (!f) return;
+        const r = f.size > 1e6 ? { bad: 'unknown' } : await api.pluginsBiosDrop({ id: p.id, name: f.name, data: await f.arrayBuffer() });
+        if (!r.ok) { await msg(p.name, r.error || ROM_WORDS[r.bad] || ROM_WORDS.unknown); return; }
+        await pluginsLoad(false);
+        p = pluginState.find((x) => x.id === p.id) || p;
+        roms = romChoices(p, file);
+        box.querySelector('.plg-roms').innerHTML = romPart();
+        mark('');
+        await msg(p.name, `Saved: ${r.rom} (${r.machine}).`);
+      });
+    }
     const done = async (go) => {
       const rom = go && roms.length ? box.querySelector('[name=plgrom]:checked').value : '';
       if (rom === 'file') { // the file belongs to the model and goes first from now on

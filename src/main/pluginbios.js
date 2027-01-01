@@ -13,6 +13,28 @@ const LABELS = { '5200.rom': ['Atari 5200', 'BIOS'], 'lynxboot.img': ['Atari Lyn
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const MAX = 16e6;
 
+/** the version of a Kickstart, "34.5", from its head; '' = not one */
+const kickVersion = (b) => (b.length > 15 && b[0] === 0x11 && (b[1] === 0x11 || b[1] === 0x14) && b[2] === 0x4e && b[3] === 0xf9 ? b.readUInt16BE(12) + '.' + b.readUInt16BE(14) : '');
+/** the version that a model needs, from the name of its file: kick34005.A500 -> "34.5" */
+const wants = (x) => { const v = /^kick(\d\d)(\d{3})\./.exec(x.bios); return v ? +v[1] + '.' + +v[2] : ''; };
+const headOf = (file) => { let h; try { h = fs.openSync(file, 'r'); const b = Buffer.alloc(16); return b.subarray(0, fs.readSync(h, b, 0, 16, 0)); } catch { return Buffer.alloc(0); } finally { if (h !== undefined) fs.closeSync(h); } };
+/**
+ * which model of the computer (plugin.json: machines) a Kickstart file belongs to -> { model, data } or { bad: 'unknown' | 'damaged' | 'locked' }.
+ * The 3.1 of the Amiga 1200 and of the 4000 have the same number: only the 1200 has a card slot and the program for it (card.resource).
+ */
+function kickstart(m, bytes) {
+  let b = Buffer.from(bytes);
+  if (b.toString('latin1', 0, 11) === 'AMIROMTYPE1') return { bad: 'locked' };
+  if (b.length === 524288 && b.subarray(0, 262144).equals(b.subarray(262144))) b = b.subarray(0, 262144); // read from a chip of twice the size
+  const v = kickVersion(b), fit = ((m.machines || {}).list || []).filter((x) => v && wants(x) === v);
+  if (!fit.length || (b.length !== 262144 && b.length !== 524288)) return { bad: 'unknown' };
+  let sum = 0;
+  for (let i = 0; i < b.length; i += 4) { sum += b.readUInt32BE(i); if (sum > 0xffffffff) sum -= 0xffffffff; } // all longs with the carry added: FFFFFFFF
+  if (sum !== 0xffffffff) return { bad: 'damaged' };
+  const card = b.includes('card.resource');
+  return { model: fit.length > 1 ? fit.find((x) => (x.id === 'A1200') === card) || fit[0] : fit[0], data: b };
+}
+
 /** folder(id) = where a plugin is installed; legacy = the folder of version 0.1.952, files with the right names in it still work */
 function create({ folder, legacy = '' }) {
   const userDir = (id) => path.join(folder(id), 'user');
@@ -31,7 +53,10 @@ function create({ folder, legacy = '' }) {
   function slots(m) {
     const from = read(m.id).files || {};
     const line = (name, machine, rom, needed) => { const file = find(m.id, name); return { name, machine, rom, needed, file: file || '', original: file ? from[name] || path.basename(file) : '' }; };
-    if (m.machines) return m.machines.list.map((x) => ({ ...line(x.bios, x.name, x.rom, false), id: x.id }));
+    if (m.machines) return m.machines.list.map((x) => ({ ...line(x.bios, x.name, x.rom, false), id: x.id })).map((x, _i, all) => {
+      const v = x.file && /^kick/.test(x.name) && kickVersion(headOf(x.file)), need = wants({ bios: x.name }); // wrong = the file is the Kickstart of another model
+      return v && v !== need ? { ...x, wrong: (all.find((y) => wants({ bios: y.name }) === v) || { rom: 'Kickstart ' + v }).rom } : x;
+    });
     return names(m).map((name) => {
       const [machine, rom] = LABELS[name] || [m.name, name];
       return line(name, machine, rom, Object.keys(m.bios).some((x) => [].concat(m.bios[x]).includes(name) && (m.biosNeeded || []).includes(x)));
@@ -54,6 +79,16 @@ function create({ folder, legacy = '' }) {
       s.files[name] = null; // a file in the old folder is the user's own: it stays there, unused
     }
     write(m.id, s);
+  }
+  /** a file that was dropped: it finds its model itself -> { ok, name, machine, rom } or { bad } */
+  function add(m, bytes, original) {
+    const k = kickstart(m, bytes);
+    if (k.bad) return k;
+    const file = biosFile(m.id, k.model.bios), s = read(m.id);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, k.data);
+    write(m.id, { ...s, files: { ...s.files, [k.model.bios]: path.basename(String(original || '')).slice(0, 200) || k.model.bios } });
+    return { ok: true, name: k.model.bios, machine: k.model.name, rom: k.model.rom };
   }
   /** the model the user has set, 'auto' = by the name of the game */
   const machine = (m) => { const x = read(m.id).machine; return m.machines && m.machines.list.some((y) => y.id === x) ? x : 'auto'; };
@@ -82,7 +117,7 @@ function create({ folder, legacy = '' }) {
     const file = find(m.id, x.bios);
     return { name: x.bios, file, options: { [m.machines.option]: x.id, ...(file && m.machines.biosOption ? { [m.machines.biosOption]: x.bios } : {}) } };
   }
-  return { find, slots, set, machine, setMachine, pick };
+  return { find, slots, set, add, machine, setMachine, pick };
 }
 
-module.exports = { create };
+module.exports = { create, kickstart };

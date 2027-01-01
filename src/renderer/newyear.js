@@ -1,12 +1,12 @@
 'use strict';
-// New Year: from December 20 to January 10 a garland hangs under the toolbar, and a firework is seen when the program starts, at midnight of the
+// New Year: on January 1 (only that day) a garland hangs under the toolbar, and a firework is seen when the program starts, at midnight of the
 // New Year and after a click on the garland. It never takes the keyboard or the mouse from the panels. Configuration > Display turns it off.
 // Uses helpers from app.js (store, api). COMMANDER_TODAY=<date> is the clock of the tests.
 
 const NY_COLORS = ['#ff3b30', '#ffb300', '#22b14c', '#2f7dff', '#e040fb'];
 const nyShift = api.today ? new Date(api.today) - Date.now() : 0;
 const nyNow = () => new Date(Date.now() + nyShift);
-const nySeason = (d) => (d.getMonth() === 11 && d.getDate() >= 20) || (d.getMonth() === 0 && d.getDate() <= 10);
+const nySeason = (d) => d.getMonth() === 0 && d.getDate() === 1;
 const nyCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches; // the user wants no moving things: the lamps do not blink, no firework
 
 /** the garland is there when it is its time and the user wants it */
@@ -102,7 +102,7 @@ function nyFirework(ms) {
   requestAnimationFrame(frame);
 }
 
-/** at every midnight: the season begins or ends, the New Year is greeted (not when the computer slept through it) */
+/** at every midnight: the day of the garland begins or ends, the New Year is greeted (not when the computer slept through it) */
 function nyMidnight() {
   const now = nyNow(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   setTimeout(() => {

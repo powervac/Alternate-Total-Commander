@@ -39,7 +39,7 @@ function openConfig(page) {
       chk('cf-openInternal', 'Enter and double click open pictures, video, PDF and text in the built-in viewer', store.get('openInternal', true) !== false)) +
       fs('Dark mode', '<div class="ft-line">' + [['on', 'On'], ['off', 'Off'], ['system', 'System']].map(([v, l]) => `<label class="ft-chk"><input type="radio" name="cf-dark" value="${v}"${themeMode() === v ? ' checked' : ''}> ${l}</label>`).join('') + '</div>') +
       fs('Windows', chk('cf-dlgWindows', 'Open dialogs (copy, delete, settings ...) in their own windows that can be moved out of the program window', store.get('dlgWindows', true) !== false) +
-        chk('cf-newYear', 'New Year decorations: a garland and fireworks (December 20 - January 10)', store.get('newYear', true) !== false)) +
+        chk('cf-newYear', 'New Year decorations: a garland and fireworks (January 1)', store.get('newYear', true) !== false)) +
       fs('Sorting directories',
         `<div class="ft-line"><label class="ft-chk"><input type="radio" name="cf-dirSort" value="name"${cfgGet('dirSort') === 'name' ? ' checked' : ''}> Always by name</label>` +
         `<label class="ft-chk"><input type="radio" name="cf-dirSort" value="like"${cfgGet('dirSort') !== 'name' ? ' checked' : ''}> Like files (also by time, extension)</label></div>`),

@@ -467,7 +467,7 @@ const I18N_IT = {
   'Also keep passwords, logins and SSH key files (encrypted with a passphrase)': 'Conserva anche password, accessi e file di chiavi SSH (cifrati con una passphrase)',
   'Passphrase:': 'Passphrase:',
   'Sync now': 'Sincronizza ora',
-  'New Year decorations: a garland and fireworks (December 20 - January 10)': 'Decorazioni di Capodanno: luci e fuochi d\'artificio (20 dicembre - 10 gennaio)',
+  'New Year decorations: a garland and fireworks (January 1)': 'Decorazioni di Capodanno: luci e fuochi d\'artificio (1 gennaio)',
   'Dark mode': 'Tema scuro',
   'Dark mode: On': 'Tema scuro: attivo',
   'Dark mode: Off': 'Tema scuro: disattivato',

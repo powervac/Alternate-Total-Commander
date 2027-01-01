@@ -228,6 +228,7 @@ HELP_TEXT.it = {
 <li><b>Dividi file...</b> / <b>Unisci file...</b>: taglia un file grande in parti della dimensione scelta e le riunisce (un file <code>.crc</code> conserva l'ordine e le somme di controllo).</li>
 <li><b>Codifica / Decodifica file (MIME, UUE)</b>: trasforma un file binario in testo per l'e-mail e viceversa.</li>
 <li><b>Programmi in avvio automatico...</b> (menu Comandi): mostra cosa si avvia insieme al computer, nello stile di Autoruns di Sysinternals.</li>
+<li><b>Mappa dello spazio su disco...</b> (menu Comandi): di che cosa è pieno un disco. Spunta uno o più dischi (o scrivi una cartella) e premi <b>Analizza</b>. Ogni file è un riquadro grande quanto lo spazio che occupa, il colore indica il tipo: video, immagini, musica, archivi, programmi, documenti. Punta un riquadro per vedere nome, dimensione e data; un doppio clic ingrandisce la cartella, <kbd>Backspace</kbd> torna indietro. Un clic su un tipo evidenzia solo quello. A destra ci sono i file più grandi: <kbd>Enter</kbd> va al file nel pannello, <kbd>F3</kbd> lo mostra, <kbd>Delete</kbd> lo elimina.</li>
 </ul>`,
     },
     {

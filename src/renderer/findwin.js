@@ -12,6 +12,12 @@ function openSearch() {
   api.findOpen({ dir: p.realDir(), dirs, selected, panelIdx: p.idx, indexUsable: typeof indexUsable === 'function' && indexUsable() });
 }
 
+/** Commands > Disk Usage Map...: a window of its own too (diskmap.html); it asks for the same things (go to a file, view it) */
+function openDiskMap() {
+  const p = A();
+  api.diskmapOpen({ dir: p.arc || p.rem ? '' : p.realDir(), panelIdx: p.idx });
+}
+
 function openServerSearch(p) {
   api.findOpen({ server: { id: p.rem.id, name: p.rem.name, type: p.rem.type }, dir: p.rem.path || '/', dirs: [], selected: [], panelIdx: p.idx, indexUsable: false });
 }
@@ -26,7 +32,7 @@ function findFakePanel(list, at) {
 api.onFindAction(async (a) => {
   if (!a) return;
   const p = panels[a.panelIdx || 0] || A();
-  if (a.type === 'help') openHelp('search');
+  if (a.type === 'help') openHelp(a.topic || 'search');
   else if (a.type === 'goto' && a.r) {
     p.focus();
     if (a.r.srv) {

@@ -228,6 +228,7 @@ HELP_TEXT.pl = {
 <li><b>Podziel plik...</b> / <b>Połącz pliki...</b>: pocięcie dużego pliku na części wybranego rozmiaru i złożenie z powrotem (plik <code>.crc</code> przechowuje kolejność i sumy kontrolne).</li>
 <li><b>Koduj / dekoduj plik (MIME, UUE)</b>: zamienia plik binarny na tekst do poczty e-mail i z powrotem.</li>
 <li><b>Programy autostartu...</b> (menu „Polecenia”): pokazuje, co uruchamia się razem z komputerem (programy autostartu), w stylu Sysinternals Autoruns.</li>
+<li><b>Mapa zajętości dysku...</b> (menu Polecenia): czym zapełniony jest dysk. Zaznacz jeden lub kilka dysków (albo wpisz folder) i naciśnij <b>Skanuj</b>. Każdy plik to kafelek tak duży jak miejsce, które zajmuje, a kolor pokazuje rodzaj: filmy, obrazy, muzyka, archiwa, programy, dokumenty. Wskaż kafelek myszą, aby zobaczyć nazwę, rozmiar i datę; podwójne kliknięcie powiększa folder, <kbd>Backspace</kbd> wraca. Kliknięcie rodzaju wyróżnia tylko jego. Po prawej są największe pliki: <kbd>Enter</kbd> przechodzi do pliku w panelu, <kbd>F3</kbd> otwiera podgląd, <kbd>Delete</kbd> usuwa.</li>
 </ul>`,
     },
     {

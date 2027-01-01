@@ -2231,6 +2231,7 @@ const MENUS = [
   ['Commands', [
     { l: 'Search...', k: 'Alt+F7', f: () => openSearch() },
     { l: 'Synchronize Dirs...', f: () => openSync() },
+    { l: 'Disk Usage Map...', f: () => openDiskMap() },
     { l: 'Autostart Programs...', f: () => openAutoruns() },
     { l: 'Directory Hotlist', k: M + '+D', f: () => openHotlist() },
     { l: 'Music Player: Play / Pause', k: isMac ? 'Option+Space' : 'Ctrl+Space', f: () => playerToggle() },

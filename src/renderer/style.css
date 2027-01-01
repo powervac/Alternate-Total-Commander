@@ -591,6 +591,52 @@ body.find-window .dlg.search { position: absolute; inset: 0; width: auto; height
 body.find-window .dlg.search > .dlg-title { display: none; }
 body.find-window .dlg.search > .dlg-body { flex: 1 1 auto; min-height: 0; padding: 10px 12px 4px; }
 
+/* Disk Usage Map (diskmap.html): a window of its own like Find Files */
+body.find-window .dlg.dm { position: absolute; inset: 0; width: auto; height: auto; max-width: none; max-height: none; min-width: 0; border: 0; box-shadow: none; display: flex; flex-direction: column; }
+.dm > div { flex: none; }
+.dm-top { display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px; }
+.dm-disks { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 66px; overflow-y: auto; }
+.dm-disks label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.dm-folder { flex: 1 1 120px; min-width: 110px; max-width: 360px; margin-left: auto; height: 26px; padding: 0 6px; font: inherit; border: 1px solid #7a7a7a; }
+.dm-go { min-width: 110px; height: 28px; font: inherit; font-weight: 600; border: 1px solid #0078d7; background: #e1e1e1; }
+.dm-go:hover { background: #e5f1fb; }
+.dm-line { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 26px; }
+.dm-up { width: 28px; height: 24px; flex: none; font: inherit; border: 1px solid #adadad; background: #e1e1e1; }
+.dm-up:disabled { opacity: .4; }
+.dm-crumbs { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dm-crumbs a { padding: 2px 4px; color: #0b57d0; cursor: pointer; }
+.dm-crumbs a:hover { text-decoration: underline; }
+.dm-crumbs a.on { color: #222; font-weight: 600; }
+.dm-crumbs i { font-style: normal; color: #888; }
+.dm-state { flex: none; color: #444; font-variant-numeric: tabular-nums; }
+.dm > .dm-bar { height: 4px; margin: 3px 12px; border: 0; overflow: hidden; background: #dcdcdc; }
+.dm-bar > i.ix-run { width: 35%; animation: ix-slide 1.2s ease-in-out infinite alternate; position: relative; }
+.dm > .dm-main { flex: 1 1 0; min-height: 0; display: flex; gap: 10px; padding: 0 12px; }
+.dm-map { flex: 1; min-width: 0; position: relative; overflow: hidden; border: 1px solid #b8b8b8; background: #fff; }
+.dm-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dm-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; font-size: 15px; color: #666; pointer-events: none; }
+.dm-empty[hidden] { display: none; }
+.dm-side { width: 310px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+.dm-kind, .dm-row { display: flex; align-items: center; gap: 7px; padding: 0 6px; height: 21px; cursor: default; }
+.dm-kind span, .dm-row span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dm-kind b, .dm-row b { width: 11px; height: 11px; flex: none; border-radius: 2px; }
+.dm-kind em, .dm-row em { flex: none; font-style: normal; color: #444; font-variant-numeric: tabular-nums; }
+.dm-kind em + em { width: 40px; text-align: right; color: #777; }
+.dm-kind:hover, .dm-row:hover { background: #e5f1fb; }
+.dm-kind.on, .dm-row.cur { background: #cce8fe; }
+.dm-kind.no { opacity: .45; }
+.dm-big { margin: 8px 0 4px; font-weight: 600; }
+.dm-list { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid #b8b8b8; background: #fff; outline: none; }
+.dm-list:focus { border-color: #0078d7; }
+.dm-sel { padding: 7px 12px 0; min-height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dm .dlg-btns { padding: 6px 12px 10px; }
+.dm-tip { position: fixed; z-index: 10; max-width: 560px; padding: 8px 11px; line-height: 1.5; background: #fff; border: 1px solid #a0a0a0; border-radius: 5px; box-shadow: 0 4px 16px rgba(0,0,0,.3); pointer-events: none; overflow-wrap: anywhere; }
+.dm-tip[hidden] { display: none; }
+.dm-tip b { display: block; }
+.dm-tip div { display: flex; gap: 10px; }
+.dm-tip i { flex: none; min-width: 52px; font-style: normal; color: #666; }
+.dm-ask { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+
 /* the dialog inside its own window (dlgwin.js): the window is the dialog (:where keeps the widths that dialogs have of their own) */
 body.dlg-window { margin: 0; overflow: hidden; background: #f0f0f0; font-family: var(--ui-font, inherit); }
 :where(body.dlg-window) .dlg { position: static !important; margin: 0 !important; border: 0; box-shadow: none; transform: none !important; resize: none; width: max-content; } /* max-content: the size does not depend on the size of the window (fit-content made the window grow by itself) */

@@ -286,6 +286,7 @@ ipcMain.handle('find:action', (_e, action) => {
   return true;
 });
 app.on('before-quit', () => { if (findWin && !findWin.isDestroyed()) findWin.close(); });
+require('./diskmapwin'); // Disk Usage Map: its window, its IPC (diskmap:*) and its process
 
 // a stray network error (SSH, NAS, ffmpeg pipes ...) must never pop up Electron's "JavaScript error in the main process" box
 process.on('uncaughtException', (err) => {

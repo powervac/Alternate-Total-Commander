@@ -228,6 +228,7 @@ HELP_TEXT.pt = {
 <li><b>Dividir arquivo...</b> / <b>Combinar arquivos...</b>: corta um arquivo grande em partes de um tamanho escolhido e junta de novo (um arquivo <code>.crc</code> guarda a ordem e as somas de verificação).</li>
 <li><b>Codificar / Decodificar arquivo (MIME, UUE)</b>: transforma um arquivo binário em texto para e-mail e vice-versa.</li>
 <li><b>Programas de inicialização...</b> (menu Comandos): mostra o que inicia junto com o computador (programas de inicialização), no estilo do Sysinternals Autoruns.</li>
+<li><b>Mapa de uso do disco...</b> (menu Comandos): com o que o disco está cheio. Marque um ou vários discos (ou digite uma pasta) e clique em <b>Analisar</b>. Cada arquivo é um bloco do tamanho do espaço que ocupa, e a cor mostra o tipo: vídeos, imagens, música, arquivos compactados, programas, documentos. Aponte para um bloco para ver nome, tamanho e data; um clique duplo amplia a pasta, <kbd>Backspace</kbd> volta. Um clique num tipo destaca só esse tipo. À direita estão os maiores arquivos: <kbd>Enter</kbd> vai até o arquivo no painel, <kbd>F3</kbd> mostra, <kbd>Delete</kbd> exclui.</li>
 </ul>`,
     },
     {

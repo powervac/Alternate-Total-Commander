@@ -228,6 +228,7 @@ HELP_TEXT.de = {
 <li><b>Datei teilen...</b> / <b>Dateien zusammenfügen...</b>: eine große Datei in Teile gewählter Größe schneiden und wieder zusammensetzen (eine <code>.crc</code>-Datei hält Reihenfolge und Prüfsummen).</li>
 <li><b>Datei kodieren / dekodieren (MIME, UUE)</b>: macht aus einer Binärdatei Text für E-Mail und zurück.</li>
 <li><b>Autostart-Programme...</b> (Menü Befehle): zeigt, was zusammen mit dem Computer startet (Autostart-Programme), im Stil von Sysinternals Autoruns.</li>
+<li><b>Speicherplatzkarte...</b> (Menü Befehle): womit ein Laufwerk gefüllt ist. Ein oder mehrere Laufwerke ankreuzen (oder einen Ordner eingeben) und <b>Einlesen</b> drücken. Jede Datei ist eine Kachel, so groß wie der Platz, den sie belegt; die Farbe zeigt die Art: Videos, Bilder, Musik, Archive, Programme, Dokumente. Mit der Maus auf eine Kachel zeigen: Name, Größe und Datum; ein Doppelklick öffnet den Ordner größer, <kbd>Backspace</kbd> geht zurück. Ein Klick auf eine Art hebt nur diese hervor. Rechts stehen die größten Dateien: <kbd>Enter</kbd> geht zur Datei im Panel, <kbd>F3</kbd> zeigt sie an, <kbd>Delete</kbd> löscht sie.</li>
 </ul>`,
     },
     {

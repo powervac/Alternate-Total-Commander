@@ -143,6 +143,7 @@ html, body { background: var(--face); color: #e6e6e6; }
 #fkeys button { background: var(--face); }
 #fkeys button:hover { background: #293d53; }
 #fkeys button:active { background: #2f4b68; }
+#dlg-shade { background: rgba(0, 0, 0, .38); }
 #modal-root.open { background: rgba(0, 0, 0, .08); }
 .dlg { background: var(--face); border: 1px solid #707070; }
 .dlg-title { background: #1c1c1c; border-bottom: 1px solid #464646; }
@@ -288,6 +289,26 @@ html, body { background: var(--face); color: #e6e6e6; }
 .ab-state.ok { color: #aff5c7; }
 .ab-state.bad { color: #fc889d; }
 body.find-window { background: #242424; }
+.dm-folder { border: 1px solid #7a7a7a; }
+.dm-go { border: 1px solid #0078d7; background: #2d2d2d; }
+.dm-go:hover { background: #203b52; }
+.dm-up { border: 1px solid #595959; background: #2d2d2d; }
+.dm-crumbs a { color: #78a8f4; }
+.dm-crumbs a.on { color: #d6d6d6; }
+.dm-crumbs i { color: #a8a8a8; }
+.dm-state { color: #c7c7c7; }
+.dm > .dm-bar { background: #2f2f2f; }
+.dm-map { border: 1px solid #555555; background: #1c1c1c; }
+.dm-empty { color: #b8b8b8; }
+.dm-kind em, .dm-row em { color: #c7c7c7; }
+.dm-kind em + em { color: #b0b0b0; }
+.dm-kind:hover, .dm-row:hover { background: #203b52; }
+.dm-kind.on, .dm-row.cur { background: #1c4769; }
+.dm-list { border: 1px solid #555555; background: #1c1c1c; outline: none; }
+.dm-list:focus { border-color: #0078d7; }
+.dm-tip { background: #1c1c1c; border: 1px solid #5e5e5e; }
+.dm-tip i { color: #b8b8b8; }
+.dm-ask { background: rgba(0, 0, 0, .35); }
 body.dlg-window { background: #242424; }
 body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 .fmenu { background: #1c1c1c; border: 1px solid #565656; }
@@ -344,9 +365,12 @@ body.dlg-window .ab-dev, .dlg.about .ab-dev { color: #b8b8b8; }
 .dlg.search .s-tabs button.on { background: #1c1c1c; border-bottom-color: #383838; }
 .dlg.search .s-fs { border-top: 1px solid #4e4e4e; }
 .plg-keys kbd { background: #212225; border: 1px solid #494b4f; }
+.plg-keys .plg-tip { border-left: 3px solid #0078d7; background: rgba(0, 120, 215, .1); }
+.plg-keys .plg-warn { border-left-color: #d98200; background: rgba(217, 130, 0, .12); }
 .plg-list { border: 1px solid rgba(107, 107, 107, .45); }
 .plg-row { border-bottom: 1px solid rgba(107, 107, 107, .25); }
 .plg-bios { border-bottom: 1px solid rgba(107, 107, 107, .25); }
+.l-peer button { border: 1px solid #595959; background: #2d2d2d; }
 #toolbar svg, .toolbar svg { filter: brightness(1.55) saturate(.9); }
 .list img.ic, .th-img img { filter: none; }
 }

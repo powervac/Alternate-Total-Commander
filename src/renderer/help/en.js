@@ -228,6 +228,7 @@ HELP_TEXT.en = {
 <li><b>Split File...</b> / <b>Combine Files...</b>: cut a large file into parts of a chosen size and join them again (a <code>.crc</code> file keeps the order and the check sums).</li>
 <li><b>Encode / Decode File (MIME, UUE)</b>: turn a binary file into text for e-mail and back.</li>
 <li><b>Autostart Programs...</b> (Commands menu): shows what starts together with the computer (startup programs), in the manner of Sysinternals Autoruns.</li>
+<li><b>Disk Usage Map...</b> (Commands menu): what a disk is full of. Tick one or several disks (or type a folder) and press <b>Scan</b>. Every file is a tile as big as the space it takes, the colour tells the kind: video, pictures, music, archives, programs, documents. Point at a tile to see its name, size and date; a double click opens the folder larger, <kbd>Backspace</kbd> goes back. A click on a kind picks it out. On the right are the biggest files: <kbd>Enter</kbd> goes to the file in the panel, <kbd>F3</kbd> views it, <kbd>Delete</kbd> deletes it.</li>
 </ul>`,
     },
     {

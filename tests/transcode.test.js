@@ -37,6 +37,7 @@ describe('conversion for the player', { skip: !have && 'no ffmpeg' }, () => {
     assert.match(await args('old.avi', 2), /-ss 2 .*libx264.*-c:a aac/);
     assert.match(await args('new.mp4', 0), /^(?!.*-ss).*-c:v copy.*-c:a copy/);
     assert.match(await args('mute.avi', 0), /^(?!.*0:a:0)/);
+    assert.match(tc.buildArgs('x.avi', { hasVideo: true, vcodec: 'mpeg4', hasAudio: true, acodec: 'mp3' }, 0).join(' '), /-c:a aac/); // (broken MP3 data stops the player)
     assert.match(await args('s.flac', 0), /^(?!.*0:v:0).*-c:a aac/);
     assert.match(await args('s.flac', 0, true), /-c:a flac -f flac/);
   });

@@ -81,7 +81,8 @@ function buildArgs(input, info, start, audioOnly) {
     else a.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-vf', "scale='min(1920,iw)':-2");
   }
   if (info.hasAudio) {
-    if (info.acodec === 'aac' || info.acodec === 'mp3') a.push('-c:a', 'copy');
+    // MP3 is always converted: broken data in it (common at the start of old AVI files, and after every jump) stops the whole player, ffmpeg skips it
+    if (info.acodec === 'aac') a.push('-c:a', 'copy');
     else a.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
   }
   a.push('-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');

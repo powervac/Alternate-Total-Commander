@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.979",
+    "date": "2027-01-01",
+    "items": [
+      "Disk Usage Map (Commands menu): see what your disks are full of. Every file is a tile as big as the space it takes, the colour tells the kind (video, pictures, music, archives, programs, documents)",
+      "the biggest files are listed, and you can go to them, view or delete them from there"
+    ]
+  },
+  {
     "version": "0.1.977",
     "date": "2027-01-01",
     "items": [

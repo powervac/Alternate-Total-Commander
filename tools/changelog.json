@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.977",
+    "date": "2027-01-01",
+    "items": [
+      "Films out of torrents play while they are downloaded: Enter on a .torrent file, or Net > Open Magnet Link...",
+      "7z and other archives: copying out hundreds of files at once works (it stopped with spawn ENAMETOOLONG)",
+      "Copying out of an archive shows its progress, Cancel stops it at once",
+      "Speed and time left no longer jump"
+    ]
+  },
+  {
     "version": "0.1.976",
     "date": "2027-01-01",
     "items": [

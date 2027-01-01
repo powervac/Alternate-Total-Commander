@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: powervac.AlternateCommander
+PackageVersion: 0.1.973
+InstallerType: portable
+Commands:
+- alternate-commander
+ReleaseDate: 2027-01-01
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/powervac/Alternate-Total-Commander/releases/download/v0.1.973/Alternate-Commander-0.1.973-Windows-portable.exe
+  InstallerSha256: 28BF3B8D097E087A651D3C10888CDDCAAC8E218010A3122611599C5FB7F1220C
+ManifestType: installer
+ManifestVersion: 1.28.0

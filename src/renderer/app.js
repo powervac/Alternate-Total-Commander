@@ -41,6 +41,11 @@ function iconKey(name, ext) {
  */
 function iconOf(panel, it, ext, big) {
   const here = !panel.arc && !panel.rem && !it.srv, name = here ? it.name : 'x' + (/^[\p{L}\p{N}_~!#$+-]{1,20}$/u.test(ext) ? '.' + ext : '');
+  if (firstPart(it.name)) { // a part of an archive looks like an archive
+    const k = (big ? 'big ' : '') + 'e:7z';
+    requestIcon(k, 'x.7z', { big: !!big, arc: true });
+    return [k, iconCache.get(k) || FILE_ICON];
+  }
   const key = (big ? 'big ' : '') + (here ? iconKey(it.name, ext) : 'e:' + (name === 'x' ? '' : ext.toLowerCase()));
   requestIcon(key, here ? P.join(panel.dir, name) : name, { big: !!big, arc: isArc(name) });
   return [key, iconCache.get(key) || FILE_ICON];
@@ -1063,7 +1068,7 @@ class Panel {
     if (isZip(it.name) && (await arcadeOpen(it.name, full))) return; // the game of an arcade machine: MAME or the archive?
     if (isArc(it.name) && (await msxOpen(it.name, full))) return; // a game of the MSX: the emulator or the archive?
     if (isZip(it.name) && (await cpcOpen(it.name, full))) return; // a game of the Amstrad CPC, likewise
-    if (isArc(it.name)) return this.loadArc(full, '');
+    if (isArc(it.name)) return this.loadArc(P.join(this.dir, firstPart(it.name) || it.name), '');
     if (isAudioFile(it.name)) return playerStart(this, it); // music: our player (F3 = viewer, Alt+Enter-like: "Open With Default Application" in Files menu)
     if (await pluginOpen(it.name, () => ({ file: full }), full)) return; // .nes .d64 .adf ...: the emulators that are plugins
     // pictures, video, PDF, text and office documents: the built-in viewer (Files > Open With Default Application for the system one)
@@ -1336,8 +1341,10 @@ function openDrivePicker(p) {
     else if (k === 'ArrowDown') mark(sel + 1);
     else if (k === 'ArrowUp') mark(sel - 1);
     else if (k.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const l = k.toLowerCase();
-      const hits = rows.map((x, i) => i).filter((i) => rows[i].drive && rows[i].drive.label.toLowerCase().startsWith(l));
+      const at = (l) => rows.map((x, i) => i).filter((i) => rows[i].drive && rows[i].drive.label.toLowerCase().startsWith(l));
+      // the typed letter; when it is not a Latin one, the letter of the key itself: with a Russian layout the key C types "с"
+      let hits = at(k.toLowerCase());
+      if (!hits.length && !/[a-z]/i.test(k)) hits = at(keyLetter(e));
       if (hits.length === 1) choose(hits[0]);
       else if (hits.length) mark(hits.find((i) => i > sel) ?? hits[0]);
     }
@@ -1372,7 +1379,9 @@ const remoteArcMsg = () => msg('Archive', 'This archive is read-only here (a 7z/
 const remoteArchives = new Map(); // "id|path|size|mtime" -> downloaded temp file (kept until the program exits)
 
 /** Enter on a .zip in a NAS / SSH panel: download it (with progress) and show it as a folder */
+const partsMsg = () => msg('Archive', 'This archive is cut into parts. Copy all its parts to a folder on this computer and open it there.');
 async function openRemoteArchive(p, it) {
+  if (firstPart(it.name)) return partsMsg();
   const rem = p.rem;
   const rpath = remJoin(rem.path, it.name);
   const key = `${rem.id}|${rpath}|${it.size}|${it.mtime}`;
@@ -1404,6 +1413,7 @@ api.onArcFetch(({ no, name }) => withProgress('Reading the archive', (id) => api
 async function openInnerArchive(p, it) {
   const found = p.list && it.arc; // a line of the search results
   const outer = { ...(found ? it.arc : p.arc) }, { file, inner } = outer, name = found ? it.entry : it.name;
+  if (firstPart(name)) return partsMsg();
   const where = found ? P.join(file, ...(inner || '').split('/').filter(Boolean), name) : P.join(p.dir, name);
   const t = await api.zipTemp({ archive: file, inner, name });
   if (t.error) return msg('Archive', t.error);
@@ -1930,7 +1940,9 @@ async function deleteSel(permanent) {
 
 const OKCANCEL = [{ label: 'OK', value: 'ok', primary: true }, { label: 'Cancel', value: 'cancel', cancel: true }];
 const isZip = (n) => /\.zip$/i.test(n);
-const isSevenArc = (n) => /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz))$/i.test(n); // browsed read-only through 7za / unrar / lzh.js (sevenzip.js)
+/** a part of an archive that is cut into pieces (x.7z.001, x.7z.002 ...) -> the name of its first part, which opens the whole archive; '' = not one */
+const firstPart = (n) => (/\.(7z|zip|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))\.\d{3}$/i.test(n) ? n.slice(0, -3) + '001' : '');
+const isSevenArc = (n) => !!firstPart(n) || /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz))$/i.test(n); // browsed read-only through 7za / unrar / lzh.js (sevenzip.js)
 const isDocFile = (n) => typeof V_DOC !== 'undefined' && !!V_DOC[splitExt(n)[1].toLowerCase()];
 const isArc = (n) => isZip(n) || isSevenArc(n);
 /** does Enter / a double click open this file in the built-in viewer? (Configuration > Settings can give it back to the system) */
@@ -2063,7 +2075,7 @@ async function unpackSel() {
   if (needLocal('Unpack', src, dst)) return;
   const archives = src.arc
     ? [{ name: P.basename(src.arc.file), full: src.arc.file }]
-    : src.targets().filter((i) => !i.isDir && isArc(i.name));
+    : [...new Set(src.targets().filter((i) => !i.isDir && isArc(i.name)).map((i) => firstPart(i.name) || i.name))].map((name) => ({ name })); // all parts of one archive: once
   if (dst.arc) return msg('Unpack', 'Unpacking into an archive is not supported.');
   if (!archives.length) return msg('Unpack', 'Select (or put the cursor on) an archive: zip, 7z, rar, tar, tar.gz, gz, bz2, xz ...');
   const r = await dialog({
@@ -2293,7 +2305,7 @@ async function openInNewTab(p) {
   if (!it || it.up || p.arc || p.rem) return p.newTab();
   const full = P.join(p.dir, it.name);
   if (it.isDir) return p.newTab({ dir: full });
-  if (isArc(it.name)) return p.newTab({ arc: { file: full, inner: '' } });
+  if (isArc(it.name)) return p.newTab({ arc: { file: P.join(p.dir, firstPart(it.name) || it.name), inner: '' } });
   return p.newTab();
 }
 

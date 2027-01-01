@@ -112,6 +112,25 @@ test('the drive list (Alt+F1, Alt+F2)', async () => {
   await get(async (d) => { drives = await api.drives(); await panels[1].load(P.dirname(d)); await panels[0].load(d); }, c.left); await get(() => switchDrive(panels[1], driveFor(panels[0].dir))); assert.strictEqual(await get(() => panels[1].dir), c.left);
 });
 
+test('a disk is chosen by its letter with a Russian layout, too', async () => {
+  await c.files({});
+  const D = (label) => ({ label, path: label.toUpperCase() + ':\\' }), row = loc('.drivemenu .it');
+  // what the keyboard sends with the Russian layout: the letter of that layout and the place of the key
+  const press = (key, code) => get(([key, code]) => { document.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })); }, [key, code]);
+  await c.fake({ drives: [[D('c'), D('d'), D('z')]] }, async () => {
+    await get(() => { window.chosenDisks = []; window.realSwitch = switchDrive; switchDrive = (p, d) => { chosenDisks.push(panels.indexOf(p) + d.label); }; });
+    try {
+      for (const [open, key, code] of [['Alt+F1', '\u0441', 'KeyC'], ['Alt+F2', '\u0432', 'KeyD'], ['Alt+F1', '\u042f', 'KeyZ'], ['Alt+F2', 'd', 'KeyD'], ['Alt+F1', 'z', 'KeyY']]) { // the last one: a German keyboard, the typed letter counts
+        await c.keys(open); await until('the disks', async () => (await row.allTextContents()).some((x) => /^z/.test(x.trim())));
+        if (code === 'KeyY') { await press('y', 'KeyZ'); assert.strictEqual(await loc('.drivemenu').count(), 1); } // no disk Y: not the disk Z
+        await press(key, code); await until('closed', async () => !(await loc('.drivemenu').count()));
+      }
+      assert.deepStrictEqual(await get(() => chosenDisks), ['0c', '1d', '0z', '1d', '0z']);
+    } finally { await c.keys('Escape'); await get(() => { switchDrive = realSwitch; }); }
+  });
+  await get(async () => { drives = await api.drives(); });
+});
+
 test('every menu entry, toolbar button and function key does its work', async () => {
   await c.files({ 'a.txt': 'a' });
   const names = await get(() => {

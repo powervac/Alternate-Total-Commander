@@ -1301,7 +1301,12 @@ ipcMain.handle('arc:fetched', async (e, { id, no }) => {
 async function zipIndex(archive) {
   const st = await fsp.stat(archive), ra = remoteArcs.get(archive);
   if (ra) await ra.list();
-  const sig = ra ? 'remote' : st.mtimeMs + ':' + st.size;
+  let sig = ra ? 'remote' : st.mtimeMs + ':' + st.size;
+  for (let i = 2; !ra && /\.001$/.test(archive) && i < 1000; i++) { // an archive in parts: another or a missing part makes the list old, too
+    const part = await fsp.stat(archive.slice(0, -3) + String(i).padStart(3, '0')).catch(() => null);
+    if (!part) break;
+    sig += '|' + part.mtimeMs + ':' + part.size;
+  }
   const c = zipCache.get(archive);
   if (c && c.sig === sig) return c.entries;
   if (viaSeven(archive)) {

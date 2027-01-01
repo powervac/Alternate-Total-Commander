@@ -551,6 +551,7 @@ const I18N_IT = {
   'Recycle Bin': 'Cestino',
   'Trash': 'Cestino',
   'The name must not contain slashes.': 'Il nome non può contenere barre.',
+  'This archive is cut into parts. Copy all its parts to a folder on this computer and open it there.': 'Questo archivio è diviso in parti. Copia tutte le parti in una cartella di questo computer e aprilo lì.',
   'Copying between two archives is not supported yet.': 'La copia tra due archivi non è ancora supportata.',
   'This works with local folders only. Copy the files to a local folder first.': 'Funziona solo con cartelle locali. Copia prima lì i file.',
   'Open a normal folder in the other panel first.': 'Apri prima una cartella normale nell\'altro pannello.',

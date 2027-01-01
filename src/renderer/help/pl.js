@@ -80,6 +80,7 @@ HELP_TEXT.pl = {
 <li><kbd>Alt+F5</kbd> <b>pakuje</b> zaznaczone pliki (wybierz format i nazwę; postęp i anulowanie jak przy kopiowaniu). <kbd>Alt+F9</kbd> <b>rozpakowuje</b> zaznaczone archiwa albo tylko zaznaczone pliki otwartego archiwum.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>testuje</b> archiwa (sprawdza, czy nie są uszkodzone). Menu „Pliki”: <b>Podziel plik...</b> i <b>Połącz pliki...</b> (z plikiem <code>.crc</code> jak w Total Commanderze).</li>
 <li>Archiwum na serwerze (NAS, SSH, FTP, WebDAV, chmura) otwiera się tylko do odczytu i pobierana jest jedynie lista jego plików: zip, 7z, rar, tar i cab otwierają się szybko, nawet gdy są ogromne. To, co oglądasz lub kopiujesz z archiwum, jest pobierane dopiero wtedy. tar.gz, tar.bz2 i tar.xz nie mają listy i są pobierane w całości. Kopiowanie bezpośrednio między dwoma archiwami nie jest jeszcze obsługiwane: użyj folderu pośredniego.</li>
+<li>Archiwum podzielone na części (<code>name.7z.001</code>, <code>name.7z.002</code> ...; także zip i tar) otwiera się klawiszem <kbd>Enter</kbd> na dowolnej części. Wszystkie części muszą leżeć w jednym folderze na tym komputerze.</li>
 </ul>`,
     },
     {

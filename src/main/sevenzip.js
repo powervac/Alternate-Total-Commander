@@ -25,12 +25,13 @@ if (process.platform !== 'win32') {
   }
 }
 
-const EXT = /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz))$/i;
+const EXT = /\.(7z|tar|cab|tgz|tbz2?|txz|gz|bz2|xz|lzma|rar|lzh|lha|tar\.(gz|bz2|xz)|(7z|zip|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))\.001)$/i;
+const PARTS = /\.001$/; // an archive that is cut into parts (x.7z.001, x.7z.002 ...): 7za gets the first one and finds the others beside it
 const lzh = require('./lzh');
 const isRar = (f) => /\.rar$/i.test(f);
 const SINGLE = /\.(gz|bz2|xz|lzma)$/i; // one compressed file (a tar inside is the .tar.* / .tgz case, handled by inner())
-const WRAPPED = /\.(tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i; // a tar inside a compressed file: unwrapped first
-const TAR = /\.(tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i;
+const WRAPPED = /\.(tgz|tbz2?|txz|tar\.(gz|bz2|xz))(\.001)?$/i; // a tar inside a compressed file: unwrapped first
+const TAR = /\.(tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))(\.001)?$/i;
 const isSevenArchive = (f) => EXT.test(f);
 
 // passwords of the archives opened in this session (memory only): archive path -> password. -p with an empty password makes 7za fail at once instead of waiting for the console.
@@ -115,6 +116,14 @@ async function listRar(archive) {
 }
 
 async function list(archive) {
+  if (!PARTS.test(archive)) return listOf(archive);
+  try { return await listOf(archive); } catch (err) {
+    if (/wrong password/i.test(err.message)) throw err;
+    throw new Error('a part of the archive is missing or damaged. All parts (.001, .002 ...) must be in the same folder.');
+  }
+}
+
+async function listOf(archive) {
   if (isRar(archive)) return listRar(archive);
   if (lzh.isLzh(archive)) return lzh.list(archive);
   // -sccUTF-8: print names as UTF-8. Without it 7za on Windows writes them in the console code page and every non-ASCII letter becomes "_"
@@ -225,7 +234,7 @@ function runProgress(args, cwd, onPct, hold) {
 /** unpack the whole archive into destDir. overwrite: 'all' | 'skip'. onPct(0..100), hold.kill() to stop */
 async function unpackAll(archive, destDir, { overwrite = 'skip', onPct, hold, cancelled, password } = {}) {
   if (password) setPassword(archive, password);
-  if (/\.(7z|zip|rar)$/i.test(archive)) {
+  if (/\.(7z|zip|rar)(\.001)?$/i.test(archive)) {
     // a wrong password is found before anything is written: 7za leaves empty files behind, and "skip existing" would keep them the next time
     const locked = (await list(archive)).filter((en) => en.enc && !en.dir);
     if (locked.length && !(await checkPassword(archive, locked.reduce((a, b) => (b.size < a.size ? b : a)).name))) throw new Error('Wrong password');

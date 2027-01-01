@@ -80,6 +80,7 @@ HELP_TEXT.pt = {
 <li><kbd>Alt+F5</kbd> <b>compacta</b> os arquivos selecionados (escolha o formato e o nome; progresso e cancelamento como na cópia). <kbd>Alt+F9</kbd> <b>descompacta</b> os arquivos compactados selecionados ou apenas os arquivos selecionados de um arquivo compactado aberto.</li>
 <li><kbd>Alt+Shift+F9</kbd> <b>testa</b> arquivos compactados (verifica se não estão danificados). Menu Arquivos: <b>Dividir arquivo...</b> e <b>Combinar arquivos...</b> (com o arquivo <code>.crc</code> do Total Commander).</li>
 <li>Um arquivo compactado em um servidor (NAS, SSH, FTP, WebDAV, nuvem) abre somente para leitura, e só a lista dos seus arquivos é baixada: zip, 7z, rar, tar e cab abrem rápido mesmo quando são enormes. O que você visualiza ou copia dele é baixado nesse momento. tar.gz, tar.bz2 e tar.xz não têm lista e são baixados por inteiro. Copiar diretamente entre dois arquivos compactados ainda não é suportado: use uma pasta intermediária.</li>
+<li>Um arquivo compactado dividido em partes (<code>name.7z.001</code>, <code>name.7z.002</code> ...; também zip e tar) abre com <kbd>Enter</kbd> em qualquer parte. Todas as partes devem estar na mesma pasta neste computador.</li>
 </ul>`,
     },
     {
